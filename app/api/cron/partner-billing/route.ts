@@ -5,10 +5,11 @@ import { getAllPartnerPricing } from '@/lib/partner-pricing';
 
 export async function GET(request: NextRequest) {
   try {
-    // Optional Vercel Cron authentication guard
+    // Vercel Cron authentication guard
     const authHeader = request.headers.get('authorization');
-    if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
       console.warn('[Cron Partner Billing] Unauthorized cron request attempt');
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     console.log('[Cron Partner Billing] Running daily trial expiry and reminder check...');

@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import admin from '@/lib/firebase-admin';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
 
 export async function POST(request: NextRequest) {
+  if (!isAuthorizedAdmin(request)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const { email, title, body, link, data } = await request.json();
 

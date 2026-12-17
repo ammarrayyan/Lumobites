@@ -240,7 +240,10 @@ Return ONLY JSON object containing the match percentage score:
             try {
               const pushRes = await fetch(`${process.env.NEXT_PUBLIC_URL || 'https://lumobites.net'}/api/push/send`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-admin-key': process.env.ADMIN_API_KEY || ''
+                },
                 body: JSON.stringify({
                   email: lostPet.contact_email,
                   title: `🐾 Possible Match Found — ${score}%`,

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import admin from '@/lib/firebase-admin'
+import { isAuthorizedAdmin } from '@/lib/adminAuth'
 
 export async function GET(request: NextRequest) {
+  if (!isAuthorizedAdmin(request)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const token = request.nextUrl.searchParams.get('token')
   if (!token) return NextResponse.json({ error: 'token required' }, { status: 400 })
 
