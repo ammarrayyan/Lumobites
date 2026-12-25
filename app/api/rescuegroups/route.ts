@@ -28,16 +28,28 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get('type') || searchParams.get('species');
     const age = searchParams.get('age');
     const size = searchParams.get('size');
+    const sex = searchParams.get('sex');
+    const radiusParam = parseInt(searchParams.get('radius') || '50', 10);
+    const radiusMiles = Number.isFinite(radiusParam) ? Math.min(100, Math.max(5, radiusParam)) : 50;
+    const noDefault = searchParams.get('no_default') === '1';
+    const latParam = searchParams.get('lat');
+    const lngParam = searchParams.get('lng');
     const locationParam = searchParams.get('location') || searchParams.get('city') || '';
     const isZip = /^\d{5}$/.test(locationParam.trim());
     
-    let filterRadius: any = {
-      miles: 50,
-      postalcode: "40202"
-    };
+    let filterRadius: { miles: number; postalcode?: string; lat?: number; lon?: number } | null = null;
 
-    if (isZip) {
-      filterRadius.postalcode = locationParam.trim();
+    if (latParam && lngParam && Number.isFinite(Number(latParam)) && Number.isFinite(Number(lngParam))) {
+      filterRadius = {
+        miles: radiusMiles,
+        lat: Number(latParam),
+        lon: Number(lngParam),
+      };
+    } else if (isZip) {
+      filterRadius = {
+        miles: radiusMiles,
+        postalcode: locationParam.trim(),
+      };
     } else if (locationParam.trim().length > 0) {
       // Geocode the city name to lat/lon since RescueGroups strictly requires a zip or lat/lon
       let geocoded = false;
@@ -49,7 +61,7 @@ export async function GET(request: NextRequest) {
           if (geocodeData.status === 'OK' && geocodeData.results?.length > 0) {
             const loc = geocodeData.results[0].geometry.location;
             filterRadius = {
-              miles: 50,
+              miles: radiusMiles,
               lat: loc.lat,
               lon: loc.lng
             };
@@ -68,6 +80,15 @@ export async function GET(request: NextRequest) {
            message: "Could not find that location. Please try searching with a 5-digit zip code."
          });
       }
+    } else if (!noDefault) {
+      filterRadius = {
+        miles: radiusMiles,
+        postalcode: "40202"
+      };
+    }
+
+    if (noDefault && !filterRadius) {
+      return NextResponse.json({ pets: [], message: 'Enter a city or ZIP code to load nearby rescue pets.' });
     }
 
     const apiKey = process.env.RESCUEGROUPS_API_KEY;
@@ -141,14 +162,20 @@ export async function GET(request: NextRequest) {
     let animals = json.data || [];
     const included = json.included || [];
 
-    // Filter out stale/abandoned listings (not updated in the last year)
-    const oneYearAgo = new Date();
-    oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+    // Filter out stale/abandoned listings (not updated in the last 180 days)
+    const staleCutoff = new Date();
+    staleCutoff.setDate(staleCutoff.getDate() - 180);
     animals = animals.filter((animal: any) => {
-      if (!animal.attributes?.updatedDate) return true; // Keep if no date available
+      if (!animal.attributes?.updatedDate) return false;
       const updatedDate = new Date(animal.attributes.updatedDate);
-      return updatedDate >= oneYearAgo;
+      return updatedDate >= staleCutoff;
     });
+
+    if (sex && sex !== 'all') {
+      animals = animals.filter((animal: any) =>
+        (animal.attributes?.sex || '').toLowerCase() === sex.toLowerCase()
+      );
+    }
 
     // Ensure we don't overwhelm the UI, cap at 25 like the original default
     animals = animals.slice(0, 25);
@@ -206,6 +233,7 @@ export async function GET(request: NextRequest) {
         city: city,
         lat: org?.attributes?.lat,
         lng: org?.attributes?.lon,
+        updated_at: attrs.updatedDate || null,
         tracker_image_url: attrs.trackerimageUrl
       };
     });

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AnimatedPets from '@/components/AnimatedPets';
 import ServiceChapters from '@/components/ServiceChapters';
+import DesktopHomeMapSection from '@/components/DesktopHomeMapSection';
 import { Home as HomeIcon, Utensils, Footprints, Globe, ArrowRight, PawPrint, Heart, Building2, X, Sparkles, MessageSquare, Scan } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { useScrollLock } from '@/lib/useScrollLock';
@@ -379,160 +380,166 @@ export default function Home() {
       {/* 2. DESKTOP (lg breakpoint and up): REGULAR NORMAL-SCROLLING PAGE           */}
       {/* ========================================================================= */}
       <div className="hidden lg:flex lg:flex-col w-full min-h-screen font-sans text-[#2B231D] bg-[#F7F3EE]">
-        {/* DESKTOP HERO SECTION */}
-        <section className="w-full bg-[#F7F3EE] pt-4 pb-6 px-8 lg:px-12">
-          <div className="max-w-[850px] mx-auto flex flex-col items-center text-center">
-            <AnimatedPets />
+        {FEATURES_ENABLED.desktopHomepageMap ? (
+          !isNativeApp && isDesktopViewport && <DesktopHomeMapSection isSignedIn={isSignedIn} />
+        ) : (
+          <>
+            {/* DESKTOP HERO SECTION */}
+            <section className="w-full bg-[#F7F3EE] pt-4 pb-6 px-8 lg:px-12">
+              <div className="max-w-[850px] mx-auto flex flex-col items-center text-center">
+                <AnimatedPets />
 
-            <h1 className="font-[800] leading-[1.15] mb-3 tracking-[-0.02em] relative z-10 text-3xl lg:text-4xl xl:text-[42px] text-[#191919]">
-              Smarter Pet Care, All in One Place.
-            </h1>
-            <p className="text-base sm:text-lg text-[#7A6B5E] max-w-[600px] mx-auto mb-4">
-              Scan pet food, find local sitters, and reunite lost pets.
-            </p>
+                <h1 className="font-[800] leading-[1.15] mb-3 tracking-[-0.02em] relative z-10 text-3xl lg:text-4xl xl:text-[42px] text-[#191919]">
+                  Smarter Pet Care, All in One Place.
+                </h1>
+                <p className="text-base sm:text-lg text-[#7A6B5E] max-w-[600px] mx-auto mb-4">
+                  Scan pet food, find local sitters, and reunite lost pets.
+                </p>
 
-            {!isNativeApp && (
-              <div className="flex flex-wrap gap-3 justify-center items-center mt-2">
-                <a href="https://play.google.com/store/apps/details?id=net.lumobites.app" target="_blank" rel="noopener noreferrer">
-                  <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="42" style={{ height: '42px' }} />
-                </a>
-                <a href="https://apps.apple.com/app/lumo-bites/id6780612179" target="_blank" rel="noopener noreferrer">
-                  <img src="/app-store-badge.svg" alt="Download on the App Store" height="42" style={{ height: '42px' }} />
-                </a>
+                {!isNativeApp && (
+                  <div className="flex flex-wrap gap-3 justify-center items-center mt-2">
+                    <a href="https://play.google.com/store/apps/details?id=net.lumobites.app" target="_blank" rel="noopener noreferrer">
+                      <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="42" style={{ height: '42px' }} />
+                    </a>
+                    <a href="https://apps.apple.com/app/lumo-bites/id6780612179" target="_blank" rel="noopener noreferrer">
+                      <img src="/app-store-badge.svg" alt="Download on the App Store" height="42" style={{ height: '42px' }} />
+                    </a>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </section>
+            </section>
 
-        {/* DESKTOP KEY SERVICES GRID */}
-        <section className="w-full bg-[#F7F3EE] px-8 lg:px-12 py-10">
-          {/* Top Row: 3 Primary Larger Cards */}
-          <div className="max-w-[1240px] mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-            {/* 1. Scan Food */}
-            <Link
-              href="/scan"
-              className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-3xl p-7 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
-              style={{ textDecoration: 'none' }}
-            >
-              <div 
-                className="w-16 h-16 rounded-[20px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
-                  border: '1px solid #DFC9B4',
-                  boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
-                }}
-              >
-                <Scan className="w-8 h-8 text-[#8B5E3C]" strokeWidth={2.2} />
-              </div>
-              <h3 className="text-xl font-extrabold text-[#191919] mt-5 mb-2 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
-                Scan Food
-              </h3>
-              <p className="text-sm text-[#7A6B5E] leading-relaxed">
-                Scan package barcodes or ingredient labels to analyze ingredients and check active FDA recalls.
-              </p>
-            </Link>
+            {/* DESKTOP KEY SERVICES GRID */}
+            <section className="w-full bg-[#F7F3EE] px-8 lg:px-12 py-10">
+              {/* Top Row: 3 Primary Larger Cards */}
+              <div className="max-w-[1240px] mx-auto grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                {/* 1. Scan Food */}
+                <Link
+                  href="/scan"
+                  className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-3xl p-7 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <div 
+                    className="w-16 h-16 rounded-[20px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
+                    style={{
+                      background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
+                      border: '1px solid #DFC9B4',
+                      boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
+                    }}
+                  >
+                    <Scan className="w-8 h-8 text-[#8B5E3C]" strokeWidth={2.2} />
+                  </div>
+                  <h3 className="text-xl font-extrabold text-[#191919] mt-5 mb-2 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
+                    Scan Food
+                  </h3>
+                  <p className="text-sm text-[#7A6B5E] leading-relaxed">
+                    Scan package barcodes or ingredient labels to analyze ingredients and check active FDA recalls.
+                  </p>
+                </Link>
 
-            {/* 2. Find a Sitter */}
-            <Link
-              href="/petsitting"
-              className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-3xl p-7 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
-              style={{ textDecoration: 'none' }}
-            >
-              <div 
-                className="w-16 h-16 rounded-[20px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
-                  border: '1px solid #DFC9B4',
-                  boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
-                }}
-              >
-                <PawPrint className="w-8 h-8 text-[#8B5E3C]" strokeWidth={2.2} />
-              </div>
-              <h3 className="text-xl font-extrabold text-[#191919] mt-5 mb-2 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
-                Find a Sitter
-              </h3>
-              <p className="text-sm text-[#7A6B5E] leading-relaxed">
-                Connect with local ID-checked pet sitters in your neighborhood.
-              </p>
-            </Link>
+                {/* 2. Find a Sitter */}
+                <Link
+                  href="/petsitting"
+                  className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-3xl p-7 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <div 
+                    className="w-16 h-16 rounded-[20px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
+                    style={{
+                      background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
+                      border: '1px solid #DFC9B4',
+                      boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
+                    }}
+                  >
+                    <PawPrint className="w-8 h-8 text-[#8B5E3C]" strokeWidth={2.2} />
+                  </div>
+                  <h3 className="text-xl font-extrabold text-[#191919] mt-5 mb-2 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
+                    Find a Sitter
+                  </h3>
+                  <p className="text-sm text-[#7A6B5E] leading-relaxed">
+                    Connect with local ID-checked pet sitters in your neighborhood.
+                  </p>
+                </Link>
 
-            {/* 3. Lost & Found Pets */}
-            <Link
-              href="/lost-pets"
-              data-testid="desktop-lost-pets-card"
-              className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-3xl p-7 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
-              style={{ textDecoration: 'none' }}
-            >
-              <div 
-                className="w-16 h-16 rounded-[20px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
-                  border: '1px solid #DFC9B4',
-                  boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
-                }}
-              >
-                <Footprints className="w-8 h-8 text-[#8B5E3C]" strokeWidth={2.2} />
+                {/* 3. Lost & Found Pets */}
+                <Link
+                  href="/lost-pets"
+                  data-testid="desktop-lost-pets-card"
+                  className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-3xl p-7 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <div 
+                    className="w-16 h-16 rounded-[20px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
+                    style={{
+                      background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
+                      border: '1px solid #DFC9B4',
+                      boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
+                    }}
+                  >
+                    <Footprints className="w-8 h-8 text-[#8B5E3C]" strokeWidth={2.2} />
+                  </div>
+                  <h3 className="text-xl font-extrabold text-[#191919] mt-5 mb-2 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
+                    Lost &amp; Found Pets
+                  </h3>
+                  <p className="text-sm text-[#7A6B5E] leading-relaxed">
+                    Post lost or found pet reports and search neighborhood photo alerts.
+                  </p>
+                </Link>
               </div>
-              <h3 className="text-xl font-extrabold text-[#191919] mt-5 mb-2 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
-                Lost &amp; Found Pets
-              </h3>
-              <p className="text-sm text-[#7A6B5E] leading-relaxed">
-                Post lost or found pet reports and search neighborhood photo alerts.
-              </p>
-            </Link>
-          </div>
 
-          {/* Bottom Row: 2 Secondary Smaller Cards */}
-          <div className="max-w-[820px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* 4. Adopt a Pet */}
-            <Link
-              href="/adoption"
-              className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
-              style={{ textDecoration: 'none' }}
-            >
-              <div 
-                className="w-13 h-13 rounded-[16px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
-                  border: '1px solid #DFC9B4',
-                  boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
-                }}
-              >
-                <Heart className="w-6 h-6 text-[#8B5E3C]" strokeWidth={2.2} />
-              </div>
-              <h3 className="text-lg font-extrabold text-[#191919] mt-4 mb-1.5 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
-                Adopt a Pet
-              </h3>
-              <p className="text-xs sm:text-sm text-[#7A6B5E] leading-relaxed">
-                Browse rescue animals waiting for homes and connect with shelters.
-              </p>
-            </Link>
+              {/* Bottom Row: 2 Secondary Smaller Cards */}
+              <div className="max-w-[820px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-5">
+                {/* 4. Adopt a Pet */}
+                <Link
+                  href="/adoption"
+                  className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <div 
+                    className="w-13 h-13 rounded-[16px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
+                    style={{
+                      background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
+                      border: '1px solid #DFC9B4',
+                      boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
+                    }}
+                  >
+                    <Heart className="w-6 h-6 text-[#8B5E3C]" strokeWidth={2.2} />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-[#191919] mt-4 mb-1.5 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
+                    Adopt a Pet
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#7A6B5E] leading-relaxed">
+                    Browse rescue animals waiting for homes and connect with shelters.
+                  </p>
+                </Link>
 
-            {/* 5. Community */}
-            <Link
-              href="/city-board"
-              className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
-              style={{ textDecoration: 'none' }}
-            >
-              <div 
-                className="w-13 h-13 rounded-[16px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
-                  border: '1px solid #DFC9B4',
-                  boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
-                }}
-              >
-                <MessageSquare className="w-6 h-6 text-[#8B5E3C]" strokeWidth={2.2} />
+                {/* 5. Community */}
+                <Link
+                  href="/city-board"
+                  className="service-card-interactive group bg-white border border-[#E8DDD4] rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-lg hover:-translate-y-1 hover:border-[#D4C3B5] transition-all duration-300 flex flex-col justify-start cursor-pointer text-left"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <div 
+                    className="w-13 h-13 rounded-[16px] flex items-center justify-center transition-transform duration-300 group-hover:scale-105 shrink-0"
+                    style={{
+                      background: 'linear-gradient(135deg, #F5EDE4 0%, #EBDBCB 100%)',
+                      border: '1px solid #DFC9B4',
+                      boxShadow: '0 4px 14px -2px rgba(139, 94, 60, 0.12), inset 0 1px 1.5px rgba(255, 255, 255, 0.8)',
+                    }}
+                  >
+                    <MessageSquare className="w-6 h-6 text-[#8B5E3C]" strokeWidth={2.2} />
+                  </div>
+                  <h3 className="text-lg font-extrabold text-[#191919] mt-4 mb-1.5 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
+                    Community
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#7A6B5E] leading-relaxed">
+                    Ask questions, share recommendations, and connect with local pet parents.
+                  </p>
+                </Link>
               </div>
-              <h3 className="text-lg font-extrabold text-[#191919] mt-4 mb-1.5 group-hover:text-[#8B5E3C] transition-colors tracking-tight">
-                Community
-              </h3>
-              <p className="text-xs sm:text-sm text-[#7A6B5E] leading-relaxed">
-                Ask questions, share recommendations, and connect with local pet parents.
-              </p>
-            </Link>
-          </div>
-        </section>
+            </section>
+          </>
+        )}
 
         {/* DESKTOP SERVICE CHAPTERS (lg+ and non-native only, directly under the 5 service cards) */}
         {!isNativeApp && isDesktopViewport && (
@@ -592,40 +599,42 @@ export default function Home() {
           </section>
         )}
 
-        {/* DESKTOP EXPLORE TEASER BANNER */}
-        <section className="w-full bg-[#F7F3EE] px-8 lg:px-12 pb-12 pt-4 text-center">
-          <div className="max-w-[700px] mx-auto bg-gradient-to-b from-[#FAF5EE] to-[#FAF1E6] border border-[#E8DDD4] rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col items-center">
-            <div className="w-12 h-12 rounded-2xl bg-[#F5EDE4] flex items-center justify-center mb-3">
-              <Globe className="w-6 h-6 text-[#8B5E3C]" />
+        {/* DESKTOP EXPLORE TEASER BANNER (classic homepage mode only) */}
+        {!FEATURES_ENABLED.desktopHomepageMap && (
+          <section className="w-full bg-[#F7F3EE] px-8 lg:px-12 pb-12 pt-4 text-center">
+            <div className="max-w-[700px] mx-auto bg-gradient-to-b from-[#FAF5EE] to-[#FAF1E6] border border-[#E8DDD4] rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col items-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#F5EDE4] flex items-center justify-center mb-3">
+                <Globe className="w-6 h-6 text-[#8B5E3C]" />
+              </div>
+              <h2 className="text-xl font-extrabold text-[#2B231D] mb-1.5">Meet Your Pet Community</h2>
+              <p className="text-base text-[#2B231D] leading-relaxed mb-5 font-normal">
+                Join neighborhood discussions, get local pet updates, and share recommendations with fellow pet owners in your area.
+              </p>
+              <Link 
+                href="/explore"
+                onMouseEnter={() => setBtnHover(true)}
+                onMouseLeave={() => setBtnHover(false)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  backgroundColor: btnHover ? '#734A2E' : '#8B5E3C',
+                  color: 'white',
+                  padding: '12px 28px',
+                  borderRadius: '50px',
+                  fontSize: '15px',
+                  fontWeight: '600',
+                  textDecoration: 'none',
+                  boxShadow: btnHover ? '0 6px 20px rgba(139, 94, 60, 0.45)' : '0 4px 15px rgba(139, 94, 60, 0.3)',
+                  transform: btnHover ? 'translateY(-1px)' : 'none',
+                  transition: 'all 0.2s ease',
+                }}
+              >
+                Explore Community <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
-            <h2 className="text-xl font-extrabold text-[#2B231D] mb-1.5">Meet Your Pet Community</h2>
-            <p className="text-base text-[#2B231D] leading-relaxed mb-5 font-normal">
-              Join neighborhood discussions, get local pet updates, and share recommendations with fellow pet owners in your area.
-            </p>
-            <Link 
-              href="/explore"
-              onMouseEnter={() => setBtnHover(true)}
-              onMouseLeave={() => setBtnHover(false)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                backgroundColor: btnHover ? '#734A2E' : '#8B5E3C',
-                color: 'white',
-                padding: '12px 28px',
-                borderRadius: '50px',
-                fontSize: '15px',
-                fontWeight: '600',
-                textDecoration: 'none',
-                boxShadow: btnHover ? '0 6px 20px rgba(139, 94, 60, 0.45)' : '0 4px 15px rgba(139, 94, 60, 0.3)',
-                transform: btnHover ? 'translateY(-1px)' : 'none',
-                transition: 'all 0.2s ease',
-              }}
-            >
-              Explore Community <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* DESKTOP FULL FOOTER */}
         <footer className="w-full px-8 lg:px-[48px] py-10 md:py-12" style={{ backgroundColor: '#191919', color: '#FFFFFF' }}>
@@ -640,19 +649,21 @@ export default function Home() {
                 Every pet deserves optimal nutrition without the marketing fluff.
               </p>
             </div>
-            <div style={{ flex: '1 1 150px' }}>
-              <h4 className="font-bold mb-4" style={{ color: '#FFFFFF' }}>Product</h4>
-              <ul className="space-y-3 text-sm" style={{ color: '#AAAAAA', listStyle: 'none', padding: 0, margin: 0 }}>
-                <li><Link href="/explore#how" style={{ color: '#AAAAAA', textDecoration: 'none' }}>How it works</Link></li>
-                <li><Link href="/chat" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Compare Foods</Link></li>
-                <li><Link href="/scan" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Is My Pet&apos;s Food Safe?</Link></li>
-                <li><Link href="/supplies" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Pet Supplies Finder</Link></li>
-                <li><Link href="/petsitting" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Pet Sitting</Link></li>
-                <li><Link href="/lost-pets" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Lost Pets</Link></li>
-                <li><Link href="/explore" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Explore Community</Link></li>
-                <li><Link href="/city-board" style={{ color: '#AAAAAA', textDecoration: 'none' }}>City Board</Link></li>
-              </ul>
-            </div>
+            {!FEATURES_ENABLED.desktopHomepageMap && (
+              <div style={{ flex: '1 1 150px' }}>
+                <h4 className="font-bold mb-4" style={{ color: '#FFFFFF' }}>Product</h4>
+                <ul className="space-y-3 text-sm" style={{ color: '#AAAAAA', listStyle: 'none', padding: 0, margin: 0 }}>
+                  <li><Link href="/explore#how" style={{ color: '#AAAAAA', textDecoration: 'none' }}>How it works</Link></li>
+                  <li><Link href="/chat" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Compare Foods</Link></li>
+                  <li><Link href="/scan" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Is My Pet&apos;s Food Safe?</Link></li>
+                  <li><Link href="/supplies" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Pet Supplies Finder</Link></li>
+                  <li><Link href="/petsitting" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Pet Sitting</Link></li>
+                  <li><Link href="/lost-pets" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Lost Pets</Link></li>
+                  <li><Link href="/explore" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Explore Community</Link></li>
+                  <li><Link href="/city-board" style={{ color: '#AAAAAA', textDecoration: 'none' }}>City Board</Link></li>
+                </ul>
+              </div>
+            )}
             <div style={{ flex: '1 1 150px' }}>
               <h4 className="font-bold mb-4" style={{ color: '#FFFFFF' }}>Support</h4>
               <ul className="space-y-3 text-sm" style={{ color: '#AAAAAA', listStyle: 'none', padding: 0, margin: 0 }}>
@@ -667,6 +678,9 @@ export default function Home() {
                 <li><Link href="/privacy" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Privacy Policy</Link></li>
                 <li><Link href="/terms" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Terms of Service</Link></li>
                 <li><Link href="/account-deletion" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Account Deletion</Link></li>
+                {FEATURES_ENABLED.desktopHomepageMap && (
+                  <li><Link href="/partnerships" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Partnerships &amp; Press</Link></li>
+                )}
               </ul>
             </div>
           </div>

@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import NotificationBell from './NotificationBell';
 import ShareButton from './ShareButton';
-import { Footprints, MessageSquare, Settings, LogOut, Sparkles, Utensils, Bell, Check, Globe, Menu, X, Building2, HelpCircle, User } from 'lucide-react';
+import { Footprints, MessageSquare, Settings, LogOut, Sparkles, Utensils, Bell, Check, Globe, Menu, X, Building2, HelpCircle, User, MapPin, ChevronDown, Calendar, PawPrint, Crown } from 'lucide-react';
 import { app, getToken, getMessaging } from '@/lib/firebase';
 import { getSignedInUserEmail, getSessionAuthHeaders, clearStaleClientAuth, signOutUser } from '@/lib/authHelper';
 import { useScrollLock } from '@/lib/useScrollLock';
+import { FEATURES_ENABLED } from '@/lib/featureFlags';
 
 const getInitialProEmail = () => {
   try {
@@ -109,6 +110,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
   const [sitterEmail, setSitterEmail] = useState('');
   const [shelterEmail, setShelterEmail] = useState('');
   const [showProMenu, setShowProMenu] = useState(false);
+  const [showDesktopMoreMenu, setShowDesktopMoreMenu] = useState(false);
   const [showUpgradeMenu, setShowUpgradeMenu] = useState(false);
   const [showSignInModal, setShowSignInModal] = useState(false);
   useScrollLock(isOpen || showSignInModal);
@@ -452,6 +454,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
             onClick={(e) => {
               setIsOpen(false);
               setShowProMenu(false);
+              setShowDesktopMoreMenu(false);
               setIsBellOpen(false);
               setShowUpgradeMenu(false);
               if (pathname === '/') {
@@ -473,72 +476,141 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
 
         {/* Right: Desktop Links & Share */}
         <div className="hidden xl:flex items-center gap-2 lg:gap-4 xl:gap-6 ml-auto">
+          {FEATURES_ENABLED.desktopHomepageMap ? (
+            <>
+              <Link
+                href="/#home-map"
+                onClick={() => setShowDesktopMoreMenu(false)}
+                data-testid="navbar-desktop-map-link"
+                className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap"
+                style={{ fontSize: 'var(--text-nav)' }}
+              >
+                <MapPin className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" />
+                Map
+              </Link>
 
-          {/* Pet Sitting */}
-          <Link href="/petsitting" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <svg className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-            </svg>
-            Pet Sitting
-          </Link>
+              <div className="relative">
+                <button
+                  type="button"
+                  data-testid="navbar-desktop-more-btn"
+                  onClick={() => {
+                    setShowProMenu(false);
+                    setIsBellOpen(false);
+                    setShowDesktopMoreMenu(!showDesktopMoreMenu);
+                  }}
+                  aria-expanded={showDesktopMoreMenu}
+                  className="relative z-50 text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center gap-1 nav-link whitespace-nowrap bg-transparent border-none cursor-pointer p-0"
+                  style={{ fontSize: 'var(--text-nav)' }}
+                >
+                  <span>More</span>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showDesktopMoreMenu ? 'rotate-180' : ''}`} />
+                </button>
+                {showDesktopMoreMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40 bg-transparent cursor-default"
+                      onClick={() => setShowDesktopMoreMenu(false)}
+                    />
+                    <div
+                      data-testid="navbar-desktop-more-menu"
+                      className="absolute right-0 mt-2.5 w-60 bg-white border border-[#E8DDD4] rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.12)] p-2 z-50 flex flex-col gap-0.5 text-left"
+                    >
+                      {[
+                        { href: '/scan', label: 'Food Scan' },
+                        { href: '/chat', label: 'Find Food' },
+                        { href: '/twin', label: 'Pet Twin' },
+                        { href: '/lost-pets', label: 'Lost & Found Pets' },
+                        { href: '/adoption', label: 'Adopt a Pet' },
+                        { href: '/petsitting', label: 'Pet Sitters' },
+                        { href: '/city-board', label: 'Community Board' },
+                        { href: '/explore', label: 'Explore Community' },
+                        { href: '/supplies', label: 'Pet Supplies' },
+                        { href: '/adoption/shelter', label: 'Partner Portal' },
+                        { href: '/contact', label: 'Help & Support' },
+                      ].map((item) => (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setShowDesktopMoreMenu(false)}
+                          className="w-full px-3 py-2 rounded-xl text-xs font-bold text-[#3B2410] hover:bg-[#FDF9F5] hover:text-[#8B5E3C] transition-colors no-underline"
+                        >
+                          {item.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Pet Sitting */}
+              <Link href="/petsitting" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <svg className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                </svg>
+                Pet Sitting
+              </Link>
 
-          {/* Adoption */}
-          <Link href="/adoption" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <Footprints className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" />
-            Adoption
-          </Link>
+              {/* Adoption */}
+              <Link href="/adoption" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <Footprints className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" />
+                Adoption
+              </Link>
 
-          {/* Scan Food */}
-          <Link href="/scan" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <svg className="w-4 h-4 inline-block mr-1.5 align-middle" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            Scan Food
-          </Link>
+              {/* Scan Food */}
+              <Link href="/scan" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <svg className="w-4 h-4 inline-block mr-1.5 align-middle" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                Scan Food
+              </Link>
 
-          {/* Find Food */}
-          <Link href="/chat" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <Utensils className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-            Find Food
-          </Link>
+              {/* Find Food */}
+              <Link href="/chat" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <Utensils className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
+                Find Food
+              </Link>
 
-          {/* Lost Pets */}
-          <Link href="/lost-pets" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <Footprints className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-            Lost Pets
-          </Link>
+              {/* Lost Pets */}
+              <Link href="/lost-pets" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <Footprints className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
+                Lost Pets
+              </Link>
 
-          {/* City Board */}
-          <Link href="/city-board" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <MessageSquare className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-            City Board
-          </Link>
+              {/* City Board */}
+              <Link href="/city-board" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <MessageSquare className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
+                City Board
+              </Link>
 
-          {/* Pet Supplies */}
-          <Link href="/supplies" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <svg className="w-4 h-4 inline-block mr-1.5 align-middle text-[#666666] hover:text-[#8B5E3C]" fill="currentColor" viewBox="0 0 24 24">
-              <circle cx="4.5" cy="11.5" r="2.5" />
-              <circle cx="9.5" cy="7.5" r="2.5" />
-              <circle cx="14.5" cy="7.5" r="2.5" />
-              <circle cx="19.5" cy="11.5" r="2.5" />
-              <path d="M12 21.5c-3 0-5.5-2.5-5.5-5.5s2.5-4.5 5.5-4.5 5.5 1.5 5.5 4.5-2.5 5.5-5.5 5.5z" />
-            </svg>
-            Pet Supplies
-          </Link>
+              {/* Pet Supplies */}
+              <Link href="/supplies" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <svg className="w-4 h-4 inline-block mr-1.5 align-middle text-[#666666] hover:text-[#8B5E3C]" fill="currentColor" viewBox="0 0 24 24">
+                  <circle cx="4.5" cy="11.5" r="2.5" />
+                  <circle cx="9.5" cy="7.5" r="2.5" />
+                  <circle cx="14.5" cy="7.5" r="2.5" />
+                  <circle cx="19.5" cy="11.5" r="2.5" />
+                  <path d="M12 21.5c-3 0-5.5-2.5-5.5-5.5s2.5-4.5 5.5-4.5 5.5 1.5 5.5 4.5-2.5 5.5-5.5 5.5z" />
+                </svg>
+                Pet Supplies
+              </Link>
 
-          {/* Pet Twin */}
-          <Link href="/twin" className="text-[#8B5E3C] font-bold hover:underline transition-all flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <svg className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 21l-.813-5.096L3 15l5.096-.813L9 9l.813 5.096L15 15l-5.096.813zM19.071 4.929l-.244 1.533-.244-1.533L17.05 4.685l1.533-.244.244-1.533.244 1.533 1.533.244-1.533.244z" />
-            </svg>
-            Pet Twin
-          </Link>
+              {/* Pet Twin */}
+              <Link href="/twin" className="text-[#8B5E3C] font-bold hover:underline transition-all flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <svg className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 21l-.813-5.096L3 15l5.096-.813L9 9l.813 5.096L15 15l-5.096.813zM19.071 4.929l-.244 1.533-.244-1.533L17.05 4.685l1.533-.244.244-1.533.244 1.533 1.533.244-1.533.244z" />
+                </svg>
+                Pet Twin
+              </Link>
 
-          {/* Explore */}
-          <Link href="/explore" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-            <Globe className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-            Explore
-          </Link>
+              {/* Explore */}
+              <Link href="/explore" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
+                <Globe className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
+                Explore
+              </Link>
+            </>
+          )}
 
           <div className="pl-2 lg:pl-4 border-l border-[#EEEEEE] flex items-center gap-2 lg:gap-4 min-w-[120px] justify-end" suppressHydrationWarning={true}>
             <ShareButton />
@@ -642,6 +714,34 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                             {proEmail || sitterEmail || shelterEmail}
                           </span>
                         </div>
+                      )}
+                      {FEATURES_ENABLED.desktopHomepageMap && (
+                        <>
+                          <Link
+                            href="/petsitting?tab=owner"
+                            onClick={() => setShowProMenu(false)}
+                            className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-[#3B2410] hover:bg-[#FDF9F5] transition-colors flex items-center gap-2 no-underline"
+                          >
+                            <Calendar className="w-4 h-4 text-[#8B5E3C]" />
+                            Bookings
+                          </Link>
+                          <Link
+                            href="/account?tab=pets"
+                            onClick={() => setShowProMenu(false)}
+                            className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-[#3B2410] hover:bg-[#FDF9F5] transition-colors flex items-center gap-2 no-underline"
+                          >
+                            <PawPrint className="w-4 h-4 text-[#8B5E3C]" />
+                            Pets
+                          </Link>
+                          <Link
+                            href="/account?tab=subscription"
+                            onClick={() => setShowProMenu(false)}
+                            className="w-full px-3 py-2.5 rounded-xl text-xs font-bold text-[#3B2410] hover:bg-[#FDF9F5] transition-colors flex items-center gap-2 no-underline"
+                          >
+                            <Crown className="w-4 h-4 text-[#8B5E3C]" />
+                            Membership
+                          </Link>
+                        </>
                       )}
                       <Link
                         href="/account"

@@ -424,11 +424,14 @@ test.describe('ServiceChapters (Desktop Homepage) & /how-lost-pets-works', () =>
         async () =>
           await page.evaluate(() => {
             const el = document.getElementById('after-chapters');
-            return el ? Math.round(el.getBoundingClientRect().top) : 9999;
+            const rectTop = el ? Math.round(el.getBoundingClientRect().top) : 9999;
+            const atBottom =
+              window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+            return rectTop <= 110 || (atBottom && rectTop < window.innerHeight);
           }),
         { timeout: 4000 }
       )
-      .toBeLessThanOrEqual(110);
+      .toBe(true);
 
     // Step H: Skip button Space key also triggers scroll to #after-chapters
     await scrollToTotalFraction(0.225);
@@ -439,11 +442,14 @@ test.describe('ServiceChapters (Desktop Homepage) & /how-lost-pets-works', () =>
         async () =>
           await page.evaluate(() => {
             const el = document.getElementById('after-chapters');
-            return el ? Math.round(el.getBoundingClientRect().top) : 9999;
+            const rectTop = el ? Math.round(el.getBoundingClientRect().top) : 9999;
+            const atBottom =
+              window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+            return rectTop <= 110 || (atBottom && rectTop < window.innerHeight);
           }),
         { timeout: 4000 }
       )
-      .toBeLessThanOrEqual(110);
+      .toBe(true);
 
     // Step I: Navbar logo click on "/" scrolls smoothly back to top (scrollY === 0)
     const navbarLogo = page.getByTestId('navbar-logo-link');

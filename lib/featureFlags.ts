@@ -11,14 +11,22 @@
  *                           search filter dropdowns, map pins, and public search listings.
  * - `foodQnA: true`      -> Restores the "Answer Questions" AI conversational wizard on /chat.
  *
- * NOTE: All backend API routes, database tables, and direct partner dashboard URLs
- * (`/vet-boarding/dashboard`, `/pet-daycare/dashboard`) remain fully active and functional
- * regardless of these visibility flags.
+ * - `desktopHomepageMap` -> Toggles the desktop unified 3-layer homepage map,
+ *                           simplified Navbar, and legal/support footer. Setting
+ *                           to `false` (or NEXT_PUBLIC_HOMEPAGE_MAP_ENABLED=false)
+ *                           restores the classic desktop homepage, Navbar, and footer.
+ * - Phase 3 monetization flags (`lostPetBoost`, `paidSitterPlacement`,
+ *   `paidShelterTier`) stay `false` until explicitly approved for launch.
  */
 export const FEATURES_ENABLED = {
   vetBoarding: false,
   petDaycare: false,
   foodQnA: false,
+  desktopHomepageMap: process.env.NEXT_PUBLIC_HOMEPAGE_MAP_ENABLED !== 'false',
+  // Phase 3 monetization flags (kept off)
+  lostPetBoost: false,
+  paidSitterPlacement: false,
+  paidShelterTier: false,
 } as const;
 
 export type FeatureFlagKey = keyof typeof FEATURES_ENABLED;

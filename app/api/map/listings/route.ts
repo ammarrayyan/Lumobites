@@ -1,0 +1,475 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import {
+  coarsenCoordinates,
+  roundPrivacyDistanceMiles,
+  sanitizePublicCity,
+} from '@/lib/mapPrivacy';
+
+export const dynamic = 'force-dynamic';
+
+export type MapLayerType = 'lost' | 'adopt' | 'sitter';
+
+export interface UnifiedMapListing {
+  id: string;
+  layer: MapLayerType;
+  title: string;
+  subtitle: string;
+  species?: string;
+  petType?: 'lost' | 'found';
+  status: string;
+  city: string;
+  lat: number | null;
+  lng: number | null;
+  distance: number | null;
+  photo: string;
+  href: string;
+  externalHref?: boolean;
+  actionLabel: string;
+  updatedAt: string | null;
+  createdAt?: string | null;
+  isApproximateLocation: boolean;
+  // Layer-specific safe fields for UI cards & filtering (no PII/ZIP/exact home coords)
+  shelterName?: string;
+  shelterId?: string;
+  source?: 'lumo_bites' | 'rescuegroups';
+  age?: string;
+  size?: string;
+  sex?: string;
+  ratePerNight?: number | null;
+  rateDropins?: number | null;
+  rateWalking?: number | null;
+  rateOvernight?: number | null;
+  rateBoarding?: number | null;
+  rateDaycare?: number | null;
+  avgRating?: number | null;
+  reviewCount?: number;
+  serviceTypes?: string[];
+  availableDays?: string[];
+  blockedDates?: string[];
+  isIdChecked?: boolean;
+  dateLostFound?: string | null;
+}
+
+const MAX_AUTO_WIDEN_MILES = 100;
+
+function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 3958.8;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function parsePhotosFromLostPet(pet: any): string {
+  if (Array.isArray(pet.photos) && pet.photos.length > 0 && pet.photos[0]) {
+    return pet.photos[0];
+  }
+  if (pet.description && typeof pet.description === 'string' && pet.description.startsWith('{"photos":')) {
+    try {
+      const idx = pet.description.indexOf(' || ');
+      if (idx !== -1) {
+        const parsed = JSON.parse(pet.description.slice(0, idx));
+        if (Array.isArray(parsed.photos) && parsed.photos[0]) {
+          return parsed.photos[0];
+        }
+      }
+    } catch {
+      // Ignore parse fallback failure
+    }
+  }
+  return pet.photo_url || '';
+}
+
+function normalizeSitterRating(avg: any, count: any): number | null {
+  const reviews = Number(count) || 0;
+  if (reviews <= 0) return null;
+  const parsed = Number(avg);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 10) / 10 : null;
+}
+
+function decodeHtml(text: string): string {
+  return text
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&');
+}
+
+function normalizeSentenceCase(text: string): string {
+  if (!text) return text;
+  const upperCount = (text.match(/[A-Z]/g) || []).length;
+  const alphaCount = (text.match(/[a-zA-Z]/g) || []).length;
+  if (alphaCount > 0 && upperCount / alphaCount > 0.8) {
+    return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+  }
+  return text;
+}
+
+async function fetchRescueGroupsWithinRadius(
+  lat: number | null,
+  lng: number | null,
+  q: string,
+  radiusMiles: number
+): Promise<UnifiedMapListing[]> {
+  const apiKey = process.env.RESCUEGROUPS_API_KEY;
+  if (!apiKey) return [];
+
+  let filterRadius: { miles: number; lat?: number; lon?: number; postalcode?: string } | null = null;
+  const clampedRadius = Math.min(MAX_AUTO_WIDEN_MILES, Math.max(5, radiusMiles));
+
+  if (lat !== null && lng !== null) {
+    filterRadius = { miles: clampedRadius, lat, lon: lng };
+  } else if (/^\d{5}$/.test(q.trim())) {
+    filterRadius = { miles: clampedRadius, postalcode: q.trim() };
+  } else {
+    return [];
+  }
+
+  try {
+    const res = await fetch('https://api.rescuegroups.org/v5/public/animals/search?limit=60', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/vnd.api+json',
+        Authorization: apiKey,
+      },
+      body: JSON.stringify({
+        data: {
+          filters: [
+            { fieldName: 'statuses.name', operation: 'equals', criteria: 'Available' },
+          ],
+          filterProcessing: '1',
+          filterRadius,
+        },
+      }),
+    });
+
+    if (!res.ok) return [];
+    const json = await res.json();
+    const animals = json.data || [];
+    const included = json.included || [];
+    const staleCutoff = new Date();
+    staleCutoff.setDate(staleCutoff.getDate() - 180);
+
+    const results: UnifiedMapListing[] = [];
+
+    for (const animal of animals) {
+      const attrs = animal.attributes || {};
+      if (!attrs.updatedDate) continue;
+      const updatedDate = new Date(attrs.updatedDate);
+      if (Number.isNaN(updatedDate.getTime()) || updatedDate < staleCutoff) continue;
+
+      const orgId = animal.relationships?.orgs?.data?.[0]?.id;
+      const pictureId = animal.relationships?.pictures?.data?.[0]?.id;
+      const org = included.find((inc: any) => inc.type === 'orgs' && inc.id === orgId);
+      const pic = included.find((inc: any) => inc.type === 'pictures' && inc.id === pictureId);
+
+      const rawOrgLat = org?.attributes?.lat ? Number(org.attributes.lat) : null;
+      const rawOrgLng = org?.attributes?.lon ? Number(org.attributes.lon) : null;
+      let dist: number | null = null;
+      if (lat !== null && lng !== null && rawOrgLat !== null && rawOrgLng !== null) {
+        dist = haversineMiles(lat, lng, rawOrgLat, rawOrgLng);
+        if (dist > MAX_AUTO_WIDEN_MILES) continue;
+      }
+
+      const orgName = org?.attributes?.name || 'Local Rescue Partner';
+      const cityRaw = [org?.attributes?.city, org?.attributes?.state].filter(Boolean).join(', ');
+      const cleanCity = sanitizePublicCity(cityRaw) || 'Local Area';
+      const petName = normalizeSentenceCase(attrs.name || 'Adoptable Pet');
+      const finalUrl =
+        attrs.animalUrl ||
+        attrs.url ||
+        `https://www.google.com/search?q=${encodeURIComponent(`"${attrs.name || ''}" adopt "${orgName}" ${cleanCity}`)}`;
+
+      let species = (attrs.speciesString || 'other').toLowerCase();
+      if (!['dog', 'cat'].includes(species)) {
+        const searchStr = (attrs.searchString || '').toLowerCase();
+        if (searchStr.includes('dog')) species = 'dog';
+        else if (searchStr.includes('cat')) species = 'cat';
+      }
+
+      const coarse = coarsenCoordinates(`rg-${animal.id}`, rawOrgLat, rawOrgLng);
+
+      results.push({
+        id: `rg-${animal.id}`,
+        layer: 'adopt',
+        title: petName,
+        subtitle: decodeHtml(attrs.breedPrimary || attrs.breedString || 'Adoptable Pet'),
+        species,
+        status: 'available',
+        city: cleanCity,
+        lat: coarse?.lat ?? null,
+        lng: coarse?.lng ?? null,
+        distance: roundPrivacyDistanceMiles(dist),
+        photo: pic?.attributes?.original?.url || '',
+        href: finalUrl,
+        externalHref: true,
+        actionLabel: 'Meet this pet',
+        updatedAt: attrs.updatedDate,
+        createdAt: attrs.createdDate || attrs.updatedDate,
+        isApproximateLocation: true,
+        shelterName: orgName,
+        shelterId: orgId ? String(orgId) : undefined,
+        source: 'rescuegroups',
+        age: attrs.ageGroup || attrs.ageString || '',
+        size: attrs.sizeGroup || '',
+        sex: attrs.sex || '',
+      });
+    }
+
+    return results;
+  } catch (err) {
+    console.warn('[Map Listings API] RescueGroups fetch skipped:', err);
+    return [];
+  }
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const latRaw = searchParams.get('lat');
+    const lngRaw = searchParams.get('lng');
+    const q = (searchParams.get('q') || '').trim();
+    const requestedRadiusRaw = parseInt(searchParams.get('radius') || '25', 10);
+    const requestedRadius = Number.isFinite(requestedRadiusRaw)
+      ? Math.min(MAX_AUTO_WIDEN_MILES, Math.max(5, requestedRadiusRaw))
+      : 25;
+    const autoWiden = searchParams.get('auto_widen') !== '0';
+
+    const lat = latRaw && Number.isFinite(parseFloat(latRaw)) ? parseFloat(latRaw) : null;
+    const lng = lngRaw && Number.isFinite(parseFloat(lngRaw)) ? parseFloat(lngRaw) : null;
+
+    // Hard rule: never use a hardcoded default city when no location is provided.
+    if (lat === null && lng === null && !q) {
+      return NextResponse.json({
+        requiresLocation: true,
+        appliedRadius: requestedRadius,
+        widenedFrom: null,
+        items: [],
+        counts: { lost: 0, adopt: 0, sitter: 0, total: 0 },
+      });
+    }
+
+    const now = new Date();
+
+    const [lostRes, adoptRes, sitterRes] = await Promise.all([
+      supabaseAdmin
+        .from('lost_pets')
+        .select('id, pet_name, pet_type, species, photo_url, description, city, date_lost_found, created_at, status, latitude, longitude')
+        .neq('status', 'resolved')
+        .order('created_at', { ascending: false }),
+      supabaseAdmin
+        .from('adoption_pets')
+        .select('id, shelter_id, name, species, breed, age, size, sex, description, photo_urls, status, city, state, created_at, shelters(id, org_name, city, state, lat, lng, is_paused, subscription_status, trial_end)')
+        .eq('status', 'available')
+        .order('created_at', { ascending: false }),
+      supabaseAdmin
+        .from('sitters')
+        .select('id, name, photo_url, city, country, lat, lng, rate_per_night, rate_dropins, rate_walking, rate_overnight, rate_boarding, rate_daycare, approval_status, availability, avg_rating, review_count, available_days, blocked_dates, service_types, pet_types, created_at')
+        .eq('approval_status', 'approved')
+        .eq('availability', true)
+        .order('created_at', { ascending: false }),
+    ]);
+
+    const allCandidates: Array<UnifiedMapListing & { _rawDist: number | null }> = [];
+    const qLower = q.toLowerCase();
+    const matchesText = (cityStr: string) =>
+      !qLower || cityStr.toLowerCase().includes(qLower);
+
+    // 1. Lost & Found Pets
+    for (const pet of lostRes.data || []) {
+      const publicCity = sanitizePublicCity(pet.city) || 'Nearby Area';
+      const rawDist =
+        lat !== null && lng !== null && pet.latitude && pet.longitude
+          ? haversineMiles(lat, lng, Number(pet.latitude), Number(pet.longitude))
+          : null;
+
+      if (lat === null && !matchesText(`${pet.city || ''} ${publicCity}`)) continue;
+      const coarse = coarsenCoordinates(pet.id, pet.latitude, pet.longitude);
+
+      allCandidates.push({
+        id: `lost-${pet.id}`,
+        layer: 'lost',
+        title: pet.pet_name || `${pet.pet_type === 'found' ? 'Found' : 'Lost'} ${pet.species || 'Pet'}`,
+        subtitle: `${pet.pet_type === 'found' ? 'Found' : 'Lost'} ${pet.species || 'pet'} • ${publicCity}`,
+        species: (pet.species || 'other').toLowerCase(),
+        petType: pet.pet_type === 'found' ? 'found' : 'lost',
+        status: pet.status || 'active',
+        city: publicCity,
+        lat: coarse?.lat ?? null,
+        lng: coarse?.lng ?? null,
+        distance: roundPrivacyDistanceMiles(rawDist),
+        _rawDist: rawDist,
+        photo: parsePhotosFromLostPet(pet),
+        href: `/lost-pets/${pet.id}`,
+        actionLabel: 'I saw this pet',
+        updatedAt: pet.date_lost_found || pet.created_at || null,
+        createdAt: pet.created_at || null,
+        dateLostFound: pet.date_lost_found || pet.created_at || null,
+        isApproximateLocation: true,
+      });
+    }
+
+    // 2a. Local Shelter Adoption Pets (use shelter coords + created_at fallback until updated_at SQL runs)
+    for (const pet of adoptRes.data || []) {
+      const s = (pet as any).shelters;
+      if (s) {
+        if (s.is_paused === true) continue;
+        if (s.subscription_status === 'canceled') continue;
+        if (s.subscription_status !== 'active' && s.trial_end && new Date(s.trial_end) < now) continue;
+      }
+
+      const rawLat = s?.lat ? Number(s.lat) : null;
+      const rawLng = s?.lng ? Number(s.lng) : null;
+      const rawDist =
+        lat !== null && lng !== null && rawLat !== null && rawLng !== null
+          ? haversineMiles(lat, lng, rawLat, rawLng)
+          : null;
+      const rawCity = pet.city ? `${pet.city}${pet.state ? `, ${pet.state}` : ''}` : `${s?.city || ''}${s?.state ? `, ${s.state}` : ''}`;
+      const publicCity = sanitizePublicCity(rawCity) || 'Local Shelter';
+
+      if (lat === null && !matchesText(`${rawCity} ${publicCity} ${s?.org_name || ''}`)) continue;
+
+      const coarse = coarsenCoordinates(`adopt-${pet.id}`, rawLat, rawLng);
+      const freshnessTs = (pet as any).updated_at || pet.created_at || null;
+
+      allCandidates.push({
+        id: `adopt-${pet.id}`,
+        layer: 'adopt',
+        title: pet.name || 'Adoptable Pet',
+        subtitle: `${pet.breed || pet.species || 'Pet'} • ${s?.org_name || 'Local Rescue'}`,
+        species: (pet.species || 'other').toLowerCase(),
+        status: pet.status || 'available',
+        city: publicCity,
+        lat: coarse?.lat ?? null,
+        lng: coarse?.lng ?? null,
+        distance: roundPrivacyDistanceMiles(rawDist),
+        _rawDist: rawDist,
+        photo: Array.isArray(pet.photo_urls) && pet.photo_urls[0] ? pet.photo_urls[0] : '',
+        href: `/adoption/messages/${pet.id}`,
+        actionLabel: 'Meet this pet',
+        updatedAt: freshnessTs,
+        createdAt: pet.created_at || null,
+        isApproximateLocation: true,
+        shelterName: s?.org_name || 'Local Rescue',
+        shelterId: pet.shelter_id ? String(pet.shelter_id) : undefined,
+        source: 'lumo_bites',
+        age: pet.age || '',
+        size: pet.size || '',
+        sex: pet.sex || '',
+      });
+    }
+
+    // 3. Pet Sitters (coarsened ~0.5 mile zone, honest "ID-checked" wording, zero PII)
+    for (const sitter of sitterRes.data || []) {
+      const publicCity = sanitizePublicCity(sitter.city) || 'Local Area';
+      const rawDist =
+        lat !== null && lng !== null && sitter.lat && sitter.lng
+          ? haversineMiles(lat, lng, Number(sitter.lat), Number(sitter.lng))
+          : null;
+
+      if (lat === null && !matchesText(`${sitter.city || ''} ${publicCity}`)) continue;
+      const coarse = coarsenCoordinates(sitter.id, sitter.lat, sitter.lng);
+
+      // Show only first name + last initial cleanly for public map preview
+      const nameParts = String(sitter.name || 'Pet Sitter').trim().split(/\s+/);
+      const safeName =
+        nameParts.length > 1
+          ? `${nameParts[0]} ${nameParts[nameParts.length - 1].charAt(0)}.`
+          : nameParts[0] || 'Pet Sitter';
+
+      allCandidates.push({
+        id: `sitter-${sitter.id}`,
+        layer: 'sitter',
+        title: safeName,
+        subtitle: `ID-checked Sitter • ${publicCity}`,
+        species: Array.isArray(sitter.pet_types) ? sitter.pet_types.join(',') : sitter.pet_types || 'all',
+        status: 'available',
+        city: publicCity,
+        lat: coarse?.lat ?? null,
+        lng: coarse?.lng ?? null,
+        distance: roundPrivacyDistanceMiles(rawDist),
+        _rawDist: rawDist,
+        photo: sitter.photo_url || '',
+        href: `/petsitting?sitter=${sitter.id}`,
+        actionLabel: 'Request sitter',
+        updatedAt: sitter.created_at || null,
+        createdAt: sitter.created_at || null,
+        isApproximateLocation: true,
+        isIdChecked: true,
+        ratePerNight: sitter.rate_per_night ? Number(sitter.rate_per_night) : null,
+        rateDropins: sitter.rate_dropins ? Number(sitter.rate_dropins) : null,
+        rateWalking: sitter.rate_walking ? Number(sitter.rate_walking) : null,
+        rateOvernight: sitter.rate_overnight ? Number(sitter.rate_overnight) : null,
+        rateBoarding: sitter.rate_boarding ? Number(sitter.rate_boarding) : null,
+        rateDaycare: sitter.rate_daycare ? Number(sitter.rate_daycare) : null,
+        avgRating: normalizeSitterRating(sitter.avg_rating, sitter.review_count),
+        reviewCount: Number(sitter.review_count) || 0,
+        serviceTypes: Array.isArray(sitter.service_types) ? sitter.service_types : [],
+        availableDays: Array.isArray(sitter.available_days) ? sitter.available_days : [],
+        blockedDates: Array.isArray(sitter.blocked_dates) ? sitter.blocked_dates : [],
+      });
+    }
+
+    // Determine radius steps cleanly (stops strictly at 100 miles, never shows farther pins)
+    const radiusSteps = autoWiden
+      ? Array.from(new Set([requestedRadius, 50, MAX_AUTO_WIDEN_MILES].filter((r) => r >= requestedRadius && r <= MAX_AUTO_WIDEN_MILES)))
+      : [requestedRadius];
+
+    let appliedRadius = requestedRadius;
+    let widenedFrom: number | null = null;
+    let filteredItems: UnifiedMapListing[] = [];
+
+    if (lat !== null && lng !== null) {
+      // Query RescueGroups up to MAX_AUTO_WIDEN_MILES once, then apply exact step filter
+      const rgPets = await fetchRescueGroupsWithinRadius(lat, lng, q, MAX_AUTO_WIDEN_MILES);
+      const rgCandidates = rgPets.map((item) => ({
+        ...item,
+        _rawDist: item.distance,
+      }));
+      const combined = [...allCandidates, ...rgCandidates];
+
+      for (let i = 0; i < radiusSteps.length; i += 1) {
+        const step = radiusSteps[i];
+        const withinStep = combined
+          .filter((item) => item._rawDist !== null && item._rawDist <= step)
+          .sort((a, b) => (a._rawDist || 0) - (b._rawDist || 0));
+
+        appliedRadius = step;
+        if (i > 0) widenedFrom = requestedRadius;
+        filteredItems = withinStep.map(({ _rawDist, ...rest }) => rest);
+        if (filteredItems.length > 0) break;
+      }
+    } else {
+      // Text city/ZIP fallback when coordinates aren't available: fetch ZIP RescueGroups if 5-digit ZIP
+      const rgPets = await fetchRescueGroupsWithinRadius(null, null, q, requestedRadius);
+      const combined = [...allCandidates, ...rgPets.map((item) => ({ ...item, _rawDist: item.distance }))];
+      filteredItems = combined.map(({ _rawDist, ...rest }) => rest);
+    }
+
+    const counts = {
+      lost: filteredItems.filter((i) => i.layer === 'lost').length,
+      adopt: filteredItems.filter((i) => i.layer === 'adopt').length,
+      sitter: filteredItems.filter((i) => i.layer === 'sitter').length,
+      total: filteredItems.length,
+    };
+
+    return NextResponse.json({
+      requiresLocation: false,
+      appliedRadius,
+      widenedFrom,
+      maxRadiusCap: MAX_AUTO_WIDEN_MILES,
+      items: filteredItems,
+      counts,
+    });
+  } catch (err: any) {
+    console.error('[Map Listings GET] Error:', err);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
