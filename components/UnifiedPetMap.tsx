@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { MapLayerType, UnifiedMapListing } from '@/app/api/map/listings/route';
 import UnifiedMapFilterPanel from '@/components/UnifiedMapFilterPanel';
+import ScrollToTopButton from '@/components/ScrollToTopButton';
 import {
   filterUnifiedMapItem,
   INITIAL_UNIFIED_MAP_FILTERS,
@@ -688,7 +689,11 @@ export default function UnifiedPetMap({
     <div
       ref={mapStageRef}
       className={`relative w-full ${
-        isMobileLayout ? 'h-[320px] sm:h-[360px]' : 'h-[460px]'
+        isMobileLayout
+          ? 'h-[320px] sm:h-[360px]'
+          : hasSearched && visibleItems.length > 0
+          ? 'h-[460px] xl:h-[calc(100vh-116px)] xl:max-h-[680px] xl:min-h-[440px]'
+          : 'h-[460px]'
       } rounded-[20px] overflow-hidden border border-[#E8DDD4] bg-[#FAF6F0] shadow-[0_8px_28px_-10px_rgba(60,36,21,0.1)]`}
       data-testid="unified-map-stage"
     >
@@ -827,6 +832,121 @@ export default function UnifiedPetMap({
     </div>
   );
 
+  const resultsListJsx = hasSearched && visibleItems.length > 0 && (
+    <div
+      className={
+        isMobileLayout
+          ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+          : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2 gap-4'
+      }
+      data-testid="unified-map-list"
+    >
+      {visibleItems.map((item) => {
+        const isHighlighted = selectedItem?.id === item.id || hoveredId === item.id;
+        return (
+          <div
+            key={item.id}
+            data-testid={`unified-map-card-${item.id}`}
+            onMouseEnter={() => setHoveredId(item.id)}
+            onMouseLeave={() => setHoveredId(null)}
+            onClick={() => setSelectedItem(item)}
+            className={`bg-white rounded-[18px] border p-4 flex flex-col justify-between gap-3.5 transition-all cursor-pointer ${
+              isHighlighted
+                ? 'border-[#C4622A] ring-2 ring-[#C4622A]/20 shadow-[0_10px_28px_-8px_rgba(60,36,21,0.14)]'
+                : 'border-[#E8DDD4] shadow-[0_4px_18px_-6px_rgba(60,36,21,0.06)] hover:shadow-[0_10px_28px_-8px_rgba(60,36,21,0.12)]'
+            }`}
+          >
+            <div className="flex gap-3 items-start">
+              <div className="w-20 h-20 rounded-2xl overflow-hidden bg-[#FDFAF7] border border-[#E8DDD4] shrink-0 flex items-center justify-center">
+                {item.photo ? (
+                  <img src={item.photo} alt={item.title} className="w-full h-full object-cover" />
+                ) : (
+                  <PawPrint className="w-7 h-7 text-[#C1A388]" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                  <span
+                    className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
+                      item.layer === 'lost'
+                        ? 'bg-red-700'
+                        : item.layer === 'adopt'
+                        ? 'bg-emerald-700'
+                        : 'bg-blue-700'
+                    }`}
+                  >
+                    {item.layer === 'lost'
+                      ? item.petType === 'found'
+                        ? 'Found'
+                        : 'Lost'
+                      : item.layer === 'adopt'
+                      ? 'Adopt'
+                      : 'Sitter'}
+                  </span>
+                  {item.layer === 'sitter' && item.isIdChecked && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      <ShieldCheck className="w-3 h-3" /> ID-checked
+                    </span>
+                  )}
+                  {item.distance !== null && (
+                    <span className="text-[11px] font-bold text-[#6B5646]">
+                      ~{item.distance.toFixed(1)} mi
+                    </span>
+                  )}
+                </div>
+                <h4 className="font-extrabold text-sm text-brand-espresso truncate">{item.title}</h4>
+                <p className="text-xs text-[#6B5646] truncate">{item.subtitle}</p>
+                <p className="text-[11px] text-[#5E4B3C] flex items-center gap-1 mt-1 truncate">
+                  <MapPin className="w-3 h-3 text-[#C4622A] shrink-0" />
+                  <span>{item.city}</span>
+                </p>
+                {item.layer === 'adopt' && (
+                  <>
+                    <p className="text-[11px] text-[#6B5646] mt-1 flex items-center gap-1 truncate">
+                      <Building2 className="w-3 h-3 shrink-0 text-[#8B5E3C]" />
+                      <span className="truncate">
+                        {item.shelterName}
+                        {item.source === 'rescuegroups' ? ' • via RescueGroups' : ''}
+                        {item.updatedAt
+                          ? ` • Updated ${formatDistanceToNow(new Date(item.updatedAt), { addSuffix: true })}`
+                          : ''}
+                      </span>
+                    </p>
+                    {item.trackerImageUrl && (
+                      <img src={item.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {item.externalHref ? (
+              <a
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full no-underline transition-colors"
+              >
+                <span>{item.actionLabel}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            ) : (
+              <Link
+                href={item.href}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full no-underline transition-colors"
+              >
+                <span>{item.actionLabel}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div ref={containerRef} className={isMobileLayout ? 'w-full space-y-2.5' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
       {isMobileLayout ? (
@@ -858,6 +978,8 @@ export default function UnifiedPetMap({
             {filterPanelJsx}
             {statusLineJsx}
           </div>
+
+          {resultsListJsx}
         </>
       ) : (
         <>
@@ -872,121 +994,26 @@ export default function UnifiedPetMap({
             {statusLineJsx}
           </div>
 
-          {/* Interactive Map Stage */}
-          {mapStageJsx}
-        </>
-      )}
-
-      {/* Synced Results List Under Map (always matches visible map pins) */}
-      {hasSearched && visibleItems.length > 0 && (
-        <div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-          data-testid="unified-map-list"
-        >
-          {visibleItems.map((item) => {
-            const isHighlighted = selectedItem?.id === item.id || hoveredId === item.id;
-            return (
-              <div
-                key={item.id}
-                data-testid={`unified-map-card-${item.id}`}
-                onMouseEnter={() => setHoveredId(item.id)}
-                onMouseLeave={() => setHoveredId(null)}
-                onClick={() => setSelectedItem(item)}
-                className={`bg-white rounded-[18px] border p-4 flex flex-col justify-between gap-3.5 transition-all cursor-pointer ${
-                  isHighlighted
-                    ? 'border-[#C4622A] ring-2 ring-[#C4622A]/20 shadow-[0_10px_28px_-8px_rgba(60,36,21,0.14)]'
-                    : 'border-[#E8DDD4] shadow-[0_4px_18px_-6px_rgba(60,36,21,0.06)] hover:shadow-[0_10px_28px_-8px_rgba(60,36,21,0.12)]'
-                }`}
-              >
-                <div className="flex gap-3 items-start">
-                  <div className="w-20 h-20 rounded-2xl overflow-hidden bg-[#FDFAF7] border border-[#E8DDD4] shrink-0 flex items-center justify-center">
-                    {item.photo ? (
-                      <img src={item.photo} alt={item.title} className="w-full h-full object-cover" />
-                    ) : (
-                      <PawPrint className="w-7 h-7 text-[#C1A388]" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                      <span
-                        className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
-                          item.layer === 'lost'
-                            ? 'bg-red-700'
-                            : item.layer === 'adopt'
-                            ? 'bg-emerald-700'
-                            : 'bg-blue-700'
-                        }`}
-                      >
-                        {item.layer === 'lost'
-                          ? item.petType === 'found'
-                            ? 'Found'
-                            : 'Lost'
-                          : item.layer === 'adopt'
-                          ? 'Adopt'
-                          : 'Sitter'}
-                      </span>
-                      {item.layer === 'sitter' && item.isIdChecked && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                          <ShieldCheck className="w-3 h-3" /> ID-checked
-                        </span>
-                      )}
-                      {item.distance !== null && (
-                        <span className="text-[11px] font-bold text-[#6B5646]">
-                          ~{item.distance.toFixed(1)} mi
-                        </span>
-                      )}
-                    </div>
-                    <h4 className="font-extrabold text-sm text-brand-espresso truncate">{item.title}</h4>
-                    <p className="text-xs text-[#6B5646] truncate">{item.subtitle}</p>
-                    <p className="text-[11px] text-[#5E4B3C] flex items-center gap-1 mt-1 truncate">
-                      <MapPin className="w-3 h-3 text-[#C4622A] shrink-0" />
-                      <span>{item.city}</span>
-                    </p>
-                    {item.layer === 'adopt' && (
-                      <>
-                        <p className="text-[11px] text-[#6B5646] mt-1 flex items-center gap-1 truncate">
-                          <Building2 className="w-3 h-3 shrink-0 text-[#8B5E3C]" />
-                          <span className="truncate">
-                            {item.shelterName}
-                            {item.source === 'rescuegroups' ? ' • via RescueGroups' : ''}
-                            {item.updatedAt
-                              ? ` • Updated ${formatDistanceToNow(new Date(item.updatedAt), { addSuffix: true })}`
-                              : ''}
-                          </span>
-                        </p>
-                        {item.trackerImageUrl && (
-                          <img src={item.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {item.externalHref ? (
-                  <a
-                    href={item.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full no-underline transition-colors"
-                  >
-                    <span>{item.actionLabel}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                ) : (
-                  <Link
-                    href={item.href}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full no-underline transition-colors"
-                  >
-                    <span>{item.actionLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                )}
+          {/* Below 1280px stays stacked; at >= 1280px (xl) list scrolls left and map sticks right */}
+          {hasSearched && visibleItems.length > 0 ? (
+            <div className="flex flex-col xl:flex-row xl:items-start gap-6" data-testid="desktop-results-layout">
+              <div className="order-2 xl:order-1 w-full xl:w-[54%] min-w-0">
+                {resultsListJsx}
               </div>
-            );
-          })}
-        </div>
+              <div
+                className="order-1 xl:order-2 w-full xl:w-[46%] xl:sticky xl:top-[88px] xl:self-start"
+                data-testid="desktop-sticky-map-column"
+              >
+                {mapStageJsx}
+              </div>
+            </div>
+          ) : (
+            mapStageJsx
+          )}
+
+          {/* Reuse existing ScrollToTopButton at >= 1280px only, positioned left of FloatingQRCode */}
+          <ScrollToTopButton threshold={320} desktopOnlyClass="hidden xl:flex right-24 bottom-8" />
+        </>
       )}
     </div>
   );

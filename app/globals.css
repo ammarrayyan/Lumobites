@@ -57,6 +57,12 @@ html, body {
   overflow-x: hidden;
 }
 
+@supports (overflow: clip) {
+  html, body {
+    overflow-x: clip;
+  }
+}
+
 /* Universal High-Resolution Crisp Image and Vector Icon Rendering */
 img, svg, canvas {
   image-rendering: -webkit-optimize-contrast;

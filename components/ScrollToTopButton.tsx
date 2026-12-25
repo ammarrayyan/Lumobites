@@ -7,6 +7,7 @@ interface ScrollToTopButtonProps {
   threshold?: number;
   inline?: boolean;
   className?: string;
+  desktopOnlyClass?: string;
   storageKey?: string;
   onScrollToTop?: () => void;
 }
@@ -15,6 +16,7 @@ export default function ScrollToTopButton({
   threshold = 300,
   inline = false,
   className = '',
+  desktopOnlyClass = 'hidden md:flex right-8 bottom-8',
   storageKey,
   onScrollToTop,
 }: ScrollToTopButtonProps) {
@@ -87,7 +89,7 @@ export default function ScrollToTopButton({
       type="button"
       onClick={scrollToTop}
       aria-label="Scroll to top"
-      className={`hidden md:flex fixed z-[9990] right-8 bottom-8 bg-[#4A3E3D] hover:bg-[#3A302F] text-white font-bold text-xs py-3 px-4 rounded-full shadow-xl border border-white/25 items-center gap-1.5 transition-all duration-300 transform active:scale-95 animate-fade-in cursor-pointer select-none ${className}`}
+      className={`${desktopOnlyClass} fixed z-[9990] bg-[#4A3E3D] hover:bg-[#3A302F] text-white font-bold text-xs py-3 px-4 rounded-full shadow-xl border border-white/25 items-center gap-1.5 transition-all duration-300 transform active:scale-95 animate-fade-in cursor-pointer select-none ${className}`}
     >
       <ArrowUp className="w-4 h-4 text-white" strokeWidth={2.5} />
       <span>Top</span>

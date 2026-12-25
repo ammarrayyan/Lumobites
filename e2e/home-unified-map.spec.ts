@@ -607,4 +607,164 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
       expect(withRgData.counts.adopt).toBeGreaterThan(0);
     }
   });
+
+  test('desktop sticky two-column map & ScrollToTopButton at >=1280px (and stacked below 1280px) with Louisville 40202 Adopt screenshots', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+
+    const manyAdoptItems = Array.from({ length: 12 }, (_, idx) => ({
+      id: `rg-40202-list-${idx + 1}`,
+      layer: 'adopt' as const,
+      title: `Louisville Pup ${idx + 1}`,
+      subtitle: 'Hound Mix • Kentucky Humane Society',
+      species: 'dog',
+      status: 'available',
+      city: 'Louisville, KY',
+      lat: 38.25 + idx * 0.002,
+      lng: -85.75 - idx * 0.002,
+      distance: Number((4.5 + idx * 0.6).toFixed(1)),
+      photo: '',
+      href: `https://www.rescuegroups.org/animals/${22904000 + idx}`,
+      externalHref: true,
+      actionLabel: 'Meet this pet',
+      updatedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      isApproximateLocation: true,
+      shelterName: 'Kentucky Humane Society',
+      source: 'rescuegroups' as const,
+      age: 'Adult',
+      size: 'Medium',
+      sex: 'Male',
+    }));
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585, city: 'Louisville', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const includeRg = url.searchParams.get('include_rg') === '1';
+      const items = includeRg ? [...MOCK_ITEMS, ...manyAdoptItems] : MOCK_ITEMS;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: 25,
+          widenedFrom: null,
+          maxRadiusCap: 100,
+          rescueGroupsLoaded: includeRg,
+          items,
+          counts: {
+            lost: items.filter((i) => i.layer === 'lost').length,
+            adopt: items.filter((i) => i.layer === 'adopt').length,
+            sitter: items.filter((i) => i.layer === 'sitter').length,
+            total: items.length,
+          },
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
+    await page.getByTestId('unified-map-layer-adopt').click();
+    await expect(page.getByTestId('unified-map-card-rg-40202-list-12')).toBeVisible();
+
+    // Two-column layout at 1440x900: list left, sticky map right
+    const twoCol = await page.evaluate(() => {
+      const list = document.querySelector('[data-testid="unified-map-list"]') as HTMLElement;
+      const mapCol = document.querySelector('[data-testid="desktop-sticky-map-column"]') as HTMLElement;
+      return {
+        listRight: Math.round(list.getBoundingClientRect().right),
+        mapLeft: Math.round(mapCol.getBoundingClientRect().left),
+        mapPos: window.getComputedStyle(mapCol).position,
+      };
+    });
+    expect(twoCol.listRight).toBeLessThanOrEqual(twoCol.mapLeft + 2);
+    expect(twoCol.mapPos).toBe('sticky');
+
+    // Scroll halfway down results list & verify sticky map stays pinned near top (~88px)
+    const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), Math.round(maxScroll * 0.5));
+    await expect
+      .poll(async () => page.evaluate(() => Math.round(window.scrollY)), { timeout: 2000 })
+      .toBeGreaterThanOrEqual(350);
+
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => {
+            const list = document.querySelector('[data-testid="unified-map-list"]') as HTMLElement;
+            const mapCol = document.querySelector('[data-testid="desktop-sticky-map-column"]') as HTMLElement;
+            const listTop = Math.round(list.getBoundingClientRect().top);
+            const mapTop = Math.round(mapCol.getBoundingClientRect().top);
+            return listTop < mapTop && mapTop >= 72 && mapTop <= 110;
+          }),
+        { timeout: 3000 }
+      )
+      .toBe(true);
+
+    // ScrollToTopButton reuses existing component and sits clear of FloatingQRCode
+    const topBtn = page.getByRole('button', { name: 'Scroll to top' });
+    await expect(topBtn).toBeVisible();
+    const btnBoxes = await page.evaluate(() => {
+      const topEl = document.querySelector('button[aria-label="Scroll to top"]') as HTMLElement;
+      const qrEl = document.querySelector('button[aria-label="Show QR Code"]') as HTMLElement;
+      return {
+        topRight: Math.round(topEl.getBoundingClientRect().right),
+        qrLeft: Math.round(qrEl.getBoundingClientRect().left),
+      };
+    });
+    expect(btnBoxes.topRight).toBeLessThan(btnBoxes.qrLeft);
+
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_sticky_adopt_1440x900.png` });
+
+    // 1280x800 keeps two-column sticky layout + ScrollToTopButton
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), Math.round(maxScroll * 0.45));
+    const at1280 = await page.evaluate(() => {
+      const list = document.querySelector('[data-testid="unified-map-list"]') as HTMLElement;
+      const mapCol = document.querySelector('[data-testid="desktop-sticky-map-column"]') as HTMLElement;
+      return {
+        listRight: Math.round(list.getBoundingClientRect().right),
+        mapLeft: Math.round(mapCol.getBoundingClientRect().left),
+        mapPos: window.getComputedStyle(mapCol).position,
+      };
+    });
+    expect(at1280.listRight).toBeLessThanOrEqual(at1280.mapLeft + 2);
+    expect(at1280.mapPos).toBe('sticky');
+    await expect(topBtn).toBeVisible();
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_sticky_1280x800.png` });
+
+    // Clicking Back to top scrolls cleanly back to y = 0
+    await topBtn.click();
+    await expect
+      .poll(async () => page.evaluate(() => window.scrollY), { timeout: 5000 })
+      .toBeLessThanOrEqual(10);
+
+    // Below 1280 (e.g. 1024x768) keeps stacked layout & hides xl ScrollToTopButton
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(() => window.scrollTo({ top: 450, behavior: 'instant' }));
+    const at1024 = await page.evaluate(() => {
+      const list = document.querySelector('[data-testid="unified-map-list"]') as HTMLElement;
+      const mapCol = document.querySelector('[data-testid="desktop-sticky-map-column"]') as HTMLElement;
+      return {
+        mapBottom: Math.round(mapCol.getBoundingClientRect().bottom),
+        listTop: Math.round(list.getBoundingClientRect().top),
+        mapPos: window.getComputedStyle(mapCol).position,
+      };
+    });
+    expect(at1024.mapBottom).toBeLessThanOrEqual(at1024.listTop + 2);
+    expect(at1024.mapPos).not.toBe('sticky');
+    await expect(topBtn).toBeHidden();
+  });
 });
