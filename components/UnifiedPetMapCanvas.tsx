@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
 import { formatDistanceToNow } from 'date-fns';
 import { MapPin, Building2, ShieldCheck, ExternalLink, ArrowRight } from 'lucide-react';
+import { HALF_MILE_METERS } from '@/lib/mapPrivacy';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
 interface UnifiedPetMapCanvasProps {
@@ -18,7 +19,6 @@ interface UnifiedPetMapCanvasProps {
 }
 
 const US_CENTER = { lat: 39.8283, lng: -98.5795 };
-const HALF_MILE_METERS = 805;
 
 function getPinColor(layer: UnifiedMapListing['layer']): string {
   if (layer === 'lost') return '#DC2626';
@@ -45,12 +45,16 @@ function MapViewportController({
   searchCoords,
   searchRadiusMiles,
   selectedItem,
+  highlightedId,
+  onSelectItem,
   onGoogleGeocodeReady,
 }: {
   items: UnifiedMapListing[];
   searchCoords: { lat: number; lng: number } | null;
   searchRadiusMiles: number;
   selectedItem: UnifiedMapListing | null;
+  highlightedId: string | null;
+  onSelectItem: (item: UnifiedMapListing | null) => void;
   onGoogleGeocodeReady?: UnifiedPetMapCanvasProps['onGoogleGeocodeReady'];
 }) {
   const map = useMap();
@@ -119,24 +123,40 @@ function MapViewportController({
     return () => circle.setMap(null);
   }, [map, searchCoords, searchRadiusMiles]);
 
-  // Privacy ~0.5 mile area ring on Sitters & Lost/Found pins when selected or focused
+  // Always render ~0.5 mile (805m) privacy circles around Sitter and Lost/Found pins
   useEffect(() => {
-    if (!map || !selectedItem || selectedItem.lat === null || selectedItem.lng === null) return;
-    if (selectedItem.layer === 'adopt' || typeof window === 'undefined' || !window.google?.maps) return;
-    const privacyColor = getPinColor(selectedItem.layer);
-    const areaCircle = new window.google.maps.Circle({
-      map,
-      center: { lat: selectedItem.lat, lng: selectedItem.lng },
-      radius: HALF_MILE_METERS,
-      fillColor: privacyColor,
-      fillOpacity: 0.14,
-      strokeColor: privacyColor,
-      strokeOpacity: 0.65,
-      strokeWeight: 1.5,
-      clickable: false,
-    });
-    return () => areaCircle.setMap(null);
-  }, [map, selectedItem]);
+    if (!map || typeof window === 'undefined' || !window.google?.maps) return;
+    const circles: google.maps.Circle[] = [];
+
+    for (const item of items) {
+      if (item.lat === null || item.lng === null) continue;
+      if (item.layer !== 'sitter' && item.layer !== 'lost') continue;
+
+      const isActive = selectedItem?.id === item.id || highlightedId === item.id;
+      const privacyColor = getPinColor(item.layer);
+      const areaCircle = new window.google.maps.Circle({
+        map,
+        center: { lat: item.lat, lng: item.lng },
+        radius: HALF_MILE_METERS,
+        fillColor: privacyColor,
+        fillOpacity: isActive ? 0.24 : 0.12,
+        strokeColor: privacyColor,
+        strokeOpacity: isActive ? 0.85 : 0.5,
+        strokeWeight: isActive ? 2 : 1.25,
+        clickable: true,
+        zIndex: isActive ? 40 : 5,
+      });
+      areaCircle.addListener('click', () => onSelectItem(item));
+      circles.push(areaCircle);
+    }
+
+    return () => {
+      for (const c of circles) {
+        window.google.maps.event.clearInstanceListeners(c);
+        c.setMap(null);
+      }
+    };
+  }, [map, items, selectedItem, highlightedId, onSelectItem]);
 
   return null;
 }
@@ -184,6 +204,8 @@ export default function UnifiedPetMapCanvas({
           searchCoords={searchCoords}
           searchRadiusMiles={searchRadiusMiles}
           selectedItem={selectedItem}
+          highlightedId={highlightedId}
+          onSelectItem={onSelectItem}
           onGoogleGeocodeReady={onGoogleGeocodeReady}
         />
 

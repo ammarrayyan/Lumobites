@@ -1,6 +1,7 @@
 import { formatPublicCity } from '@/lib/formatCity';
 
 const EARTH_MI_TO_DEG_LAT = 1 / 69.0;
+export const HALF_MILE_METERS = 805;
 
 /**
  * Computes a deterministic integer hash from a listing identifier so

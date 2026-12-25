@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
 import { MapPin } from 'lucide-react';
+import { HALF_MILE_METERS } from '@/lib/mapPrivacy';
 
 export interface MapPet {
   id: string;
@@ -88,6 +89,52 @@ function MapCircleHandler({
   return null;
 }
 
+function LostPetPrivacyCircles({
+  pets,
+  activePetId,
+  onSelectPet,
+}: {
+  pets: MapPet[];
+  activePetId?: string | null;
+  onSelectPet: (pet: MapPet) => void;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map || typeof window === 'undefined' || !window.google?.maps) return;
+    const instances: google.maps.Circle[] = [];
+
+    for (const pet of pets) {
+      if (!pet.latitude || !pet.longitude) continue;
+      const isActive = activePetId === pet.id;
+      const color = pet.status === 'resolved' ? '#10B981' : pet.type === 'lost' ? '#EF4444' : '#3B82F6';
+      const areaCircle = new window.google.maps.Circle({
+        map,
+        center: { lat: Number(pet.latitude), lng: Number(pet.longitude) },
+        radius: HALF_MILE_METERS,
+        fillColor: color,
+        fillOpacity: isActive ? 0.24 : 0.12,
+        strokeColor: color,
+        strokeOpacity: isActive ? 0.85 : 0.5,
+        strokeWeight: isActive ? 2 : 1.25,
+        clickable: true,
+        zIndex: isActive ? 40 : 5,
+      });
+      areaCircle.addListener('click', () => onSelectPet(pet));
+      instances.push(areaCircle);
+    }
+
+    return () => {
+      for (const c of instances) {
+        window.google.maps.event.clearInstanceListeners(c);
+        c.setMap(null);
+      }
+    };
+  }, [map, pets, activePetId, onSelectPet]);
+
+  return null;
+}
+
 export default function LostPetsMap({ pets, searchCoords, searchRadius }: LostPetsMapProps) {
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
@@ -133,6 +180,11 @@ export default function LostPetsMap({ pets, searchCoords, searchRadius }: LostPe
         >
           <MapHandler searchCoords={searchCoords} />
           <MapCircleHandler searchCoords={searchCoords} searchRadius={searchRadius} />
+          <LostPetPrivacyCircles
+            pets={pets}
+            activePetId={activePet?.id ?? null}
+            onSelectPet={setActivePet}
+          />
           {pets.map((pet) => {
             if (!pet.latitude || !pet.longitude) return null;
             return (

@@ -100,4 +100,23 @@ test.describe('Public API Privacy & Coarsened Coordinates', () => {
     await page.waitForLoadState('domcontentloaded');
     await page.screenshot({ path: `${ARTIFACT_DIR}/commit1_phone_after_390x844.png` });
   });
+
+  test('/api/map/listings enforces ~0.5-mile coarsened coordinates for Lost & Sitter privacy circles', async ({
+    request,
+  }) => {
+    const res = await request.get('/api/map/listings?q=Lexington&radius=50');
+    expect(res.status()).toBe(200);
+    const data = await res.json();
+    expect(Array.isArray(data.items)).toBe(true);
+
+    for (const item of data.items) {
+      if (item.layer === 'lost' || item.layer === 'sitter') {
+        expect(item.isApproximateLocation).toBe(true);
+        if (item.lat !== null && item.lng !== null) {
+          expect(Number(item.lat.toFixed(3))).toBe(item.lat);
+          expect(Number(item.lng.toFixed(3))).toBe(item.lng);
+        }
+      }
+    }
+  });
 });

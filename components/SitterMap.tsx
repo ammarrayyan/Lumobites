@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
+import { HALF_MILE_METERS } from '@/lib/mapPrivacy';
 
 export interface MapSitter {
   id: string;
@@ -102,6 +103,50 @@ function MapCircleHandler({
   return null;
 }
 
+function SitterPrivacyCircles({
+  circles,
+  highlightedId,
+  onSelect,
+}: {
+  circles: Array<{ id: string; lat: number; lng: number; raw: MapSitter }>;
+  highlightedId?: string | null;
+  onSelect: (c: { id: string; lat: number; lng: number; raw: MapSitter }) => void;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map || typeof window === 'undefined' || !window.google?.maps) return;
+    const instances: google.maps.Circle[] = [];
+
+    for (const item of circles) {
+      const isActive = highlightedId === item.id;
+      const areaCircle = new window.google.maps.Circle({
+        map,
+        center: { lat: item.lat, lng: item.lng },
+        radius: HALF_MILE_METERS,
+        fillColor: '#8B5E3C',
+        fillOpacity: isActive ? 0.24 : 0.12,
+        strokeColor: '#8B5E3C',
+        strokeOpacity: isActive ? 0.85 : 0.5,
+        strokeWeight: isActive ? 2 : 1.25,
+        clickable: true,
+        zIndex: isActive ? 40 : 5,
+      });
+      areaCircle.addListener('click', () => onSelect(item));
+      instances.push(areaCircle);
+    }
+
+    return () => {
+      for (const c of instances) {
+        window.google.maps.event.clearInstanceListeners(c);
+        c.setMap(null);
+      }
+    };
+  }, [map, circles, highlightedId, onSelect]);
+
+  return null;
+}
+
 export default function SitterMap({
   sitters,
   vetClinics = [],
@@ -180,6 +225,27 @@ export default function SitterMap({
         >
           <MapHandler searchCoords={searchCoords} />
           <MapCircleHandler searchCoords={searchCoords} searchRadius={searchRadius} />
+          <SitterPrivacyCircles
+            circles={sitters
+              .map((sitter, idx) => {
+                const coords = getItemCoords(sitter, idx, 0);
+                return coords ? { id: sitter.id, lat: coords.lat, lng: coords.lng, raw: sitter } : null;
+              })
+              .filter((c): c is { id: string; lat: number; lng: number; raw: MapSitter } => c !== null)}
+            highlightedId={selectedMarker?.type === 'sitter' ? selectedMarker.id : highlightedSitterId}
+            onSelect={(c) => {
+              setSelectedMarker({
+                id: c.id,
+                type: 'sitter',
+                position: { lat: c.lat, lng: c.lng },
+                title: c.raw.name || 'Pet Sitter',
+                city: c.raw.city,
+                photoUrl: c.raw.profile_photo_url || c.raw.photo_url,
+                raw: c.raw,
+              });
+              onSelectSitter(c.raw);
+            }}
+          />
 
           {/* Sitter Markers */}
           {sitters.map((sitter, idx) => {
