@@ -120,20 +120,33 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     expect(mapApiRequests).toHaveLength(0);
     await expect(page.getByTestId('mobile-load-live-map-btn')).toBeVisible();
 
-    // Check vertical order: hero -> search -> 3 buttons -> map -> layer chips
+    // Check vertical order & above-fold map visibility at 390x844
     const geometry = await page.evaluate(() => {
       const h1 = document.querySelector('[data-testid="mobile-home-map-section"] h1') as HTMLElement;
       const input = document.querySelector('[data-testid="unified-map-location-input"]') as HTMLElement;
       const actions = document.querySelector('[data-testid="mobile-home-action-buttons"]') as HTMLElement;
+      const reportBtn = document.querySelector('[data-testid="mobile-home-report-lost-btn"]') as HTMLElement;
+      const sitterBtn = document.querySelector('[data-testid="mobile-home-become-sitter-btn"]') as HTMLElement;
+      const joinBtn = document.querySelector('[data-testid="mobile-home-join-free-btn"]') as HTMLElement;
       const mapStage = document.querySelector('[data-testid="unified-map-stage"]') as HTMLElement;
       const layers = document.querySelector('[aria-label="Map layers"]') as HTMLElement;
+      const scanLink = document.querySelector('[data-testid="mobile-map-scan-food-link"]') as HTMLElement;
       return {
         overflowX: document.documentElement.scrollWidth > window.innerWidth,
         h1Top: h1.getBoundingClientRect().top,
         inputTop: input.getBoundingClientRect().top,
         actionsTop: actions.getBoundingClientRect().top,
-        mapTop: mapStage.getBoundingClientRect().top,
+        reportHeight: Math.round(reportBtn.getBoundingClientRect().height),
+        reportWidth: Math.round(reportBtn.getBoundingClientRect().width),
+        sitterTop: Math.round(sitterBtn.getBoundingClientRect().top),
+        joinTop: Math.round(joinBtn.getBoundingClientRect().top),
+        sitterWidth: Math.round(sitterBtn.getBoundingClientRect().width),
+        joinWidth: Math.round(joinBtn.getBoundingClientRect().width),
+        mapTop: Math.round(mapStage.getBoundingClientRect().top),
         layersTop: layers.getBoundingClientRect().top,
+        scanLinkTop: scanLink.getBoundingClientRect().top,
+        layersBottom: layers.getBoundingClientRect().bottom,
+        scanLinkHeight: Math.round(scanLink.getBoundingClientRect().height),
       };
     });
 
@@ -142,6 +155,17 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     expect(geometry.inputTop).toBeLessThan(geometry.actionsTop);
     expect(geometry.actionsTop).toBeLessThan(geometry.mapTop);
     expect(geometry.mapTop).toBeLessThan(geometry.layersTop);
+    // Map peeks cleanly above the bottom bar without scrolling at 390x844
+    expect(geometry.mapTop).toBeLessThan(620);
+    // Shorter h-10 full-width primary button & side-by-side secondary pills below
+    expect(geometry.reportHeight).toBe(40);
+    expect(geometry.reportWidth).toBeGreaterThanOrEqual(340);
+    expect(Math.abs(geometry.sitterTop - geometry.joinTop)).toBeLessThanOrEqual(2);
+    expect(Math.abs(geometry.sitterWidth - geometry.joinWidth)).toBeLessThanOrEqual(2);
+    // Slim Scan Food quick-link row directly under layer chips
+    expect(geometry.scanLinkTop).toBeGreaterThanOrEqual(geometry.layersBottom - 2);
+    expect(geometry.scanLinkHeight).toBeLessThanOrEqual(44);
+    await expect(page.getByTestId('mobile-map-scan-food-link')).toHaveAttribute('href', '/scan');
 
     // Buttons link cleanly & Scan Food is 1 tap away in MobileBottomNav
     await expect(page.getByTestId('mobile-home-report-lost-btn')).toHaveAttribute('href', '/lost-pets/post');
@@ -149,7 +173,7 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     await expect(page.getByTestId('mobile-home-join-free-btn')).toBeVisible();
     await expect(page.locator('a[href="/scan"]:has-text("Pet Food")')).toBeVisible();
 
-    // Screenshot 390x844 with flag ON (initial view)
+    // Screenshot 390x844 with flag ON (initial above-fold view)
     await page.screenshot({ path: `${ARTIFACT_DIR}/mobile_map_on_390x844.png` });
 
     // Search ZIP triggers map load, /api/map/listings call, and renders list under layer strip
@@ -166,7 +190,7 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     await expect(page.getByTestId('unified-map-card-lost-1')).toHaveCount(0);
 
     await page.getByTestId('unified-map-layer-all').click();
-    await page.locator('[data-testid="unified-map-stage"]').scrollIntoViewIfNeeded();
+    await page.getByTestId('mobile-map-scan-food-link').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${ARTIFACT_DIR}/mobile_map_results_390x844.png` });
   });
 });

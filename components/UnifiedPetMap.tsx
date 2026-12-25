@@ -16,6 +16,7 @@ import {
   ArrowRight,
   ExternalLink,
   PawPrint,
+  Scan,
 } from 'lucide-react';
 import type { MapLayerType, UnifiedMapListing } from '@/app/api/map/listings/route';
 import UnifiedMapFilterPanel from '@/components/UnifiedMapFilterPanel';
@@ -733,11 +734,11 @@ export default function UnifiedPetMap({
   );
 
   return (
-    <div ref={containerRef} className={isMobileLayout ? 'w-full space-y-4' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
+    <div ref={containerRef} className={isMobileLayout ? 'w-full space-y-2.5' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
       {isMobileLayout ? (
         <>
           {/* Mobile: Search above buttons & map */}
-          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-3.5 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2.5">
+          <div className="bg-white border border-[#E8DDD4] rounded-[18px] p-2.5 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2">
             {searchAndLocateJsx}
           </div>
 
@@ -746,9 +747,20 @@ export default function UnifiedPetMap({
           {/* Map on top */}
           {mapStageJsx}
 
-          {/* Layer pills + Filters + Status directly under map */}
-          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-3.5 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2.5">
+          {/* Layer pills + slim Scan Food row + Filters + Status directly under map */}
+          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-3 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2.5">
             {layerTabsJsx}
+            <Link
+              href="/scan"
+              data-testid="mobile-map-scan-food-link"
+              className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-full bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#E8DDD4] text-xs font-bold text-[#3C2415] no-underline transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Scan className="w-3.5 h-3.5 text-[#C4622A] shrink-0" />
+                <span className="truncate">Scan Food — Check ingredients &amp; FDA recalls</span>
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#8B5E3C] shrink-0" />
+            </Link>
             {filterPanelJsx}
             {statusLineJsx}
           </div>

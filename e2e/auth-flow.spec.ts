@@ -314,17 +314,17 @@ test.describe('Flow 1: Authentication & Session Lifecycle', () => {
     });
     expect(shelterGetOwner.status()).toBe(200);
 
-    // 5. /api/affiliate/stats
+    // 5. /api/affiliate/stats (referral affiliate program disabled -> 410)
     const affNoAuth = await request.post('/api/affiliate/stats', {
       data: { email: ownerEmail },
     });
-    expect(affNoAuth.status()).toBe(401);
+    expect(affNoAuth.status()).toBe(410);
 
     const affWrongUser = await request.post('/api/affiliate/stats', {
       headers: { 'x-account-session': otherToken },
       data: { email: ownerEmail },
     });
-    expect(affWrongUser.status()).toBe(403);
+    expect(affWrongUser.status()).toBe(410);
 
     // 6. /api/stripe/cancel-partner-subscription & reactivate-partner-subscription
     const cancelNoAuth = await request.post('/api/stripe/cancel-partner-subscription', {
