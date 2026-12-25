@@ -378,7 +378,9 @@ function ShelterDashboardContent() {
   const fetchShelterPets = async (shelterId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/adoption/pets?shelter_id=${shelterId}`);
+      const res = await fetch(`/api/adoption/pets?shelter_id=${shelterId}`, {
+        headers: getSessionAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setPets(data.pets || []);

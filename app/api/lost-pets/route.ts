@@ -3,6 +3,9 @@ import { supabase, supabaseAdmin } from '@/lib/supabase';
 import { Resend } from 'resend';
 import { randomUUID } from 'crypto';
 import { formatPublicCity } from '@/lib/formatCity';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { coarsenCoordinates, roundPrivacyDistanceMiles, sanitizePublicCity } from '@/lib/mapPrivacy';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -77,12 +80,33 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Filter out the edit_token from public responses, calculate distance, and format photos
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    const isAdmin = isAuthorizedAdmin(request);
+
+    // Filter out private fields from public responses, calculate distance, and format photos
     let sanitizedData = data.map(pet => {
-      const { edit_token, pet_type, ...safePet } = pet;
-      let distance = null;
-      if (lat !== null && lng !== null && pet.latitude && pet.longitude) {
-        distance = getDistanceInMiles(lat, lng, pet.latitude, pet.longitude);
+      const {
+        edit_token,
+        pet_type,
+        contact_email,
+        contact_phone,
+        zip,
+        zip_code,
+        latitude,
+        longitude,
+        ...safePet
+      } = pet;
+
+      const isOwnPost = !!(
+        verifiedEmail &&
+        contact_email &&
+        contact_email.toLowerCase().trim() === verifiedEmail
+      );
+      const canSeePrivateFields = isAdmin || isOwnPost;
+
+      let rawDistance = null;
+      if (lat !== null && lng !== null && latitude && longitude) {
+        rawDistance = getDistanceInMiles(lat, lng, latitude, longitude);
       }
 
       // Format photos array with fallback parsing
@@ -109,11 +133,20 @@ export async function GET(request: NextRequest) {
         photos = pet.photo_url ? [pet.photo_url] : [];
       }
 
+      const coarse = coarsenCoordinates(pet.id, latitude, longitude);
+      const publicCity = sanitizePublicCity(pet.city) || formatPublicCity(pet.city) || pet.city;
+
       return { 
         ...safePet, 
-        city: formatPublicCity(pet.city) || pet.city,
+        city: publicCity,
         type: pet_type, 
-        distance,
+        latitude: canSeePrivateFields ? latitude : (coarse?.lat ?? null),
+        longitude: canSeePrivateFields ? longitude : (coarse?.lng ?? null),
+        is_approximate_location: !canSeePrivateFields,
+        is_own_post: isOwnPost,
+        ...(canSeePrivateFields ? { contact_email, contact_phone, zip_code } : {}),
+        distance: canSeePrivateFields ? rawDistance : roundPrivacyDistanceMiles(rawDistance),
+        _rawDistance: rawDistance,
         photos,
         description: cleanDesc,
         comment_count: commentCountsMap[pet.id] || 0,
@@ -122,12 +155,14 @@ export async function GET(request: NextRequest) {
     });
 
     if (lat !== null && lng !== null && radius) {
-      sanitizedData = sanitizedData.filter(pet => pet.distance !== null && pet.distance <= radius);
+      sanitizedData = sanitizedData.filter(pet => pet._rawDistance !== null && pet._rawDistance <= radius);
       // Sort by distance
-      sanitizedData.sort((a, b) => (a.distance || 0) - (b.distance || 0));
+      sanitizedData.sort((a, b) => (a._rawDistance || 0) - (b._rawDistance || 0));
     }
 
-    return NextResponse.json({ pets: sanitizedData });
+    const responsePets = sanitizedData.map(({ _rawDistance, ...rest }) => rest);
+
+    return NextResponse.json({ pets: responsePets });
   } catch (err: any) {
     console.error('[Lost Pets GET]', err);
     return NextResponse.json({ error: err.message }, { status: 500 });

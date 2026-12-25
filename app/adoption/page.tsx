@@ -338,6 +338,7 @@ function AdoptionContent() {
 
   const isOwnPet = (pet: any) => {
     if (!pet) return false;
+    if (pet.is_own_shelter) return true;
     const activeEmail = (typeof window !== 'undefined' ? getSignedInUserEmail() : '') || (userShelter as any)?.email || '';
     if (!activeEmail) return false;
     const cleanUser = activeEmail.trim().toLowerCase();
@@ -586,7 +587,9 @@ function AdoptionContent() {
       if (debouncedCitySearch) localParams.append('city', debouncedCitySearch);
       localParams.append('status', 'available');
 
-      const localRes = await fetch(`/api/adoption/pets?${localParams.toString()}`);
+      const localRes = await fetch(`/api/adoption/pets?${localParams.toString()}`, {
+        headers: getSessionAuthHeaders(),
+      });
       if (localRes.ok) {
         const localData = await localRes.json();
         const formatted = (localData.pets || []).map((p: any) => ({

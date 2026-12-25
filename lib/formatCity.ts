@@ -17,7 +17,10 @@
 export function formatPublicCity(cityStr?: string | null): string {
   if (!cityStr) return '';
   
-  const trimmed = cityStr.trim();
+  const trimmed = cityStr
+    .trim()
+    .replace(/^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{2,4}\s*[-–,]?\s*/i, '')
+    .trim();
   if (!trimmed) return '';
 
   // Split by comma
@@ -52,8 +55,14 @@ export function formatPublicCity(cityStr?: string | null): string {
     }
   }
 
-  // Clean ZIP / postal codes from state/city parts (e.g. "NY 11375" -> "NY", "AB T6W 1B5" -> "AB")
-  parts = parts.map(p => p.replace(/\s+(\d{5}(-\d{4})?|[A-Z]\d[A-Z]\s?\d[A-Z]\d)$/i, '').trim()).filter(Boolean);
+  // Clean ZIP / postal codes from state/city parts (e.g. "NY 11375" -> "NY", "AB T6W 1B5" -> "AB", "Cambridge CB1 9JF" -> "Cambridge")
+  parts = parts
+    .map(p =>
+      p
+        .replace(/\s+([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|[A-Z]\d[A-Z]\s?\d[A-Z]\d|\d{5}(?:-\d{4})?|\d{4,6})$/i, '')
+        .trim()
+    )
+    .filter(Boolean);
 
   if (parts.length === 0) return cityStr;
 

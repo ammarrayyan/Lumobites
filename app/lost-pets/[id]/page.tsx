@@ -225,7 +225,7 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
       window.dispatchEvent(new Event('lumo-open-signin'));
       return;
     }
-    if (pet?.contact_email && currentEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim()) {
+    if (pet?.is_own_post || (pet?.contact_email && currentEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim())) {
       return;
     }
     setIsChatOpen(true);
@@ -234,7 +234,9 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
   useEffect(() => {
     const fetchPetAndComments = async () => {
       try {
-        const petRes = await fetch(`/api/lost-pets/${id}`);
+        const petRes = await fetch(`/api/lost-pets/${id}`, {
+          headers: getSessionAuthHeaders(),
+        });
         if (!petRes.ok) throw new Error('Pet not found');
         const petData = await petRes.json();
         setPet(petData.pet);
@@ -626,7 +628,15 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
                     ) : (
                       <div className="bg-[#FAF6F4] border border-[#E8DDD4] p-3.5 rounded-xl text-center animate-fade-in">
                         <h4 className="font-bold text-[#3B2410] text-xs uppercase tracking-wider mb-2">Contact Information</h4>
-                        {pet.contact_email ? (
+                        {!userEmail ? (
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
+                            className="text-xs font-bold text-[#8B5E3C] hover:underline cursor-pointer bg-transparent border-none"
+                          >
+                            Sign in to view contact information →
+                          </button>
+                        ) : pet.contact_email ? (
                           <p className="text-[#4A3E3D] text-sm sm:text-base font-bold flex items-center justify-center gap-1.5">
                             <Mail className="w-4 h-4 text-[#8B5E3C]" />{' '}
                             <a href={`mailto:${pet.contact_email}`} className="hover:underline text-[#8B5E3C]">
@@ -662,7 +672,7 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
                   <Share2 className="w-4 h-4 text-[#8B5E3C]" /> {copied ? 'Link Copied!' : 'Share this post'}
                 </button>
 
-                {userEmail && pet.contact_email && pet.contact_email.toLowerCase().trim() === userEmail.toLowerCase().trim() ? (
+                {pet.is_own_post || (userEmail && pet.contact_email && pet.contact_email.toLowerCase().trim() === userEmail.toLowerCase().trim()) ? (
                   <div className="mt-4 border-t border-[#E8DDD4] pt-4">
                     <h4 className="font-bold text-xs uppercase tracking-wider text-[#4A3E3D] mb-2.5 flex items-center gap-1.5">
                       <Settings className="w-3.5 h-3.5 text-gray-500" /> Manage Your Post
@@ -746,7 +756,7 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
             currentUserEmail={userEmail}
             currentUserName={commentAuthor || (userEmail ? getDisplayNameFromEmail(userEmail) : '')}
             postAuthorEmail={pet?.contact_email || ''}
-            isPostAuthor={!!(userEmail && pet?.contact_email && userEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim())}
+            isPostAuthor={!!(pet?.is_own_post || (userEmail && pet?.contact_email && userEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim()))}
             title="Community Updates"
             placeholder="Share a sighting, location detail, or helpful update..."
             allowPhoto={true}
@@ -796,7 +806,7 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
 
         {isChatOpen && pet && (() => {
           const currentSignedInEmail = (userEmail || (typeof window !== 'undefined' ? getSignedInUserEmail() : '')).toLowerCase().trim();
-          const isOwner = !!(pet.contact_email && currentSignedInEmail && pet.contact_email.toLowerCase().trim() === currentSignedInEmail);
+          const isOwner = !!(pet.is_own_post || (pet.contact_email && currentSignedInEmail && pet.contact_email.toLowerCase().trim() === currentSignedInEmail));
           const resolvedOtherEmail = chatParticipant || (!isOwner ? (pet.contact_email || '') : '');
           const resolvedOtherName = isOwner
             ? (chatParticipant ? chatParticipant.split('@')[0] : 'Neighbor')

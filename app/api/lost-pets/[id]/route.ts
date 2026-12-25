@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase, supabaseAdmin } from '@/lib/supabase';
 import { formatPublicCity } from '@/lib/formatCity';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { coarsenCoordinates, sanitizePublicCity } from '@/lib/mapPrivacy';
 
 export async function GET(request: NextRequest, props: { params: Promise<{ id: string }> }) {
   try {
     const params = await props.params;
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    const isAdmin = isAuthorizedAdmin(request);
+
     const { data, error } = await supabaseAdmin
       .from('lost_pets')
       .select('*')
@@ -16,7 +22,25 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       throw error;
     }
 
-    const { edit_token, pet_type, ...safePet } = data;
+    const {
+      edit_token,
+      pet_type,
+      contact_email,
+      contact_phone,
+      zip,
+      zip_code,
+      latitude,
+      longitude,
+      ...safePet
+    } = data;
+
+    const isOwnPost = !!(
+      verifiedEmail &&
+      contact_email &&
+      contact_email.toLowerCase().trim() === verifiedEmail
+    );
+    const isSignedIn = !!verifiedEmail || isAdmin;
+    const canSeeExactLocation = isAdmin || isOwnPost;
 
     let photos = data.photos;
     let cleanDesc = data.description;
@@ -44,11 +68,19 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
       .select('*', { count: 'exact', head: true })
       .eq('post_id', params.id);
 
+    const coarse = coarsenCoordinates(data.id, latitude, longitude);
+
     return NextResponse.json({ 
       pet: { 
         ...safePet, 
-        city: formatPublicCity(data.city) || data.city,
+        city: sanitizePublicCity(data.city) || formatPublicCity(data.city) || data.city,
         type: pet_type,
+        latitude: canSeeExactLocation ? latitude : (coarse?.lat ?? null),
+        longitude: canSeeExactLocation ? longitude : (coarse?.lng ?? null),
+        is_approximate_location: !canSeeExactLocation,
+        is_own_post: isOwnPost,
+        ...(isSignedIn ? { contact_email } : {}),
+        ...(canSeeExactLocation ? { contact_phone, zip_code } : {}),
         photos,
         description: cleanDesc,
         reaction_count: reactionCount || 0

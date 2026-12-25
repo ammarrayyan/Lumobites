@@ -1570,7 +1570,11 @@ export function PetSittingContent() {
       if (qService && qService !== 'all') params.append('service_type', qService);
 
       const url = `/api/petsitting/sitters?${params.toString()}`;
-      const [res] = await Promise.all([fetch(url), fetchVetClinics(), fetchPetDaycares()]);
+      const [res] = await Promise.all([
+        fetch(url, { headers: getSessionAuthHeaders() }),
+        fetchVetClinics(),
+        fetchPetDaycares(),
+      ]);
       if (res.ok) {
         const data = await res.json();
         setSitters(data.sitters || []);
@@ -1657,7 +1661,9 @@ export function PetSittingContent() {
     if (existing) {
       handleViewReviews(existing);
     } else {
-      fetch(`/api/petsitting/sitters?id=${sitterParam}&t=${Date.now()}`)
+      fetch(`/api/petsitting/sitters?id=${sitterParam}&t=${Date.now()}`, {
+        headers: getSessionAuthHeaders(),
+      })
         .then(res => res.json())
         .then(data => {
           const found = data.sitters?.find((s: any) => s.id === sitterParam) || data.sitter;
@@ -3328,7 +3334,7 @@ export function PetSittingContent() {
     setReqError('');
     setReqSuccess(false);
 
-    if (reqEmail && selectedSitter?.email && reqEmail.toLowerCase().trim() === selectedSitter.email.toLowerCase().trim()) {
+    if (selectedSitter?.is_self || (reqEmail && selectedSitter?.email && reqEmail.toLowerCase().trim() === selectedSitter.email.toLowerCase().trim())) {
       setReqError('You cannot request yourself as a sitter');
       setReqLoading(false);
       return;
@@ -7352,15 +7358,18 @@ export function PetSittingContent() {
                       {selectedSitterForReviews.gender}
                     </span>
                   )}
-                  {ownerRequests.some(req => ['accepted', 'completed', 'no_show'].includes(req.status) && (req.sitter_id === selectedSitterForReviews.id || (selectedSitterForReviews.email && req.sitter_email?.toLowerCase().trim() === selectedSitterForReviews.email.toLowerCase().trim()))) && (
-                    <button
-                      onClick={() => handleOpenReportModal(selectedSitterForReviews.email || '', 'sitter', undefined, selectedSitterForReviews.id)}
-                      className="text-red-500 hover:text-red-700 p-1 rounded-lg hover:bg-red-50 transition-colors cursor-pointer text-sm"
-                      title="Report this sitter"
-                    >
-                      ⚠️
-                    </button>
-                  )}
+                  {(() => {
+                    const matchedReq = ownerRequests.find(req => ['accepted', 'completed', 'no_show'].includes(req.status) && (req.sitter_id === selectedSitterForReviews.id || (selectedSitterForReviews.email && req.sitter_email?.toLowerCase().trim() === selectedSitterForReviews.email.toLowerCase().trim())));
+                    return matchedReq ? (
+                      <button
+                        onClick={() => handleOpenReportModal(matchedReq.sitter_email || selectedSitterForReviews.email || '', 'sitter', undefined, selectedSitterForReviews.id)}
+                        className="text-red-500 hover:text-red-700 p-1 rounded-lg hover:bg-red-50 transition-colors cursor-pointer text-sm"
+                        title="Report this sitter"
+                      >
+                        ⚠️
+                      </button>
+                    ) : null;
+                  })()}
                 </div>
 
                 {selectedSitterForReviews.approval_status === 'approved' && (
@@ -7525,7 +7534,7 @@ export function PetSittingContent() {
               </button>
               {(() => {
                 const activeEmail = reqEmail || (typeof window !== 'undefined' ? getSignedInUserEmail() : '');
-                const isSelf = !!(activeEmail && selectedSitterForReviews?.email && activeEmail.toLowerCase().trim() === selectedSitterForReviews.email.toLowerCase().trim());
+                const isSelf = !!(selectedSitterForReviews?.is_self || (activeEmail && selectedSitterForReviews?.email && activeEmail.toLowerCase().trim() === selectedSitterForReviews.email.toLowerCase().trim()));
                 return (
                   <button
                     disabled={isSelf}

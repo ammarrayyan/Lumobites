@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { extractAdoptionMeta, packAdoptionDescription, ADOPTION_META_START } from '@/lib/adoptionMetaHelper';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { sanitizePublicCity } from '@/lib/mapPrivacy';
 
 async function processPhotoUrls(incomingUrls: string[]): Promise<string[]> {
   if (!incomingUrls || !Array.isArray(incomingUrls)) return [];
@@ -107,6 +108,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ pets: [] });
     }
 
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    const isAdmin = isAuthorizedAdmin(request);
+    const isSignedIn = !!verifiedEmail || isAdmin;
+
     const now = new Date();
     // When an id or shelter_id is provided, skip pause/trial filtering.
     // Public browse requests (no id/shelter_id) should still enforce visibility rules.
@@ -122,12 +127,30 @@ export async function GET(request: NextRequest) {
       return true;
     }).map((p: any) => {
       const meta = extractAdoptionMeta(p);
+      const { zip, shelters, ...restPet } = p;
+      const shelterEmailLower = shelters?.email ? String(shelters.email).toLowerCase().trim() : '';
+      const isOwnShelter = !!(verifiedEmail && shelterEmailLower && shelterEmailLower === verifiedEmail);
+
+      const safeShelter = shelters
+        ? {
+            id: shelters.id,
+            org_name: shelters.org_name,
+            website: shelters.website,
+            org_photo_url: shelters.org_photo_url,
+            is_paused: shelters.is_paused,
+            subscription_status: shelters.subscription_status,
+            trial_end: shelters.trial_end,
+            ...(isSignedIn ? { email: shelters.email, phone: shelters.phone } : {}),
+          }
+        : null;
+
       return {
-        ...p,
+        ...restPet,
+        city: sanitizePublicCity(p.city) || p.city,
+        shelters: safeShelter,
+        is_own_shelter: isOwnShelter,
+        ...(isAdmin || isOwnShelter ? { zip, adopted_by_email: meta.adoptedByEmail, adopted_at: meta.adoptedAt, review_sent: meta.reviewSent } : {}),
         description: meta.cleanDescription,
-        adopted_by_email: meta.adoptedByEmail,
-        adopted_at: meta.adoptedAt,
-        review_sent: meta.reviewSent,
       };
     });
 

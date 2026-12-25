@@ -72,7 +72,7 @@ export default function LostPetsFeed() {
       window.dispatchEvent(new Event('lumo-open-signin'));
       return;
     }
-    if (pet.contact_email && currentEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim()) {
+    if (pet.is_own_post || (pet.contact_email && currentEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim())) {
       return;
     }
     setActiveChatPet(pet);
@@ -674,7 +674,9 @@ export default function LostPetsFeed() {
         }
       }
 
-      const res = await fetch(`/api/lost-pets?${params.toString()}`);
+      const res = await fetch(`/api/lost-pets?${params.toString()}`, {
+        headers: getSessionAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok) {
         const fetched = data.pets || [];
@@ -997,7 +999,7 @@ export default function LostPetsFeed() {
                                   >
                                     View Details &amp; Help
                                   </Link>
-                                  {pet.status !== 'resolved' && !(userEmail && pet.contact_email && userEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim()) && (
+                                  {pet.status !== 'resolved' && !(pet.is_own_post || (userEmail && pet.contact_email && userEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim())) && (
                                     <button 
                                       type="button"
                                       onClick={(e) => handleOpenChat(e, pet)}
@@ -1007,7 +1009,7 @@ export default function LostPetsFeed() {
                                       <MessageSquare className="w-3.5 h-3.5 text-white" /> Message
                                     </button>
                                   )}
-                                  {userEmail && pet.contact_email && pet.contact_email.toLowerCase().trim() === userEmail.toLowerCase().trim() ? (
+                                  {pet.is_own_post || (userEmail && pet.contact_email && pet.contact_email.toLowerCase().trim() === userEmail.toLowerCase().trim()) ? (
                                     <button 
                                       onClick={() => handleDeletePostDirectly(pet.id)}
                                       className="px-2.5 border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors font-bold text-xs cursor-pointer"
@@ -1080,7 +1082,7 @@ export default function LostPetsFeed() {
                                           currentUserEmail={userEmail}
                                           currentUserName={userEmail ? userEmail.split('@')[0] : ''}
                                           postAuthorEmail={pet.contact_email || ''}
-                                          isPostAuthor={!!(userEmail && pet.contact_email && userEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim())}
+                                          isPostAuthor={!!(pet.is_own_post || (userEmail && pet.contact_email && userEmail.toLowerCase().trim() === pet.contact_email.toLowerCase().trim()))}
                                           title={`Updates (${(petCommentsMap[pet.id] || []).length})`}
                                           placeholder="Share a sighting or update..."
                                           allowPhoto={true}

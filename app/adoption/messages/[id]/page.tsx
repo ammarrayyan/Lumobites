@@ -58,7 +58,9 @@ function AdoptionMessageContent({ params }: { params: Promise<{ id: string }> })
     if (!petId) return;
     async function loadPet() {
       try {
-        const res = await fetch(`/api/adoption/pets?id=${petId}`);
+        const res = await fetch(`/api/adoption/pets?id=${petId}`, {
+          headers: getSessionAuthHeaders(),
+        });
         if (res.ok) {
           const data = await res.json();
           if (data.pets && data.pets.length > 0) {

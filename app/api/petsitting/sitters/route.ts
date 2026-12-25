@@ -1,21 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase, supabaseAdmin } from '@/lib/supabase';
-import { formatPublicCity } from '@/lib/formatCity';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { coarsenCoordinates, sanitizePublicCity } from '@/lib/mapPrivacy';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const ownerEmail = request.nextUrl.searchParams.get('owner_email');
-    
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    const isAdmin = isAuthorizedAdmin(request);
+    const isSignedIn = !!verifiedEmail || isAdmin;
+
     let isOwnerPro = false;
 
-    if (ownerEmail) {
+    if (verifiedEmail) {
       const { data: emailData } = await supabaseAdmin
         .from('emails')
         .select('is_pro')
-        .eq('email', ownerEmail.toLowerCase().trim())
-        .single();
+        .eq('email', verifiedEmail)
+        .maybeSingle();
       isOwnerPro = emailData?.is_pro || false;
     }
 
@@ -23,19 +27,19 @@ export async function GET(request: NextRequest) {
     const day = request.nextUrl.searchParams.get('day');
     const serviceType = request.nextUrl.searchParams.get('service_type');
 
-    // Get blocked sitters for this owner
+    // Get blocked sitters only for verified signed-in user
     let blockedEmails: string[] = [];
-    if (ownerEmail) {
+    if (verifiedEmail) {
       const { data: blocked } = await supabase
         .from('blocked_users')
         .select('blocked_email')
-        .eq('blocker_email', ownerEmail.toLowerCase().trim());
+        .eq('blocker_email', verifiedEmail);
       blockedEmails = blocked?.map(b => b.blocked_email.toLowerCase().trim()) || [];
     }
 
     let query = supabaseAdmin
       .from('sitters')
-      .select('id, email, name, photo_url, cover_photo_url, cover_photo_position, city, zip, country, lat, lng, bio, pet_types, rate_per_night, rate_type, rate_dropins, rate_walking, rate_overnight, rate_boarding, rate_daycare, phone_number, phone_visible, approval_status, avg_rating, review_count, available_days, available_times, service_types, completed_bookings')
+      .select('id, email, name, photo_url, cover_photo_url, cover_photo_position, city, country, lat, lng, bio, pet_types, rate_per_night, rate_type, rate_dropins, rate_walking, rate_overnight, rate_boarding, rate_daycare, phone_number, phone_visible, approval_status, avg_rating, review_count, available_days, available_times, service_types, completed_bookings')
       .eq('approval_status', 'approved')
       // .eq('is_pro', true) // FREE LAUNCH: BYPASSED
       .eq('availability', true);
@@ -58,27 +62,39 @@ export async function GET(request: NextRequest) {
 
     if (error) throw error;
 
-    const cleanOwnerEmail = ownerEmail ? ownerEmail.toLowerCase().trim() : '';
-    const isSignedIn = !!cleanOwnerEmail;
-
-    // Mask data for signed-out visitors & sanitize location to City, State
+    // Mask PII & exact coordinates: never expose email, ZIP, phone, or exact home coordinates publicly
     const sitters = data?.map(sitter => {
-      const cleanCity = formatPublicCity(sitter.city);
+      const { email, lat, lng, phone_number, ...publicFields } = sitter;
+      const cleanCity = sanitizePublicCity(sitter.city);
+      const isSelf = !!(verifiedEmail && email && email.toLowerCase().trim() === verifiedEmail);
+      const coarse = coarsenCoordinates(sitter.id, lat, lng);
+      const canSeeExactLocation = isAdmin || isSelf;
+
       if (isSignedIn) {
         return {
-          ...sitter,
+          ...publicFields,
           city: cleanCity,
-          phone_number: sitter.phone_visible ? sitter.phone_number : null
+          lat: canSeeExactLocation ? lat : (coarse?.lat ?? null),
+          lng: canSeeExactLocation ? lng : (coarse?.lng ?? null),
+          is_approximate_location: !canSeeExactLocation,
+          is_self: isSelf,
+          ...(isAdmin || isSelf ? { email } : {}),
+          phone_number: sitter.phone_visible ? phone_number : null
         };
       }
       
       return {
-        ...sitter,
+        ...publicFields,
         city: cleanCity,
+        lat: coarse?.lat ?? null,
+        lng: coarse?.lng ?? null,
+        is_approximate_location: true,
+        is_self: false,
         name: 'Local Sitter',
         photo_url: '',
+        cover_photo_url: '',
         bio: "Sign in to view full profile, photos, and contact information.",
-        phone_number: sitter.phone_visible && sitter.phone_number ? '(***) ***-****' : null
+        phone_number: null
       };
     });
 
