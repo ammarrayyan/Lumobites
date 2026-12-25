@@ -357,7 +357,7 @@ export default function Home() {
               </Link>
 
               {/* 5. Community */}
-              <Link href="/city-board" className="group flex flex-col items-center justify-center p-1.5 sm:p-2 rounded-2xl transition-all duration-200 hover:bg-black/[0.04] active:bg-black/[0.08] active:scale-95" style={{ textDecoration: 'none' }}>
+              <Link href="/lost-pets?tab=community" className="group flex flex-col items-center justify-center p-1.5 sm:p-2 rounded-2xl transition-all duration-200 hover:bg-black/[0.04] active:bg-black/[0.08] active:scale-95" style={{ textDecoration: 'none' }}>
                 <div 
                   className="w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-[18px] flex items-center justify-center transition-transform duration-200 group-hover:scale-105"
                   style={{

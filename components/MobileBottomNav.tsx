@@ -3,20 +3,20 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Home, PawPrint, MapPin, Utensils, Users } from 'lucide-react';
+import { Home, PawPrint, MapPin, Utensils, Heart } from 'lucide-react';
 
 export default function MobileBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
 
-  const isFoodActive = pathname === '/chat' || pathname === '/scan' || pathname === '/supplies';
-  const isCommunityActive = pathname === '/city-board' || pathname === '/twin' || pathname.startsWith('/adoption');
+  const isFoodActive = pathname === '/scan' || pathname === '/supplies';
+  const isAdoptActive = pathname.startsWith('/adoption');
 
   const tabs = [
     { label: 'Sitting', icon: PawPrint, href: '/petsitting', isActive: pathname === '/petsitting' },
     { label: 'Lost Pets', icon: MapPin, href: '/lost-pets', isActive: pathname === '/lost-pets' },
     { label: 'Home', icon: Home, href: '/', isActive: pathname === '/', isRaised: true },
-    { label: 'Community', icon: Users, href: '/city-board', isActive: isCommunityActive },
+    { label: 'Adopt', icon: Heart, href: '/adoption', isActive: isAdoptActive },
     { label: 'Pet Food', icon: Utensils, href: '/scan', isActive: isFoodActive },
   ];
 

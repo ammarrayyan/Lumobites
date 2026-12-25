@@ -871,26 +871,10 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
               Scan Food
             </Link>
 
-            {/* Find Food */}
-            <Link 
-              href="/chat" 
-              className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center animate-fade-in text-decoration-none"
-              onClick={() => setIsOpen(false)}
-            >
-              <Utensils className="w-4 h-4 inline-block mr-2.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-              Find Food
-            </Link>
-
             {/* Lost Pets */}
             <Link href="/lost-pets" onClick={() => setIsOpen(false)} className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] transition-colors flex items-center gap-2 rounded-xl text-decoration-none">
               <Footprints className="w-4 h-4 text-[#8B5E3C]" strokeWidth={2.5} />
               Lost Pets
-            </Link>
-
-            {/* City Board */}
-            <Link href="/city-board" onClick={() => setIsOpen(false)} className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] transition-colors flex items-center gap-2 rounded-xl text-decoration-none">
-              <MessageSquare className="w-4 h-4 text-[#8B5E3C]" strokeWidth={2.5} />
-              City Board
             </Link>
 
             <Link 
@@ -906,26 +890,6 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                 <path d="M12 21.5c-3 0-5.5-2.5-5.5-5.5s2.5-4.5 5.5-4.5 5.5 1.5 5.5 4.5-2.5 5.5-5.5 5.5z" />
               </svg>
               Pet Supplies
-            </Link>
-            <Link 
-              href="/twin" 
-              className="px-4 py-3 text-[#8B5E3C] font-bold hover:bg-[#FDF9F5] rounded-xl transition-colors flex items-center animate-fade-in text-decoration-none"
-              onClick={() => setIsOpen(false)}
-            >
-              <svg className="w-4 h-4 inline-block mr-2.5 align-middle text-[#8B5E3C]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 21l-.813-5.096L3 15l5.096-.813L9 9l.813 5.096L15 15l-5.096.813zM19.071 4.929l-.244 1.533-.244-1.533L17.05 4.685l1.533-.244.244-1.533.244 1.533 1.533.244-1.533.244z" />
-              </svg>
-              Pet Twin
-            </Link>
-
-            {/* Explore (mobile) */}
-            <Link 
-              href="/explore" 
-              className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center animate-fade-in text-decoration-none"
-              onClick={() => setIsOpen(false)}
-            >
-              <Globe className="w-4 h-4 inline-block mr-2.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-              Explore Community
             </Link>
 
             {/* Partner Portal (mobile) */}

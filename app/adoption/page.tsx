@@ -8,7 +8,6 @@ import { useRouter } from 'next/navigation';
 import { Heart, Search, Filter, Sparkles, Camera, ExternalLink, MessageSquare, Building2, PawPrint, ArrowLeft, Loader2, CheckCircle2, LayoutGrid, Map as MapIcon, Navigation, MapPin, ChevronDown, ChevronUp, Upload, Trash2, ChevronRight, X, ShieldAlert, Home, Info, LogOut, Star } from 'lucide-react';
 import PetPhotoCarousel from '@/components/PetPhotoCarousel';
 import CityAutocompleteInput from '@/components/CityAutocompleteInput';
-import MobileCommunityNav from '@/components/MobileCommunityNav';
 import ChatModal from '@/components/ChatModal';
 import { getSignedInUserEmail, signOutUser, isManualPageReload, getSessionAuthHeaders } from '@/lib/authHelper';
 import AiLimitModal from '@/components/AiLimitModal';
@@ -891,8 +890,7 @@ function AdoptionContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F3EE] text-[#2B231D] font-sans pt-[52px] md:pt-0 font-inter">
-      <MobileCommunityNav />
+    <div className="min-h-screen bg-[#F7F3EE] text-[#2B231D] font-sans font-inter">
       {/* HERO SECTION */}
       <section className="bg-gradient-to-b from-[#FAF5EE] to-[#FDFAF7] border-b border-[#E8DDD4] px-6 py-12">
         <div className="max-w-5xl mx-auto text-center space-y-4">

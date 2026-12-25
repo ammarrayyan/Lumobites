@@ -38,7 +38,7 @@ test.describe('ServiceChapters (Desktop Homepage) & /how-lost-pets-works', () =>
       const mainEl = document.querySelector('main.lg\\:hidden') as HTMLElement;
       const style = window.getComputedStyle(mainEl);
       const rect = mainEl.getBoundingClientRect();
-      const tileSelectors = ['/scan', '/petsitting', '/lost-pets', '/adoption', '/city-board'];
+      const tileSelectors = ['/scan', '/petsitting', '/lost-pets', '/adoption', '/lost-pets?tab=community'];
       const tiles = tileSelectors.map((href) => {
         const a = mainEl.querySelector(`a[href="${href}"]`) as HTMLElement;
         const r = a.getBoundingClientRect();
@@ -79,8 +79,9 @@ test.describe('ServiceChapters (Desktop Homepage) & /how-lost-pets-works', () =>
       { href: '/petsitting', top: 474, bottom: 557, left: 145, right: 239 },
       { href: '/lost-pets', top: 474, bottom: 557, left: 248, right: 342 },
       { href: '/adoption', top: 566, bottom: 650, left: 87, right: 187 },
-      { href: '/city-board', top: 566, bottom: 650, left: 197, right: 297 },
+      { href: '/lost-pets?tab=community', top: 566, bottom: 650, left: 197, right: 297 },
     ]);
+    await page.screenshot({ path: 'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa/commit4_phone_after_390x844.png' });
   });
 
   test('desktop homepage (1024x768, 1280x720, 1440x900, 1920x1080): vertical column layout, zero clipping, logo non-overlap, Skip keyboard/click, Navbar logo scroll-to-top, and screenshots', async ({
