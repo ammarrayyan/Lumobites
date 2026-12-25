@@ -23,6 +23,7 @@ export const FEATURES_ENABLED = {
   petDaycare: false,
   foodQnA: false,
   desktopHomepageMap: process.env.NEXT_PUBLIC_HOMEPAGE_MAP_ENABLED !== 'false',
+  affiliateProgram: false,
   // Phase 3 monetization flags (kept off)
   lostPetBoost: false,
   paidSitterPlacement: false,

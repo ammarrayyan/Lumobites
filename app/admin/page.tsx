@@ -10,7 +10,6 @@ import ReviewsManagement from '@/components/admin/ReviewsManagement';
 import CityBoardManagement from '@/components/admin/CityBoardManagement';
 import RequestsManagement from '@/components/admin/RequestsManagement';
 import TwinGalleryManagement from '@/components/admin/TwinGalleryManagement';
-import AffiliatesManagement from '@/components/admin/AffiliatesManagement';
 import ReportsManagement from '@/components/admin/ReportsManagement';
 import BroadcastManagement from '@/components/admin/BroadcastManagement';
 import ShelterManagement from '@/components/admin/ShelterManagement';
@@ -24,7 +23,7 @@ export default function AdminPage() {
   const [password, setPassword] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<'stats' | 'sitters' | 'shelters' | 'vet-clinics' | 'pet-daycares' | 'partner-billing' | 'requests' | 'accounts' | 'lost-pets' | 'adoption-pets' | 'reviews' | 'city-board' | 'twin-gallery' | 'affiliates' | 'reports' | 'pet-matching' | 'outreach' | 'broadcast' | 'integrations' | 'ai-usage'>('stats');
+  const [activeTab, setActiveTab] = useState<'stats' | 'sitters' | 'shelters' | 'vet-clinics' | 'pet-daycares' | 'partner-billing' | 'requests' | 'accounts' | 'lost-pets' | 'adoption-pets' | 'reviews' | 'city-board' | 'twin-gallery' | 'reports' | 'pet-matching' | 'outreach' | 'broadcast' | 'integrations' | 'ai-usage'>('stats');
 
   useEffect(() => {
     // Check if we have a saved key in session storage
@@ -345,7 +344,6 @@ export default function AdminPage() {
               {
                 title: 'Growth & Automation',
                 items: [
-                  { id: 'affiliates', label: 'Affiliates', icon: '🤝', badge: badgeCounts['affiliates'] },
                   { id: 'pet-matching', label: 'Pet Matching', icon: '🔍' },
                   { id: 'outreach', label: 'Outreach', icon: '✉️' },
                   { id: 'broadcast', label: 'Broadcast', icon: '📢' },
@@ -403,7 +401,6 @@ export default function AdminPage() {
           {activeTab === 'reviews' && <ReviewsManagement adminKey={password} onUnauthorized={handleLogout} />}
           {activeTab === 'city-board' && <CityBoardManagement adminKey={password} onUnauthorized={handleLogout} />}
           {activeTab === 'twin-gallery' && <TwinGalleryManagement adminKey={password} onUnauthorized={handleLogout} />}
-          {activeTab === 'affiliates' && <AffiliatesManagement adminKey={password} onUnauthorized={handleLogout} />}
           {activeTab === 'reports' && <ReportsManagement adminKey={password} onUnauthorized={handleLogout} />}
           {activeTab === 'broadcast' && <BroadcastManagement adminKey={password} onUnauthorized={handleLogout} />}
           {activeTab === 'integrations' && <IntegrationsManagement adminKey={password} onUnauthorized={handleLogout} />}

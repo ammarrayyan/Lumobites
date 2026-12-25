@@ -1,6 +1,7 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { FEATURES_ENABLED } from '@/lib/featureFlags';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,9 @@ export async function GET(req: NextRequest) {
       supabaseAdmin.from('sitting_requests').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
       supabaseAdmin.from('lost_pets').select('*', { count: 'exact', head: true }).eq('status', 'active'),
       supabaseAdmin.from('reviews').select('*', { count: 'exact', head: true }).eq('approved', false),
-      supabaseAdmin.from('affiliates').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+      FEATURES_ENABLED.affiliateProgram
+        ? supabaseAdmin.from('affiliates').select('*', { count: 'exact', head: true }).eq('status', 'pending')
+        : Promise.resolve({ count: 0 }),
     ]);
 
     const badges: Record<string, number> = {

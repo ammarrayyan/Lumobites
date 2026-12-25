@@ -7,12 +7,16 @@ const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 const fromEmail = process.env.RESEND_FROM_EMAIL || 'Lumo Bites <no-reply@lumobites.net>';
 
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { FEATURES_ENABLED } from '@/lib/featureFlags';
 
 function checkAuth(req: NextRequest) {
   return isAuthorizedAdmin(req);
 }
 
 export async function GET(req: NextRequest) {
+  if (!FEATURES_ENABLED.affiliateProgram) {
+    return NextResponse.json({ error: 'Affiliate program is currently disabled' }, { status: 410 });
+  }
   if (!checkAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -79,6 +83,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!FEATURES_ENABLED.affiliateProgram) {
+    return NextResponse.json({ error: 'Affiliate program is currently disabled' }, { status: 410 });
+  }
   if (!checkAuth(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

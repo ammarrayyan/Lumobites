@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { setAccountSessionCookie, createAccountSessionToken } from '@/lib/accountAuth';
+import { FEATURES_ENABLED } from '@/lib/featureFlags';
 
 export async function POST(request: NextRequest) {
+  if (!FEATURES_ENABLED.affiliateProgram) {
+    return NextResponse.json({ error: 'Affiliate program is currently disabled' }, { status: 410 });
+  }
   try {
     const body = await request.json();
     const { email, code } = body;

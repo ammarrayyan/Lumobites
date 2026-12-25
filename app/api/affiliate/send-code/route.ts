@@ -3,9 +3,14 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { Resend } from 'resend';
 import { brandedEmail, emailStyles } from '@/lib/email-template';
 
+import { FEATURES_ENABLED } from '@/lib/featureFlags';
+
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
 export async function POST(request: NextRequest) {
+  if (!FEATURES_ENABLED.affiliateProgram) {
+    return NextResponse.json({ error: 'Affiliate program is currently disabled' }, { status: 410 });
+  }
   try {
     const body = await request.json();
     const { email } = body;

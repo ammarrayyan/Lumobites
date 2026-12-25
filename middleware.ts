@@ -21,11 +21,16 @@ export async function middleware(request: NextRequest) {
       }
     }
 
+    if (!FEATURES_ENABLED.affiliateProgram && (url.pathname === '/affiliate' || url.pathname.startsWith('/affiliate/'))) {
+      const homeUrl = new URL('/', request.url);
+      return NextResponse.redirect(homeUrl, 307);
+    }
+
     const ref = url.searchParams.get('ref');
 
     const response = NextResponse.next();
 
-    if (ref) {
+    if (FEATURES_ENABLED.affiliateProgram && ref) {
       const existingRef = request.cookies.get('lumobites_ref')?.value;
       
       // Only track click if it's a new referral or a different one
