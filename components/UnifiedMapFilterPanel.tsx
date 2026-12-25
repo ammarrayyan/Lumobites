@@ -25,15 +25,15 @@ export default function UnifiedMapFilterPanel({
   onReset,
 }: UnifiedMapFilterPanelProps) {
   const selectClass =
-    'bg-[#FAF6F4] border border-[#E8DDD4] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#2B231D] focus:outline-none focus:border-[#8B5E3C]';
+    'bg-[#FDFAF7] border border-[#E8DDD4] rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#3C2415] focus:outline-none focus:border-[#C4622A] transition-colors';
 
   return (
     <div
-      className="pt-2 border-t border-[#F0E6DA] flex flex-wrap items-center gap-2.5"
+      className="pt-2.5 border-t border-[#EFE6DC] flex flex-wrap items-center gap-2"
       data-testid="unified-map-filter-panel"
     >
-      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#8B7E7D] mr-1">
-        <SlidersHorizontal className="w-3.5 h-3.5 text-[#8B5E3C]" />
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#5E4B3C] mr-1">
+        <SlidersHorizontal className="w-3.5 h-3.5 text-[#C4622A]" />
         Filters
       </span>
 
@@ -244,7 +244,7 @@ export default function UnifiedMapFilterPanel({
               onChange={(e) => onChange({ sitterStartDate: e.target.value })}
               className={selectClass}
             />
-            <span className="text-[11px] text-[#8B7E7D]">to</span>
+            <span className="text-[11px] font-semibold text-[#5E4B3C]">to</span>
             <input
               type="date"
               aria-label="Sitter end date"
@@ -261,7 +261,7 @@ export default function UnifiedMapFilterPanel({
         type="button"
         onClick={onReset}
         data-testid="filter-reset-btn"
-        className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-[#8B5E3C] hover:text-[#734A2E] bg-transparent border-none cursor-pointer px-2 py-1"
+        className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-[#8B5E3C] hover:text-[#734A2E] bg-transparent border-none cursor-pointer px-2.5 py-1 rounded-full hover:bg-[#FAF3EC] transition-colors"
       >
         <RotateCcw className="w-3 h-3" />
         <span>Reset</span>

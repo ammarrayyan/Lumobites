@@ -379,7 +379,7 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 2. DESKTOP (lg breakpoint and up): REGULAR NORMAL-SCROLLING PAGE           */}
       {/* ========================================================================= */}
-      <div className="hidden lg:flex lg:flex-col w-full min-h-screen font-sans text-[#2B231D] bg-[#F7F3EE]">
+      <div className={`hidden lg:flex lg:flex-col w-full min-h-screen font-sans text-[#2B231D] ${FEATURES_ENABLED.desktopHomepageMap ? 'bg-[#FDFAF7]' : 'bg-[#F7F3EE]'}`}>
         {FEATURES_ENABLED.desktopHomepageMap ? (
           !isNativeApp && isDesktopViewport && <DesktopHomeMapSection isSignedIn={isSignedIn} />
         ) : (

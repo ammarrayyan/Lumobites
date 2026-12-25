@@ -332,10 +332,10 @@ export default function UnifiedPetMap({
     : '';
 
   return (
-    <div ref={containerRef} className="w-full space-y-5" data-testid="unified-pet-map-root">
-      {/* Location Search + Layer Toggles */}
-      <div className="bg-white border border-[#E8DDD4] rounded-3xl p-4 shadow-xs space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
+    <div ref={containerRef} className="w-full space-y-6" data-testid="unified-pet-map-root">
+      {/* Flattened Unified Search + Layers + Filters Bar */}
+      <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-4 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -343,7 +343,7 @@ export default function UnifiedPetMap({
             }}
             className="relative flex-1 min-w-[260px]"
           >
-            <Search className="w-4 h-4 text-[#8B7E7D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#6B5646] absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchInput}
@@ -352,17 +352,17 @@ export default function UnifiedPetMap({
               placeholder="Enter city or 5-digit ZIP code..."
               aria-label="Search city or ZIP code"
               data-testid="unified-map-location-input"
-              className="w-full bg-[#FAF6F4] border border-[#E8DDD4] rounded-2xl pl-10 pr-24 py-2.5 text-sm text-[#191919] focus:outline-none focus:border-[#8B5E3C]"
+              className="w-full bg-[#FDFAF7] border border-[#E8DDD4] rounded-full pl-10 pr-24 py-2 text-sm text-[#3C2415] placeholder:text-[#6B5646] focus:outline-none focus:border-[#C4622A]"
             />
             <button
               type="submit"
               data-testid="unified-map-search-btn"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-xs font-bold px-3.5 py-1.5 rounded-xl transition-colors cursor-pointer border-none"
+              className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-xs font-bold px-4 py-1.5 rounded-full transition-colors cursor-pointer border-none"
             >
               Search
             </button>
             {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-[#E8DDD4] rounded-2xl shadow-lg z-30 overflow-hidden">
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#E8DDD4] rounded-[18px] shadow-[0_12px_32px_-8px_rgba(60,36,21,0.16)] z-30 overflow-hidden">
                 {suggestions.map((sug) => (
                   <button
                     key={sug}
@@ -371,9 +371,9 @@ export default function UnifiedPetMap({
                       setSearchInput(sug);
                       runCityOrZipSearch(sug);
                     }}
-                    className="w-full text-left px-4 py-2.5 text-xs font-medium text-[#2B231D] hover:bg-[#FAF6F4] border-none bg-transparent cursor-pointer flex items-center gap-2"
+                    className="w-full text-left px-4 py-2.5 text-xs font-medium text-[#3C2415] hover:bg-[#FDFAF7] border-none bg-transparent cursor-pointer flex items-center gap-2"
                   >
-                    <MapPin className="w-3.5 h-3.5 text-[#8B5E3C] shrink-0" />
+                    <MapPin className="w-3.5 h-3.5 text-[#C4622A] shrink-0" />
                     <span>{sug}</span>
                   </button>
                 ))}
@@ -386,15 +386,17 @@ export default function UnifiedPetMap({
             onClick={handleUseMyLocation}
             disabled={isLocating}
             data-testid="unified-map-locate-btn"
-            className="bg-[#FAF6F4] hover:bg-[#F2E9E1] border border-[#E8DDD4] text-[#8B5E3C] font-bold text-xs px-4 py-2.5 rounded-2xl flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+            className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#E8DDD4] hover:border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
           >
             {isLocating ? (
-              <RefreshCw className="w-4 h-4 animate-spin" />
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C4622A]" />
             ) : (
-              <LocateFixed className="w-4 h-4" />
+              <LocateFixed className="w-3.5 h-3.5 text-[#C4622A]" />
             )}
             <span>Use My Location</span>
           </button>
+
+          <div className="hidden xl:block h-6 w-px bg-[#E8DDD4] mx-0.5" aria-hidden="true" />
 
           {/* Layer Filter Chips (All / Lost / Adopt / Sitters) */}
           <div className="flex items-center gap-1.5" role="group" aria-label="Map layers">
@@ -419,16 +421,16 @@ export default function UnifiedPetMap({
                   data-testid={`unified-map-layer-${tab.key}`}
                   className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
                     isSelected
-                      ? 'bg-[#2B231D] text-white border-[#2B231D] shadow-xs'
+                      ? 'bg-[#3C2415] text-white border-[#3C2415] shadow-xs'
                       : isEmpty
-                      ? 'bg-gray-100 text-gray-400 border-gray-200 opacity-70 hover:opacity-100'
-                      : 'bg-white text-[#2B231D] border-[#E8DDD4] hover:border-[#8B5E3C]'
+                      ? 'bg-[#F5EFE9] text-[#5E4B3C] border-[#E8DDD4] hover:border-[#DFC9B4]'
+                      : 'bg-[#FDFAF7] text-[#3C2415] border-[#E8DDD4] hover:border-[#8B5E3C] hover:bg-[#FAF3EC]'
                   }`}
                 >
                   {tab.dot && <span className={`w-2 h-2 rounded-full ${tab.dot}`} />}
                   <span>{tab.label}</span>
                   {hasSearched && (
-                    <span className={`text-[11px] ${isSelected ? 'text-white/80' : 'text-[#8B7E7D]'}`}>
+                    <span className={`text-[11px] ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}>
                       ({tab.count})
                     </span>
                   )}
@@ -487,17 +489,17 @@ export default function UnifiedPetMap({
         {/* Status / Counts / Auto-Widen / Prompt Line */}
         {hasSearched ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
-            <span className="font-bold text-[#2B231D]" data-testid="unified-map-count-line">
+            <span className="font-bold text-[#3C2415]" data-testid="unified-map-count-line">
               {summaryLine}
             </span>
             {widenedFrom !== null && (
-              <span className="text-[#8B5E3C] font-semibold bg-[#FAF5EE] border border-[#E8DDD4] px-2.5 py-0.5 rounded-full">
+              <span className="text-[#5E4B3C] font-semibold bg-[#FDFAF7] border border-[#E8DDD4] px-3 py-0.5 rounded-full">
                 No listings within {widenedFrom} miles — widened search to {appliedRadius} miles (max 100 mi)
               </span>
             )}
           </div>
         ) : (
-          <p className="text-xs text-[#6E6158] px-1" data-testid="unified-map-location-prompt">
+          <p className="text-xs text-[#6B5646] px-1" data-testid="unified-map-location-prompt">
             {locationDeclined
               ? 'Location access is off — enter your city or ZIP code above to view lost pets, shelters, and sitters nearby.'
               : 'Enter a city or ZIP code, or choose Use My Location to see lost pets, adoptable animals, and ID-checked sitters near you.'}
@@ -507,7 +509,7 @@ export default function UnifiedPetMap({
 
       {/* Interactive Map Stage (Lazy-loaded via IntersectionObserver) */}
       <div
-        className="relative w-full h-[460px] rounded-3xl overflow-hidden border border-[#E8DDD4] bg-[#FAF6F0] shadow-sm"
+        className="relative w-full h-[460px] rounded-[20px] overflow-hidden border border-[#E8DDD4] bg-[#FAF6F0] shadow-[0_8px_28px_-10px_rgba(60,36,21,0.1)]"
         data-testid="unified-map-stage"
       >
         {mapInView ? (
@@ -523,15 +525,15 @@ export default function UnifiedPetMap({
             }}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-xs font-bold text-[#8B5E3C]">
+          <div className="w-full h-full flex items-center justify-center text-xs font-bold text-[#3C2415]">
             Preparing neighborhood map...
           </div>
         )}
 
         {/* Loading Spinner Overlay */}
         {isLoading && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-white/95 border border-[#E8DDD4] px-4 py-1.5 rounded-full shadow-sm text-xs font-bold text-[#8B5E3C] flex items-center gap-2">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-white/95 border border-[#E8DDD4] px-4 py-1.5 rounded-full shadow-sm text-xs font-bold text-[#3C2415] flex items-center gap-2">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C4622A]" />
             <span>Updating map...</span>
           </div>
         )}
@@ -539,13 +541,13 @@ export default function UnifiedPetMap({
         {/* Empty-Map Friendly CTA Overlay */}
         {!hasSearched && !isLoading && (
           <div className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-4 z-10">
-            <div className="pointer-events-auto bg-white/95 backdrop-blur-xs border border-[#E8DDD4] rounded-2xl px-5 py-3 shadow-md flex items-center gap-4 text-xs">
-              <span className="font-bold text-[#2B231D]">
+            <div className="pointer-events-auto bg-white/95 backdrop-blur-xs border border-[#E8DDD4] rounded-full pl-5 pr-2 py-2 shadow-[0_8px_24px_-6px_rgba(60,36,21,0.16)] flex items-center gap-4 text-xs">
+              <span className="font-bold text-[#3C2415]">
                 Enter a city or ZIP code to load live pins within up to 100 miles.
               </span>
               <Link
                 href="/lost-pets/post"
-                className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold px-3.5 py-1.5 rounded-xl no-underline shrink-0"
+                className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold px-4 py-2 rounded-full no-underline shrink-0 transition-colors"
               >
                 Report Lost Pet — Free
               </Link>
@@ -558,12 +560,12 @@ export default function UnifiedPetMap({
             className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-6 z-20"
             data-testid="unified-map-empty-state"
           >
-            <div className="max-w-md bg-white border border-[#E8DDD4] rounded-3xl p-6 text-center shadow-lg space-y-3">
-              <PawPrint className="w-8 h-8 text-[#8B5E3C] mx-auto" />
-              <h3 className="text-base font-extrabold text-[#191919]">
+            <div className="max-w-md bg-white border border-[#E8DDD4] rounded-[20px] p-6 text-center shadow-[0_12px_36px_-10px_rgba(60,36,21,0.18)] space-y-3">
+              <PawPrint className="w-8 h-8 text-[#C4622A] mx-auto" />
+              <h3 className="text-base font-extrabold text-brand-espresso">
                 No {activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : 'sitters'} found within {appliedRadius} miles
               </h3>
-              <p className="text-xs text-[#6E6158] leading-relaxed">
+              <p className="text-xs text-[#6B5646] leading-relaxed">
                 {appliedRadius < 100
                   ? 'Try widening your radius up to 100 miles or searching a neighboring city.'
                   : 'We searched up to 100 miles around this location and did not find matching listings yet.'}
@@ -577,7 +579,7 @@ export default function UnifiedPetMap({
                       setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: appliedRadius });
                       setActiveLayer('all');
                     }}
-                    className="bg-[#FAF5EE] hover:bg-[#EFE4D7] border border-[#DFC9B4] text-[#8B5E3C] font-bold text-xs px-4 py-2 rounded-xl cursor-pointer"
+                    className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
                   >
                     Reset filters
                   </button>
@@ -594,7 +596,7 @@ export default function UnifiedPetMap({
                         radius: 100,
                       });
                     }}
-                    className="bg-[#FAF5EE] hover:bg-[#EFE4D7] border border-[#DFC9B4] text-[#8B5E3C] font-bold text-xs px-4 py-2 rounded-xl cursor-pointer"
+                    className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
                   >
                     Widen to 100 miles
                   </button>
@@ -602,21 +604,21 @@ export default function UnifiedPetMap({
                 {activeLayer === 'sitter' ? (
                   <Link
                     href="/petsitting?tab=sitter"
-                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-xl no-underline"
+                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
                   >
                     Be the first sitter near you
                   </Link>
                 ) : activeLayer === 'adopt' ? (
                   <Link
                     href="/adoption/shelter"
-                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-xl no-underline"
+                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
                   >
                     List a shelter pet
                   </Link>
                 ) : (
                   <Link
                     href="/lost-pets/post"
-                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-xl no-underline"
+                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
                   >
                     Report Lost Pet — Free
                   </Link>
@@ -642,14 +644,14 @@ export default function UnifiedPetMap({
                 onMouseEnter={() => setHoveredId(item.id)}
                 onMouseLeave={() => setHoveredId(null)}
                 onClick={() => setSelectedItem(item)}
-                className={`bg-white rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all cursor-pointer ${
+                className={`bg-white rounded-[18px] border p-4 flex flex-col justify-between gap-3.5 transition-all cursor-pointer ${
                   isHighlighted
-                    ? 'border-[#8B5E3C] ring-2 ring-[#8B5E3C]/20 shadow-md'
-                    : 'border-[#E8DDD4] shadow-xs hover:shadow-md'
+                    ? 'border-[#C4622A] ring-2 ring-[#C4622A]/20 shadow-[0_10px_28px_-8px_rgba(60,36,21,0.14)]'
+                    : 'border-[#E8DDD4] shadow-[0_4px_18px_-6px_rgba(60,36,21,0.06)] hover:shadow-[0_10px_28px_-8px_rgba(60,36,21,0.12)]'
                 }`}
               >
                 <div className="flex gap-3 items-start">
-                  <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#FAF6F4] border border-[#E8DDD4] shrink-0 flex items-center justify-center">
+                  <div className="w-20 h-20 rounded-2xl overflow-hidden bg-[#FDFAF7] border border-[#E8DDD4] shrink-0 flex items-center justify-center">
                     {item.photo ? (
                       <img src={item.photo} alt={item.title} className="w-full h-full object-cover" />
                     ) : (
@@ -661,10 +663,10 @@ export default function UnifiedPetMap({
                       <span
                         className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
                           item.layer === 'lost'
-                            ? 'bg-red-600'
+                            ? 'bg-red-700'
                             : item.layer === 'adopt'
-                            ? 'bg-emerald-600'
-                            : 'bg-blue-600'
+                            ? 'bg-emerald-700'
+                            : 'bg-blue-700'
                         }`}
                       >
                         {item.layer === 'lost'
@@ -676,24 +678,24 @@ export default function UnifiedPetMap({
                           : 'Sitter'}
                       </span>
                       {item.layer === 'sitter' && item.isIdChecked && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           <ShieldCheck className="w-3 h-3" /> ID-checked
                         </span>
                       )}
                       {item.distance !== null && (
-                        <span className="text-[10px] font-bold text-[#6E6158]">
+                        <span className="text-[11px] font-bold text-[#6B5646]">
                           ~{item.distance.toFixed(1)} mi
                         </span>
                       )}
                     </div>
-                    <h4 className="font-extrabold text-sm text-[#191919] truncate">{item.title}</h4>
-                    <p className="text-xs text-[#6E6158] truncate">{item.subtitle}</p>
-                    <p className="text-[11px] text-[#7A6B5E] flex items-center gap-1 mt-1 truncate">
-                      <MapPin className="w-3 h-3 text-[#8B5E3C] shrink-0" />
+                    <h4 className="font-extrabold text-sm text-brand-espresso truncate">{item.title}</h4>
+                    <p className="text-xs text-[#6B5646] truncate">{item.subtitle}</p>
+                    <p className="text-[11px] text-[#5E4B3C] flex items-center gap-1 mt-1 truncate">
+                      <MapPin className="w-3 h-3 text-[#C4622A] shrink-0" />
                       <span>{item.city}</span>
                     </p>
                     {item.layer === 'adopt' && (
-                      <p className="text-[10px] text-[#7A6B5E] mt-1 flex items-center gap-1 truncate">
+                      <p className="text-[11px] text-[#6B5646] mt-1 flex items-center gap-1 truncate">
                         <Building2 className="w-3 h-3 shrink-0 text-[#8B5E3C]" />
                         <span className="truncate">
                           {item.shelterName}
@@ -712,7 +714,7 @@ export default function UnifiedPetMap({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2 px-3 rounded-xl no-underline transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full no-underline transition-colors"
                   >
                     <span>{item.actionLabel}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -721,7 +723,7 @@ export default function UnifiedPetMap({
                   <Link
                     href={item.href}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2 px-3 rounded-xl no-underline transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full no-underline transition-colors"
                   >
                     <span>{item.actionLabel}</span>
                     <ArrowRight className="w-3.5 h-3.5" />

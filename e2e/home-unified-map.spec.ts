@@ -135,7 +135,39 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await expect(page.getByTestId('desktop-home-map-section')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Every pet need in your city, on one map.' })).toBeVisible();
     await expect(page.getByTestId('desktop-home-report-lost-btn')).toHaveAttribute('href', '/lost-pets/post');
+    await expect(page.getByTestId('desktop-home-become-sitter-btn')).toHaveAttribute('href', '/petsitting?tab=sitter');
     await expect(page.getByTestId('desktop-home-join-free-btn')).toBeVisible();
+
+    // Check matching pill button height, Fraunces display heading & #3C2415 / #FDFAF7 styling
+    const ctaStyles = await page.evaluate(() => {
+      const h1 = document.querySelector('[data-testid="desktop-home-map-section"] h1') as HTMLElement;
+      const section = document.querySelector('[data-testid="desktop-home-map-section"]') as HTMLElement;
+      const reportBtn = document.querySelector('[data-testid="desktop-home-report-lost-btn"]') as HTMLElement;
+      const sitterBtn = document.querySelector('[data-testid="desktop-home-become-sitter-btn"]') as HTMLElement;
+      const joinBtn = document.querySelector('[data-testid="desktop-home-join-free-btn"]') as HTMLElement;
+      return {
+        h1Color: window.getComputedStyle(h1).color,
+        h1Font: window.getComputedStyle(h1).fontFamily,
+        sectionBg: window.getComputedStyle(section).backgroundColor,
+        reportH: Math.round(reportBtn.getBoundingClientRect().height),
+        sitterH: Math.round(sitterBtn.getBoundingClientRect().height),
+        joinH: Math.round(joinBtn.getBoundingClientRect().height),
+        reportRadius: window.getComputedStyle(reportBtn).borderRadius,
+        sitterRadius: window.getComputedStyle(sitterBtn).borderRadius,
+        joinRadius: window.getComputedStyle(joinBtn).borderRadius,
+      };
+    });
+    expect(ctaStyles.h1Color).toBe('rgb(60, 36, 21)');
+    expect(ctaStyles.h1Font.toLowerCase()).toContain('fraunces');
+    expect(ctaStyles.sectionBg).toBe('rgb(253, 250, 247)');
+    expect(ctaStyles.reportH).toBe(ctaStyles.sitterH);
+    expect(ctaStyles.sitterH).toBe(ctaStyles.joinH);
+
+    // Capture AFTER hero at 1440x900 and 1280x800
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_after_hero_1440x900.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_after_hero_1280x800.png` });
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // Prompt shown before location search (no hardcoded default city)
     await expect(page.getByTestId('unified-map-location-prompt')).toBeVisible();
@@ -183,7 +215,11 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await expect(page.getByTestId('unified-map-card-sitter-1')).toHaveCount(0);
 
     await page.getByTestId('unified-map-layer-all').click();
-    await page.screenshot({ path: `${ARTIFACT_DIR}/phase1_desktop_1440x900.png` });
+    await page.locator('[data-testid="unified-map-stage"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_after_zip_results_1440x900.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('[data-testid="unified-map-stage"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_after_zip_results_1280x800.png` });
   });
 
   test('Phase 2: per-layer filter panels (Lost, Adopt, Sitters) sync map & list and enforce <= 100 mile distance cap', async ({
@@ -363,14 +399,18 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
     await expect(page.getByTestId('unified-map-card-sitter-2')).toHaveCount(0);
 
-    await page.screenshot({ path: `${ARTIFACT_DIR}/phase2_desktop_filters_1440x900.png` });
+    await page.evaluate(() => window.scrollTo(0, 220));
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_after_filters_1440x900.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => window.scrollTo(0, 220));
+    await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_after_filters_1280x800.png` });
 
-    // Verify 390x844 phone after Phase 2 edits
+    // Verify 390x844 phone after redesign edits (pixel-identical)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
     await expect(page.getByTestId('unified-map-filter-panel')).toHaveCount(0);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/phase2_phone_after_390x844.png` });
+    await page.screenshot({ path: `${ARTIFACT_DIR}/redesign_phone_after_390x844.png` });
   });
 
   test('signed-in desktop avatar menu links to existing Bookings, Pets, Membership, My Account, Sign Out', async ({

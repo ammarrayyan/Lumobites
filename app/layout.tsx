@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
 import Script from "next/script";
 import { cookies } from "next/headers";
@@ -14,7 +14,13 @@ import MobileBottomNav from "@/components/MobileBottomNav";
 import TermsModal from "@/components/TermsModal";
 import MobileLongPressProtection from "@/components/MobileLongPressProtection";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin"], display: "swap" });
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  display: "swap",
+  variable: "--font-fraunces",
+});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -69,7 +75,7 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="en">
+    <html lang="en" className={fraunces.variable}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="apple-mobile-web-app-capable" content="yes" />

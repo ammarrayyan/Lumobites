@@ -99,6 +99,14 @@ h1, h2, h3, h4, h5, h6 {
   font-family: -apple-system, 'Inter', sans-serif;
 }
 
+.font-display-serif {
+  font-family: var(--font-fraunces), Georgia, serif;
+}
+
+.text-brand-espresso {
+  color: #3C2415;
+}
+
 /* Hide scrollbar for clean UI */
 ::-webkit-scrollbar {
   width: 6px;

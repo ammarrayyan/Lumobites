@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Scan, ShoppingBag, Crown, Footprints, UserPlus } from 'lucide-react';
+import { Scan, ShoppingBag, Crown, Footprints, UserPlus, PawPrint } from 'lucide-react';
 import UnifiedPetMap from '@/components/UnifiedPetMap';
 
 interface DesktopHomeMapSectionProps {
@@ -20,35 +20,44 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
     <section
       id="home-map"
       data-testid="desktop-home-map-section"
-      className="w-full bg-[#F7F3EE] pt-6 pb-8 px-8 lg:px-12"
+      className="w-full bg-[#FDFAF7] pt-10 pb-14 px-8 lg:px-12"
     >
-      <div className="max-w-[1240px] mx-auto space-y-6">
+      <div className="max-w-[1240px] mx-auto space-y-8">
         {/* Hero Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="max-w-2xl">
-            <h1 className="font-[800] leading-[1.12] tracking-[-0.025em] text-3xl lg:text-4xl xl:text-[42px] text-[#191919]">
+        <div className="flex flex-col gap-5 max-w-3xl">
+          <div className="space-y-3">
+            <h1 className="font-display-serif text-brand-espresso font-bold leading-[1.08] tracking-[-0.02em] text-[38px] lg:text-[46px] xl:text-[50px]">
               Every pet need in your city, on one map.
             </h1>
-            <p className="text-sm lg:text-base text-[#6E6158] mt-2">
+            <p className="text-base lg:text-[17px] text-[#6B5646] leading-relaxed max-w-2xl">
               Lost &amp; found pets, adoptable shelter animals, and ID-checked local sitters within up to 100 miles.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/lost-pets/post"
               data-testid="desktop-home-report-lost-btn"
-              className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm px-5 py-3 rounded-2xl shadow-xs transition-colors inline-flex items-center gap-2 no-underline"
+              className="h-11 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm px-5 rounded-full shadow-[0_6px_16px_-4px_rgba(60,36,21,0.28)] transition-all inline-flex items-center gap-2 no-underline"
             >
               <Footprints className="w-4 h-4" />
               <span>Report Lost Pet — Free</span>
+            </Link>
+
+            <Link
+              href="/petsitting?tab=sitter"
+              data-testid="desktop-home-become-sitter-btn"
+              className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#C4622A] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
+            >
+              <PawPrint className="w-4 h-4 text-[#C4622A]" />
+              <span>Become a Sitter</span>
             </Link>
 
             {isSignedIn ? (
               <Link
                 href="/account"
                 data-testid="desktop-home-join-free-btn"
-                className="bg-white hover:bg-[#FAF5EE] text-[#2B231D] border border-[#DFC9B4] font-bold text-sm px-5 py-3 rounded-2xl shadow-xs transition-colors inline-flex items-center gap-2 no-underline"
+                className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#8B5E3C] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
               >
                 <UserPlus className="w-4 h-4 text-[#8B5E3C]" />
                 <span>My Account</span>
@@ -58,7 +67,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
                 type="button"
                 data-testid="desktop-home-join-free-btn"
                 onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
-                className="bg-white hover:bg-[#FAF5EE] text-[#2B231D] border border-[#DFC9B4] font-bold text-sm px-5 py-3 rounded-2xl shadow-xs transition-colors inline-flex items-center gap-2 cursor-pointer"
+                className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#8B5E3C] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 cursor-pointer"
               >
                 <UserPlus className="w-4 h-4 text-[#8B5E3C]" />
                 <span>Join Free</span>
@@ -70,24 +79,24 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
         {/* 3-Layer Unified Map & Synced List */}
         <UnifiedPetMap />
 
-        {/* Compact "More" Row (Food Scan, Pet Twin, Community, Supplies, Membership) */}
+        {/* Compact "More" Row (Food Scan, Supplies, Membership) */}
         <div
-          className="bg-white border border-[#E8DDD4] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+          className="bg-white border border-[#E8DDD4] rounded-[18px] px-5 py-3.5 shadow-[0_4px_20px_-6px_rgba(60,36,21,0.06)] flex flex-wrap items-center justify-between gap-3"
           data-testid="desktop-home-more-row"
         >
-          <span className="text-xs font-extrabold uppercase tracking-wider text-[#8B7E7D]">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#5E4B3C]">
             More
           </span>
-          <div className="flex flex-wrap items-center gap-2 lg:gap-4">
+          <div className="flex flex-wrap items-center gap-2.5 lg:gap-3">
             {MORE_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2B231D] hover:text-[#8B5E3C] bg-[#FAF6F4] hover:bg-[#F3EADF] border border-[#E8DDD4] px-3.5 py-2 rounded-xl transition-colors no-underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#3C2415] hover:text-[#8B5E3C] bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#E8DDD4] hover:border-[#DFC9B4] px-4 py-2 rounded-full transition-colors no-underline"
                 >
-                  <Icon className="w-3.5 h-3.5 text-[#8B5E3C]" />
+                  <Icon className="w-3.5 h-3.5 text-[#C4622A]" />
                   <span>{item.label}</span>
                 </Link>
               );

@@ -468,7 +468,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
             className="flex items-center"
             style={{ textDecoration: 'none' }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', transform: 'scale(1.4)', transformOrigin: 'left center', margin: '-15px 0' }} className="origin-left">
+            <div className="flex items-center origin-left scale-[1.4] lg:scale-[1.65] -my-[15px]">
               <img src="/Logo.png" alt="Lumo Bites" className="h-[40px] w-auto block object-contain" />
             </div>
           </Link>
