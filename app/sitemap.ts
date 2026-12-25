@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next'
+import { FEATURES_ENABLED } from '@/lib/featureFlags'
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = 'https://lumobites.net'
@@ -22,12 +23,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'daily',
       priority: 0.9,
     },
-    {
-      url: `${baseUrl}/chat`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    },
+    ...(!FEATURES_ENABLED.desktopHomepageMap
+      ? [
+          {
+            url: `${baseUrl}/chat`,
+            lastModified: new Date(),
+            changeFrequency: 'weekly' as const,
+            priority: 0.8,
+          },
+        ]
+      : []),
     {
       url: `${baseUrl}/scan`,
       lastModified: new Date(),

@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { FEATURES_ENABLED } from '@/lib/featureFlags';
 
 export async function middleware(request: NextRequest) {
   try {
     const url = request.nextUrl;
+    if (url.pathname === '/chat' && FEATURES_ENABLED.desktopHomepageMap) {
+      const scanUrl = new URL('/scan', request.url);
+      return NextResponse.redirect(scanUrl, 307);
+    }
+
     const ref = url.searchParams.get('ref');
 
     const response = NextResponse.next();

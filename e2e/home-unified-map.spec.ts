@@ -140,12 +140,14 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     // Prompt shown before location search (no hardcoded default city)
     await expect(page.getByTestId('unified-map-location-prompt')).toBeVisible();
 
-    // Simplified Navbar (Map, More dropdown, Sign In)
+    // Simplified Navbar (Map, More dropdown, Sign In) — Find Food (/chat) is hidden
     await expect(page.getByTestId('navbar-desktop-map-link')).toBeVisible();
     await expect(page.getByTestId('navbar-desktop-more-btn')).toBeVisible();
     await page.getByTestId('navbar-desktop-more-btn').click();
     await expect(page.getByTestId('navbar-desktop-more-menu')).toBeVisible();
+    await expect(page.getByTestId('navbar-desktop-more-menu').locator('a[href="/chat"]')).toHaveCount(0);
     await page.getByTestId('navbar-desktop-more-btn').click();
+    await expect(page.locator('footer a[href="/chat"]')).toHaveCount(0);
 
     // More row under map
     const moreRow = page.getByTestId('desktop-home-more-row');
@@ -386,5 +388,12 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await expect(page.locator('nav a[href="/account?tab=subscription"]:visible')).toBeVisible();
     await expect(page.locator('nav a[href="/account"]:visible')).toBeVisible();
     await expect(page.locator('nav button:has-text("Sign Out"):visible')).toBeVisible();
+  });
+
+  test('/chat redirects cleanly to /scan', async ({ page }) => {
+    await bypassTerms(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/chat');
+    await expect(page).toHaveURL(/\/scan/);
   });
 });

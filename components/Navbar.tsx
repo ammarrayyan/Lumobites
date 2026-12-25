@@ -517,7 +517,6 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                     >
                       {[
                         { href: '/scan', label: 'Food Scan' },
-                        { href: '/chat', label: 'Find Food' },
                         { href: '/twin', label: 'Pet Twin' },
                         { href: '/lost-pets', label: 'Lost & Found Pets' },
                         { href: '/adoption', label: 'Adopt a Pet' },
