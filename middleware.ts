@@ -6,6 +6,11 @@ import { FEATURES_ENABLED } from '@/lib/featureFlags';
 export async function middleware(request: NextRequest) {
   try {
     const url = request.nextUrl;
+    if (url.pathname === '/how-lost-pets-works') {
+      const lostPetsUrl = new URL('/lost-pets', request.url);
+      return NextResponse.redirect(lostPetsUrl, 307);
+    }
+
     if (FEATURES_ENABLED.desktopHomepageMap) {
       if (url.pathname === '/chat') {
         const scanUrl = new URL('/scan', request.url);

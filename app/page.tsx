@@ -5,7 +5,6 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import AnimatedPets from '@/components/AnimatedPets';
-import ServiceChapters from '@/components/ServiceChapters';
 import DesktopHomeMapSection from '@/components/DesktopHomeMapSection';
 
 const MobileHomeMapSection = dynamic(() => import('@/components/MobileHomeMapSection'), {
@@ -34,26 +33,27 @@ export default function Home() {
   const [isDesktopViewport, setIsDesktopViewport] = useState(false);
 
   useEffect(() => {
-    setIsNativeApp(Capacitor.isNativePlatform());
     const checkViewport = () => {
       if (typeof window !== 'undefined') {
         setIsDesktopViewport(window.innerWidth >= 1024);
       }
     };
-    checkViewport();
-    window.addEventListener('resize', checkViewport, { passive: true });
-    const cachedEmail = localStorage.getItem('lumo_pro_email');
-    const cachedSitter = localStorage.getItem('lumo_sitter_email');
-    if (cachedEmail || cachedSitter) {
-      setIsSignedIn(true);
-    }
-
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('partnerModal') === 'true' || params.get('partner') === 'true') {
-        setPartnerModalOpen(true);
+    const initTimer = window.setTimeout(() => {
+      setIsNativeApp(Capacitor.isNativePlatform());
+      checkViewport();
+      const cachedEmail = localStorage.getItem('lumo_pro_email');
+      const cachedSitter = localStorage.getItem('lumo_sitter_email');
+      if (cachedEmail || cachedSitter) {
+        setIsSignedIn(true);
       }
-    }
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('partnerModal') === 'true' || params.get('partner') === 'true') {
+          setPartnerModalOpen(true);
+        }
+      }
+    }, 0);
+    window.addEventListener('resize', checkViewport, { passive: true });
 
     const syncStatus = () => {
       const cachedEmail = localStorage.getItem('lumo_pro_email');
@@ -64,6 +64,7 @@ export default function Home() {
     window.addEventListener('lumo-pro-update', syncStatus);
     window.addEventListener('storage', syncStatus);
     return () => {
+      window.clearTimeout(initTimer);
       window.removeEventListener('resize', checkViewport);
       window.removeEventListener('lumo-pro-update', syncStatus);
       window.removeEventListener('storage', syncStatus);
@@ -554,21 +555,9 @@ export default function Home() {
           </>
         )}
 
-        {/* DESKTOP SERVICE CHAPTERS (lg+ and non-native only, directly under the 5 service cards) */}
-        {!isNativeApp && isDesktopViewport && (
-          <div
-            id="service-chapters-wrapper"
-            data-testid="desktop-home-service-chapters-wrapper"
-            className="hidden lg:block w-full border-t border-[#E8DDD4]"
-          >
-            <ServiceChapters />
-          </div>
-        )}
-
-        {/* DESKTOP SLIM SINGLE-LINE APP DOWNLOAD STRIP (lg+ and non-native only, directly under the chapters) */}
+        {/* DESKTOP SLIM SINGLE-LINE APP DOWNLOAD STRIP (lg+ and non-native only) */}
         {!isNativeApp && isDesktopViewport && (
           <section
-            id="after-chapters"
             data-testid="desktop-slim-app-strip"
             className="hidden lg:block w-full bg-[#FAF5EE] border-t border-b border-[#E8DDD4] py-3.5 px-8 lg:px-12"
           >
