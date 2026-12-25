@@ -89,6 +89,28 @@ export default function UnifiedPetMap({
   const [rawItems, setRawItems] = useState<UnifiedMapListing[]>([]);
   const [selectedItem, setSelectedItem] = useState<UnifiedMapListing | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [rgLoadedKey, setRgLoadedKey] = useState<string | null>(null);
+
+  const lastQueryRef = useRef<{
+    lat: number | null;
+    lng: number | null;
+    q: string;
+    radius: number;
+    autoWiden: boolean;
+  } | null>(null);
+  const rgCacheRef = useRef<Map<string, UnifiedMapListing[]>>(new Map());
+  const requestSeqRef = useRef(0);
+
+  const buildQueryKey = useCallback(
+    (opts: { lat?: number | null; lng?: number | null; q?: string; radius?: number }) => {
+      const r = Math.min(100, Math.max(5, opts.radius ?? requestedRadius));
+      const latPart = opts.lat != null ? opts.lat.toFixed(3) : 'none';
+      const lngPart = opts.lng != null ? opts.lng.toFixed(3) : 'none';
+      const qPart = (opts.q || '').trim().toLowerCase();
+      return `${latPart}|${lngPart}|${qPart}|${r}`;
+    },
+    [requestedRadius]
+  );
 
   const googleGeocodeRef = useRef<
     ((query: string) => Promise<{ lat: number; lng: number; label: string } | null>) | null
@@ -143,13 +165,34 @@ export default function UnifiedPetMap({
   }, [isMobileLayout, mapInView]);
 
   const fetchListings = useCallback(
-    async (opts: { lat?: number | null; lng?: number | null; q?: string; radius?: number; autoWiden?: boolean }) => {
+    async (opts: {
+      lat?: number | null;
+      lng?: number | null;
+      q?: string;
+      radius?: number;
+      autoWiden?: boolean;
+      includeRescueGroups?: boolean;
+    }) => {
       const r = Math.min(100, Math.max(5, opts.radius ?? requestedRadius));
-      if (opts.lat == null && opts.lng == null && !(opts.q || '').trim()) {
+      const qTrim = (opts.q || '').trim();
+      if (opts.lat == null && opts.lng == null && !qTrim) {
         setRawItems([]);
         setHasSearched(false);
+        lastQueryRef.current = null;
         return;
       }
+
+      const wantRg = opts.includeRescueGroups ?? activeLayer === 'adopt';
+      const queryObj = {
+        lat: opts.lat ?? null,
+        lng: opts.lng ?? null,
+        q: qTrim,
+        radius: r,
+        autoWiden: opts.autoWiden !== false,
+      };
+      lastQueryRef.current = queryObj;
+
+      const reqId = ++requestSeqRef.current;
       setIsLoading(true);
       try {
         const params = new URLSearchParams();
@@ -157,17 +200,46 @@ export default function UnifiedPetMap({
           params.set('lat', String(opts.lat));
           params.set('lng', String(opts.lng));
         }
-        if (opts.q && opts.q.trim()) {
-          params.set('q', opts.q.trim());
+        if (qTrim) {
+          params.set('q', qTrim);
         }
         params.set('radius', String(r));
         params.set('auto_widen', opts.autoWiden === false ? '0' : '1');
+        if (wantRg) {
+          params.set('include_rg', '1');
+        }
 
         const res = await fetch(`/api/map/listings?${params.toString()}`);
+        if (reqId !== requestSeqRef.current) return;
         if (res.ok) {
           const data = await res.json();
           const fetchedRadius = Math.min(100, data.appliedRadius || r);
-          setRawItems(Array.isArray(data.items) ? data.items : []);
+          const nextItems: UnifiedMapListing[] = Array.isArray(data.items) ? data.items : [];
+          const resolvedKey = buildQueryKey({
+            lat: queryObj.lat,
+            lng: queryObj.lng,
+            q: queryObj.q,
+            radius: fetchedRadius,
+          });
+          lastQueryRef.current = { ...queryObj, radius: fetchedRadius };
+
+          if (wantRg) {
+            const rgOnly = nextItems.filter((i) => i.source === 'rescuegroups');
+            rgCacheRef.current.set(resolvedKey, rgOnly);
+            setRgLoadedKey(resolvedKey);
+            setRawItems(nextItems);
+          } else {
+            const cachedRg = rgCacheRef.current.get(resolvedKey);
+            if (cachedRg && cachedRg.length > 0) {
+              const nonRg = nextItems.filter((i) => i.source !== 'rescuegroups');
+              setRawItems([...nonRg, ...cachedRg]);
+              setRgLoadedKey(resolvedKey);
+            } else {
+              setRawItems(nextItems);
+              setRgLoadedKey(null);
+            }
+          }
+
           setAppliedRadius(fetchedRadius);
           setFilters((prev) =>
             prev.distanceMiles === fetchedRadius ? prev : { ...prev, distanceMiles: fetchedRadius }
@@ -178,10 +250,12 @@ export default function UnifiedPetMap({
       } catch (err) {
         console.warn('[UnifiedPetMap] Failed to load map listings:', err);
       } finally {
-        setIsLoading(false);
+        if (reqId === requestSeqRef.current) {
+          setIsLoading(false);
+        }
       }
     },
-    [requestedRadius]
+    [requestedRadius, activeLayer, buildQueryKey]
   );
 
   // Only auto-use location if permission is ALREADY granted (never trigger an unprompted popup or assume a default city)
@@ -499,6 +573,19 @@ export default function UnifiedPetMap({
             onClick={() => {
               setActiveLayer(tab.key);
               setSelectedItem(null);
+              if (tab.key === 'adopt' && hasSearched && lastQueryRef.current) {
+                const q = lastQueryRef.current;
+                const key = buildQueryKey(q);
+                if (rgLoadedKey !== key) {
+                  const cachedRg = rgCacheRef.current.get(key);
+                  if (cachedRg) {
+                    setRawItems((prev) => [...prev.filter((i) => i.source !== 'rescuegroups'), ...cachedRg]);
+                    setRgLoadedKey(key);
+                  } else {
+                    fetchListings({ ...q, includeRescueGroups: true });
+                  }
+                }
+              }
             }}
             data-testid={`unified-map-layer-${tab.key}`}
             className={`${isMobileLayout ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'} rounded-full font-bold flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
@@ -573,9 +660,16 @@ export default function UnifiedPetMap({
 
   const statusLineJsx = hasSearched ? (
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
-      <span className="font-bold text-[#3C2415]" data-testid="unified-map-count-line">
-        {summaryLine}
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-bold text-[#3C2415]" data-testid="unified-map-count-line">
+          {summaryLine}
+        </span>
+        {visibleItems.some((item) => item.source === 'rescuegroups') && (
+          <span className="text-[11px] font-medium text-[#6B5646]" data-testid="rescuegroups-attribution">
+            • External rescue listings via RescueGroups
+          </span>
+        )}
+      </div>
       {widenedFrom !== null && (
         <span className="text-[#5E4B3C] font-semibold bg-[#FDFAF7] border border-[#E8DDD4] px-3 py-0.5 rounded-full">
           No listings within {widenedFrom} miles — widened search to {appliedRadius} miles (max 100 mi)
@@ -849,15 +943,21 @@ export default function UnifiedPetMap({
                       <span>{item.city}</span>
                     </p>
                     {item.layer === 'adopt' && (
-                      <p className="text-[11px] text-[#6B5646] mt-1 flex items-center gap-1 truncate">
-                        <Building2 className="w-3 h-3 shrink-0 text-[#8B5E3C]" />
-                        <span className="truncate">
-                          {item.shelterName}
-                          {item.updatedAt
-                            ? ` • Updated ${formatDistanceToNow(new Date(item.updatedAt), { addSuffix: true })}`
-                            : ''}
-                        </span>
-                      </p>
+                      <>
+                        <p className="text-[11px] text-[#6B5646] mt-1 flex items-center gap-1 truncate">
+                          <Building2 className="w-3 h-3 shrink-0 text-[#8B5E3C]" />
+                          <span className="truncate">
+                            {item.shelterName}
+                            {item.source === 'rescuegroups' ? ' • via RescueGroups' : ''}
+                            {item.updatedAt
+                              ? ` • Updated ${formatDistanceToNow(new Date(item.updatedAt), { addSuffix: true })}`
+                              : ''}
+                          </span>
+                        </p>
+                        {item.trackerImageUrl && (
+                          <img src={item.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

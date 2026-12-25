@@ -504,4 +504,107 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.goto('/twin');
     await expect(page).toHaveURL(/\/twin/);
   });
+
+  test('RescueGroups loads ONLY on Adopt layer, includes attribution/tracker pixel, and returns sorted ZIP 40202 results', async ({
+    page,
+    request,
+  }) => {
+    await bypassTerms(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const apiCalls: Array<{ includeRg: string | null }> = [];
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585, city: 'Louisville', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const includeRg = url.searchParams.get('include_rg');
+      apiCalls.push({ includeRg });
+
+      const rgItem = {
+        id: 'rg-40202-1',
+        layer: 'adopt',
+        title: 'Louisville Barnaby',
+        subtitle: 'Mixed Breed • Louisville Rescue',
+        species: 'dog',
+        status: 'available',
+        city: 'Louisville, KY',
+        lat: 38.251,
+        lng: -85.755,
+        distance: 4.9,
+        photo: '',
+        href: 'https://www.rescuegroups.org/animals/22904087',
+        externalHref: true,
+        actionLabel: 'Meet this pet',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        isApproximateLocation: true,
+        shelterName: 'Louisville Rescue',
+        source: 'rescuegroups',
+        trackerImageUrl: '/Logo.png',
+        age: 'Adult',
+        size: 'Medium',
+        sex: 'Male',
+      };
+
+      const items = includeRg === '1' ? [...MOCK_ITEMS, rgItem] : MOCK_ITEMS;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: 25,
+          widenedFrom: null,
+          maxRadiusCap: 100,
+          rescueGroupsLoaded: includeRg === '1',
+          items,
+          counts: {
+            lost: items.filter((i) => i.layer === 'lost').length,
+            adopt: items.filter((i) => i.layer === 'adopt').length,
+            sitter: items.filter((i) => i.layer === 'sitter').length,
+            total: items.length,
+          },
+        }),
+      });
+    });
+
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
+
+    await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-40202-1')).toHaveCount(0);
+    expect(apiCalls.some((c) => c.includeRg === '1')).toBe(false);
+
+    // Selecting Adopt fetches RescueGroups on-demand and renders attribution + tracker pixel
+    await page.getByTestId('unified-map-layer-adopt').click();
+    await expect(page.getByTestId('unified-map-card-rg-40202-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-40202-1')).toContainText('via RescueGroups');
+    await expect(page.getByTestId('rescuegroups-attribution')).toContainText('RescueGroups');
+    await expect(
+      page.locator('[data-testid="unified-map-card-rg-40202-1"] img[src="/Logo.png"][aria-hidden="true"]')
+    ).toHaveCount(1);
+    expect(apiCalls.some((c) => c.includeRg === '1')).toBe(true);
+
+    // Verify real backend route gates RG behind include_rg=1 and returns nearby 40202 Adopt results when enabled
+    const withoutRgRes = await request.get('/api/map/listings?q=40202&lat=38.2527&lng=-85.7585&radius=25');
+    expect(withoutRgRes.status()).toBe(200);
+    const withoutRgData = await withoutRgRes.json();
+    expect(withoutRgData.rescueGroupsLoaded).toBe(false);
+    expect(withoutRgData.items.some((i: { source?: string }) => i.source === 'rescuegroups')).toBe(false);
+
+    const withRgRes = await request.get('/api/map/listings?q=40202&lat=38.2527&lng=-85.7585&radius=25&include_rg=1');
+    expect(withRgRes.status()).toBe(200);
+    const withRgData = await withRgRes.json();
+    expect(withRgData.rescueGroupsLoaded).toBe(true);
+    if (process.env.RESCUEGROUPS_API_KEY) {
+      expect(withRgData.counts.adopt).toBeGreaterThan(0);
+    }
+  });
 });

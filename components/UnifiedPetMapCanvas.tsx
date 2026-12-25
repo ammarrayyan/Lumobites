@@ -294,7 +294,15 @@ export default function UnifiedPetMapCanvas({
                       <Building2 className="w-3 h-3 shrink-0" /> {selectedItem.shelterName}
                     </p>
                   )}
+                  {selectedItem.source === 'rescuegroups' && (
+                    <p className="text-[10px] font-semibold text-amber-800">
+                      via RescueGroups Partner
+                    </p>
+                  )}
                   <p className="text-[#7A6B5E]">{formatUpdatedAgo(selectedItem.updatedAt)}</p>
+                  {selectedItem.trackerImageUrl && (
+                    <img src={selectedItem.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
+                  )}
                 </div>
               )}
 
