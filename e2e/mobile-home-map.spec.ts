@@ -1,0 +1,172 @@
+import { test, expect } from '@playwright/test';
+import { bypassTerms } from './helpers/auth';
+
+const ARTIFACT_DIR =
+  'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa';
+
+const MOCK_ITEMS = [
+  {
+    id: 'lost-1',
+    layer: 'lost',
+    title: 'Barnaby',
+    subtitle: 'Lost dog • Lexington, KY',
+    species: 'dog',
+    petType: 'lost',
+    status: 'active',
+    city: 'Lexington, KY',
+    lat: 38.042,
+    lng: -84.501,
+    distance: 2.4,
+    photo: '',
+    href: '/lost-pets/lost-1',
+    actionLabel: 'I saw this pet',
+    updatedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    dateLostFound: new Date().toISOString(),
+    isApproximateLocation: true,
+  },
+  {
+    id: 'adopt-1',
+    layer: 'adopt',
+    title: 'Clover',
+    subtitle: 'Beagle • Bluegrass Rescue',
+    species: 'dog',
+    status: 'available',
+    city: 'Lexington, KY',
+    lat: 38.055,
+    lng: -84.492,
+    distance: 3.1,
+    photo: '',
+    href: '/adoption/messages/adopt-1',
+    actionLabel: 'Meet this pet',
+    updatedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    isApproximateLocation: true,
+    shelterName: 'Bluegrass Rescue',
+    shelterId: 'shelter-1',
+    source: 'lumo_bites',
+  },
+  {
+    id: 'sitter-1',
+    layer: 'sitter',
+    title: 'Maya R.',
+    subtitle: 'ID-checked Sitter • Lexington, KY',
+    species: 'dog',
+    status: 'available',
+    city: 'Lexington, KY',
+    lat: 38.031,
+    lng: -84.515,
+    distance: 1.8,
+    photo: '',
+    href: '/petsitting?sitter=sitter-1',
+    actionLabel: 'Request sitter',
+    updatedAt: null,
+    createdAt: null,
+    isApproximateLocation: true,
+    isIdChecked: true,
+    pricePerNight: 40,
+    rating: 4.9,
+    serviceTypes: ['boarding', 'dropins'],
+    blockedDates: [],
+  },
+];
+
+test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
+  test('390x844 shows compact hero, search, 3 stacked CTAs above lazy-loaded map, then layer pills & list without horizontal overflow', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const mapsJsRequests: string[] = [];
+    const mapApiRequests: string[] = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (url.includes('maps.googleapis.com')) mapsJsRequests.push(url);
+      if (url.includes('/api/map/listings')) mapApiRequests.push(url);
+    });
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.0406, lng: -84.5037, city: 'Lexington', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: 25,
+          widenedFrom: null,
+          maxRadiusCap: 100,
+          items: MOCK_ITEMS,
+          counts: { lost: 1, adopt: 1, sitter: 1, total: 3 },
+        }),
+      });
+    });
+
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+
+    await expect(page.getByTestId('mobile-home-map-section')).toBeVisible();
+    await expect(page.getByTestId('desktop-home-map-section')).toHaveCount(0);
+
+    // Zero Google Maps or /api/map/listings requests on initial un-scrolled load
+    expect(mapsJsRequests).toHaveLength(0);
+    expect(mapApiRequests).toHaveLength(0);
+    await expect(page.getByTestId('mobile-load-live-map-btn')).toBeVisible();
+
+    // Check vertical order: hero -> search -> 3 buttons -> map -> layer chips
+    const geometry = await page.evaluate(() => {
+      const h1 = document.querySelector('[data-testid="mobile-home-map-section"] h1') as HTMLElement;
+      const input = document.querySelector('[data-testid="unified-map-location-input"]') as HTMLElement;
+      const actions = document.querySelector('[data-testid="mobile-home-action-buttons"]') as HTMLElement;
+      const mapStage = document.querySelector('[data-testid="unified-map-stage"]') as HTMLElement;
+      const layers = document.querySelector('[aria-label="Map layers"]') as HTMLElement;
+      return {
+        overflowX: document.documentElement.scrollWidth > window.innerWidth,
+        h1Top: h1.getBoundingClientRect().top,
+        inputTop: input.getBoundingClientRect().top,
+        actionsTop: actions.getBoundingClientRect().top,
+        mapTop: mapStage.getBoundingClientRect().top,
+        layersTop: layers.getBoundingClientRect().top,
+      };
+    });
+
+    expect(geometry.overflowX).toBe(false);
+    expect(geometry.h1Top).toBeLessThan(geometry.inputTop);
+    expect(geometry.inputTop).toBeLessThan(geometry.actionsTop);
+    expect(geometry.actionsTop).toBeLessThan(geometry.mapTop);
+    expect(geometry.mapTop).toBeLessThan(geometry.layersTop);
+
+    // Buttons link cleanly & Scan Food is 1 tap away in MobileBottomNav
+    await expect(page.getByTestId('mobile-home-report-lost-btn')).toHaveAttribute('href', '/lost-pets/post');
+    await expect(page.getByTestId('mobile-home-become-sitter-btn')).toHaveAttribute('href', '/petsitting?tab=sitter');
+    await expect(page.getByTestId('mobile-home-join-free-btn')).toBeVisible();
+    await expect(page.locator('a[href="/scan"]:has-text("Pet Food")')).toBeVisible();
+
+    // Screenshot 390x844 with flag ON (initial view)
+    await page.screenshot({ path: `${ARTIFACT_DIR}/mobile_map_on_390x844.png` });
+
+    // Search ZIP triggers map load, /api/map/listings call, and renders list under layer strip
+    await page.getByTestId('unified-map-location-input').fill('40507');
+    await page.getByTestId('unified-map-search-btn').click();
+
+    await expect(page.getByTestId('unified-map-count-line')).toContainText('2 pets and 1 sitter');
+    await expect(page.getByTestId('unified-map-list')).toBeVisible();
+    await expect(page.getByTestId('mobile-load-live-map-btn')).toHaveCount(0);
+
+    // Layer filtering works on mobile too
+    await page.getByTestId('unified-map-layer-sitter').click();
+    await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-lost-1')).toHaveCount(0);
+
+    await page.getByTestId('unified-map-layer-all').click();
+    await page.locator('[data-testid="unified-map-stage"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${ARTIFACT_DIR}/mobile_map_results_390x844.png` });
+  });
+});

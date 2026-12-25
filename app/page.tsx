@@ -2,10 +2,18 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import AnimatedPets from '@/components/AnimatedPets';
 import ServiceChapters from '@/components/ServiceChapters';
 import DesktopHomeMapSection from '@/components/DesktopHomeMapSection';
+
+const MobileHomeMapSection = dynamic(() => import('@/components/MobileHomeMapSection'), {
+  ssr: false,
+  loading: () => (
+    <main className="lg:hidden w-full min-h-[calc(100dvh-72px)] bg-[#FDFAF7] px-4 pt-5 pb-[112px]" />
+  ),
+});
 import { Home as HomeIcon, Utensils, Footprints, Globe, ArrowRight, PawPrint, Heart, Building2, X, Sparkles, MessageSquare, Scan } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { useScrollLock } from '@/lib/useScrollLock';
@@ -251,9 +259,13 @@ export default function Home() {
       )}
 
       {/* ========================================================================= */}
-      {/* 1. MOBILE & TABLET (< lg): FIXED NON-SCROLLING 100DVH SINGLE VIEWPORT      */}
+      {/* 1. MOBILE & TABLET (< lg): ONE-MAP HOMEPAGE OR CLASSIC 5-TILE VIEW        */}
       {/* ========================================================================= */}
+      {FEATURES_ENABLED.mobileHomepageMap ? (
+        !isDesktopViewport && <MobileHomeMapSection isSignedIn={isSignedIn} />
+      ) : (
       <main
+        data-testid="mobile-classic-home"
         className="fixed inset-x-0 bottom-0 lg:hidden z-10 bg-[#F7F3EE] flex flex-col justify-between overflow-y-auto select-none px-4 sm:px-6 pb-[84px] pt-2 sm:pt-4"
         style={{
           top: 'calc(env(safe-area-inset-top, 0px) + 72px)',
@@ -375,6 +387,7 @@ export default function Home() {
           </div>
         </div>
       </main>
+      )}
 
       {/* ========================================================================= */}
       {/* 2. DESKTOP (lg breakpoint and up): REGULAR NORMAL-SCROLLING PAGE           */}

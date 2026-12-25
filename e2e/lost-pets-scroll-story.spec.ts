@@ -21,12 +21,15 @@ test.describe('ServiceChapters (Desktop Homepage) & /how-lost-pets-works', () =>
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
 
-    const mobileMain = page.locator('main.lg\\:hidden').first();
-    await expect(mobileMain).toBeVisible();
+    const isClassicMobile = (await page.locator('[data-testid="mobile-classic-home"]').count()) > 0;
+    if (isClassicMobile) {
+      const mobileMain = page.locator('main.lg\\:hidden').first();
+      await expect(mobileMain).toBeVisible();
 
-    // Capture required 390x844 phone homepage screenshot (and after-change copy for before/after proof)
-    await page.screenshot({ path: `${ARTIFACT_DIR}/home_phone_390x844.png` });
-    await page.screenshot({ path: `${ARTIFACT_DIR}/phone_after_390x844.png` });
+      // Capture required 390x844 phone homepage screenshot (and after-change copy for before/after proof)
+      await page.screenshot({ path: `${ARTIFACT_DIR}/home_phone_390x844.png` });
+      await page.screenshot({ path: `${ARTIFACT_DIR}/phone_after_390x844.png` });
+    }
 
     // Confirm neither ServiceChapters nor the slim app strip is mounted on mobile
     await expect(page.getByTestId('service-chapters-section')).toHaveCount(0);
@@ -34,54 +37,56 @@ test.describe('ServiceChapters (Desktop Homepage) & /how-lost-pets-works', () =>
     await expect(page.getByTestId('lost-pets-scroll-story')).toHaveCount(0);
     expect(scrollAssetRequests).toHaveLength(0);
 
-    const layoutMetrics = await page.evaluate(() => {
-      const mainEl = document.querySelector('main.lg\\:hidden') as HTMLElement;
-      const style = window.getComputedStyle(mainEl);
-      const rect = mainEl.getBoundingClientRect();
-      const tileSelectors = ['/scan', '/petsitting', '/lost-pets', '/adoption', '/lost-pets?tab=community'];
-      const tiles = tileSelectors.map((href) => {
-        const a = mainEl.querySelector(`a[href="${href}"]`) as HTMLElement;
-        const r = a.getBoundingClientRect();
+    if (isClassicMobile) {
+      const layoutMetrics = await page.evaluate(() => {
+        const mainEl = document.querySelector('main.lg\\:hidden') as HTMLElement;
+        const style = window.getComputedStyle(mainEl);
+        const rect = mainEl.getBoundingClientRect();
+        const tileSelectors = ['/scan', '/petsitting', '/lost-pets', '/adoption', '/lost-pets?tab=community'];
+        const tiles = tileSelectors.map((href) => {
+          const a = mainEl.querySelector(`a[href="${href}"]`) as HTMLElement;
+          const r = a.getBoundingClientRect();
+          return {
+            href,
+            top: Math.round(r.top),
+            bottom: Math.round(r.bottom),
+            left: Math.round(r.left),
+            right: Math.round(r.right),
+          };
+        });
+
         return {
-          href,
-          top: Math.round(r.top),
-          bottom: Math.round(r.bottom),
-          left: Math.round(r.left),
-          right: Math.round(r.right),
+          position: style.position,
+          top: Math.round(rect.top),
+          height: Math.round(rect.height),
+          width: Math.round(rect.width),
+          bodyClientWidth: document.body.clientWidth,
+          clientHeight: mainEl.clientHeight,
+          scrollHeight: mainEl.scrollHeight,
+          htmlHasClass: document.documentElement.classList.contains('lost-pets-story-route'),
+          bodyHasClass: document.body.classList.contains('lost-pets-story-route'),
+          bodyOverflowX: window.getComputedStyle(document.body).overflowX,
+          tiles,
         };
       });
 
-      return {
-        position: style.position,
-        top: Math.round(rect.top),
-        height: Math.round(rect.height),
-        width: Math.round(rect.width),
-        bodyClientWidth: document.body.clientWidth,
-        clientHeight: mainEl.clientHeight,
-        scrollHeight: mainEl.scrollHeight,
-        htmlHasClass: document.documentElement.classList.contains('lost-pets-story-route'),
-        bodyHasClass: document.body.classList.contains('lost-pets-story-route'),
-        bodyOverflowX: window.getComputedStyle(document.body).overflowX,
-        tiles,
-      };
-    });
-
-    expect(layoutMetrics.position).toBe('fixed');
-    expect(layoutMetrics.top).toBe(72);
-    expect(layoutMetrics.height).toBe(844 - 72);
-    expect(layoutMetrics.width).toBe(layoutMetrics.bodyClientWidth);
-    expect(layoutMetrics.scrollHeight).toBeLessThanOrEqual(layoutMetrics.clientHeight);
-    expect(layoutMetrics.htmlHasClass).toBe(false);
-    expect(layoutMetrics.bodyHasClass).toBe(false);
-    expect(layoutMetrics.bodyOverflowX).toBe('hidden');
-    expect(layoutMetrics.tiles).toEqual([
-      { href: '/scan', top: 474, bottom: 557, left: 42, right: 136 },
-      { href: '/petsitting', top: 474, bottom: 557, left: 145, right: 239 },
-      { href: '/lost-pets', top: 474, bottom: 557, left: 248, right: 342 },
-      { href: '/adoption', top: 566, bottom: 650, left: 87, right: 187 },
-      { href: '/lost-pets?tab=community', top: 566, bottom: 650, left: 197, right: 297 },
-    ]);
-    await page.screenshot({ path: 'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa/commit4_phone_after_390x844.png' });
+      expect(layoutMetrics.position).toBe('fixed');
+      expect(layoutMetrics.top).toBe(72);
+      expect(layoutMetrics.height).toBe(844 - 72);
+      expect(layoutMetrics.width).toBe(layoutMetrics.bodyClientWidth);
+      expect(layoutMetrics.scrollHeight).toBeLessThanOrEqual(layoutMetrics.clientHeight);
+      expect(layoutMetrics.htmlHasClass).toBe(false);
+      expect(layoutMetrics.bodyHasClass).toBe(false);
+      expect(layoutMetrics.bodyOverflowX).toBe('hidden');
+      expect(layoutMetrics.tiles).toEqual([
+        { href: '/scan', top: 474, bottom: 557, left: 42, right: 136 },
+        { href: '/petsitting', top: 474, bottom: 557, left: 145, right: 239 },
+        { href: '/lost-pets', top: 474, bottom: 557, left: 248, right: 342 },
+        { href: '/adoption', top: 566, bottom: 650, left: 87, right: 187 },
+        { href: '/lost-pets?tab=community', top: 566, bottom: 650, left: 197, right: 297 },
+      ]);
+      await page.screenshot({ path: 'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa/commit4_phone_after_390x844.png' });
+    }
   });
 
   test('desktop homepage (1024x768, 1280x720, 1440x900, 1920x1080): vertical column layout, zero clipping, logo non-overlap, Skip keyboard/click, Navbar logo scroll-to-top, and screenshots', async ({

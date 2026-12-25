@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { formatDistanceToNow } from 'date-fns';
 import {
   Search,
@@ -46,6 +48,8 @@ export interface UnifiedPetMapProps {
   initialRadius?: number;
   initialLayer?: ActiveLayerFilter;
   enableFilterPanel?: boolean;
+  layout?: 'desktop' | 'mobile';
+  mobileActions?: React.ReactNode;
 }
 
 export default function UnifiedPetMap({
@@ -54,8 +58,12 @@ export default function UnifiedPetMap({
   initialRadius = 25,
   initialLayer = 'all',
   enableFilterPanel = true,
+  layout = 'desktop',
+  mobileActions,
 }: UnifiedPetMapProps) {
+  const isMobileLayout = layout === 'mobile';
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapStageRef = useRef<HTMLDivElement | null>(null);
   const [mapInView, setMapInView] = useState(false);
 
   const [activeLayer, setActiveLayer] = useState<ActiveLayerFilter>(initialLayer);
@@ -85,25 +93,53 @@ export default function UnifiedPetMap({
     ((query: string) => Promise<{ lat: number; lng: number; label: string } | null>) | null
   >(null);
 
-  // Lazy-load Google Maps chunk ONLY when desktop map container scrolls into view
+  // Lazy-load Google Maps chunk:
+  // - desktop: when container enters view (150px margin)
+  // - mobile: ONLY when scrolled into view (no pre-fetch margin) or triggered by search / location / tap
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setMapInView(true);
+    if (mapInView) return;
+    const targetEl = isMobileLayout ? mapStageRef.current : containerRef.current;
+    if (!targetEl || typeof IntersectionObserver === 'undefined') {
+      if (!isMobileLayout) queueMicrotask(() => setMapInView(true));
       return;
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setMapInView(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '150px 0px', threshold: 0.01 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+
+    if (!isMobileLayout) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            setMapInView(true);
+            observer.disconnect();
+          }
+        },
+        { rootMargin: '150px 0px', threshold: 0.01 }
+      );
+      observer.observe(targetEl);
+      return () => observer.disconnect();
+    }
+
+    let observer: IntersectionObserver | null = null;
+    const armObserverAfterScroll = () => {
+      if (window.scrollY <= 8) return;
+      window.removeEventListener('scroll', armObserverAfterScroll);
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting && e.intersectionRatio > 0)) {
+            setMapInView(true);
+            observer?.disconnect();
+          }
+        },
+        { rootMargin: '0px', threshold: 0.1 }
+      );
+      if (mapStageRef.current) observer.observe(mapStageRef.current);
+    };
+
+    window.addEventListener('scroll', armObserverAfterScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', armObserverAfterScroll);
+      observer?.disconnect();
+    };
+  }, [isMobileLayout, mapInView]);
 
   const fetchListings = useCallback(
     async (opts: { lat?: number | null; lng?: number | null; q?: string; radius?: number; autoWiden?: boolean }) => {
@@ -147,10 +183,37 @@ export default function UnifiedPetMap({
     [requestedRadius]
   );
 
-  // Only auto-use browser geolocation if permission is ALREADY granted (never trigger an unprompted popup or assume a default city)
+  // Only auto-use location if permission is ALREADY granted (never trigger an unprompted popup or assume a default city)
   useEffect(() => {
-    if (typeof window === 'undefined' || !navigator.permissions || !navigator.geolocation) return;
+    if (typeof window === 'undefined') return;
     let active = true;
+
+    const loadCoords = async (lat: number, lng: number) => {
+      if (!active) return;
+      setSearchCoords({ lat, lng });
+      setActiveLocationLabel('your area');
+      setMapInView(true);
+      await fetchListings({ lat, lng, radius: requestedRadius });
+    };
+
+    if (Capacitor.isNativePlatform()) {
+      Geolocation.checkPermissions()
+        .then(async (status) => {
+          if (!active) return;
+          if (status.location === 'granted' || status.coarseLocation === 'granted') {
+            const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 8000 });
+            await loadCoords(pos.coords.latitude, pos.coords.longitude);
+          } else if (status.location === 'denied') {
+            setLocationDeclined(true);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!navigator.permissions || !navigator.geolocation) return;
     navigator.permissions
       .query({ name: 'geolocation' as PermissionName })
       .then((status) => {
@@ -158,12 +221,7 @@ export default function UnifiedPetMap({
         if (status.state === 'granted') {
           navigator.geolocation.getCurrentPosition(
             async (pos) => {
-              if (!active) return;
-              const lat = pos.coords.latitude;
-              const lng = pos.coords.longitude;
-              setSearchCoords({ lat, lng });
-              setActiveLocationLabel('your area');
-              await fetchListings({ lat, lng, radius: requestedRadius });
+              await loadCoords(pos.coords.latitude, pos.coords.longitude);
             },
             () => {
               if (active) setLocationDeclined(true);
@@ -214,6 +272,7 @@ export default function UnifiedPetMap({
   const runCityOrZipSearch = async (queryText?: string, overrideRadius?: number) => {
     const raw = (queryText ?? searchInput).trim();
     if (!raw) return;
+    setMapInView(true);
     setShowSuggestions(false);
     setLocationDeclined(false);
     setSelectedItem(null);
@@ -250,35 +309,54 @@ export default function UnifiedPetMap({
     await fetchListings({ lat, lng, q: raw, radius: overrideRadius ?? requestedRadius });
   };
 
-  const handleUseMyLocation = () => {
+  const handleUseMyLocation = async () => {
+    setMapInView(true);
+    setIsLocating(true);
+    setLocationDeclined(false);
+
+    const applyPosition = async (lat: number, lng: number) => {
+      setSearchCoords({ lat, lng });
+      let label = 'your area';
+      try {
+        const res = await fetch(`/api/petsitting/geocode?latlng=${lat},${lng}`);
+        if (res.ok) {
+          const d = await res.json();
+          const cityLabel = [d.city, d.state].filter(Boolean).join(', ');
+          if (cityLabel) {
+            label = cityLabel;
+            setSearchInput(cityLabel);
+          }
+        }
+      } catch {
+        // Keep 'your area'
+      }
+      setActiveLocationLabel(label);
+      setIsLocating(false);
+      await fetchListings({ lat, lng, radius: requestedRadius });
+    };
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await Geolocation.requestPermissions();
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 8000 });
+        await applyPosition(pos.coords.latitude, pos.coords.longitude);
+        return;
+      } catch {
+        setIsLocating(false);
+        setLocationDeclined(true);
+        return;
+      }
+    }
+
     if (typeof window === 'undefined' || !navigator.geolocation) {
+      setIsLocating(false);
       setLocationDeclined(true);
       return;
     }
-    setIsLocating(true);
-    setLocationDeclined(false);
+
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        setSearchCoords({ lat, lng });
-        let label = 'your area';
-        try {
-          const res = await fetch(`/api/petsitting/geocode?latlng=${lat},${lng}`);
-          if (res.ok) {
-            const d = await res.json();
-            const cityLabel = [d.city, d.state].filter(Boolean).join(', ');
-            if (cityLabel) {
-              label = cityLabel;
-              setSearchInput(cityLabel);
-            }
-          }
-        } catch {
-          // Keep 'your area'
-        }
-        setActiveLocationLabel(label);
-        setIsLocating(false);
-        await fetchListings({ lat, lng, radius: requestedRadius });
+        await applyPosition(pos.coords.latitude, pos.coords.longitude);
       },
       () => {
         setIsLocating(false);
@@ -331,303 +409,367 @@ export default function UnifiedPetMap({
     ? `${petCount} ${petCount === 1 ? 'pet' : 'pets'} and ${sitterCount} ${sitterCount === 1 ? 'sitter' : 'sitters'} ${activeLocationLabel ? `near ${activeLocationLabel}` : 'nearby'} (within ${filters.distanceMiles} mi)`
     : '';
 
-  return (
-    <div ref={containerRef} className="w-full space-y-6" data-testid="unified-pet-map-root">
-      {/* Flattened Unified Search + Layers + Filters Bar */}
-      <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-4 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              runCityOrZipSearch();
-            }}
-            className="relative flex-1 min-w-[260px]"
-          >
-            <Search className="w-4 h-4 text-[#6B5646] absolute left-4 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => handleCityAutocomplete(e.target.value)}
-              onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
-              placeholder="Enter city or 5-digit ZIP code..."
-              aria-label="Search city or ZIP code"
-              data-testid="unified-map-location-input"
-              className="w-full bg-[#FDFAF7] border border-[#E8DDD4] rounded-full pl-10 pr-24 py-2 text-sm text-[#3C2415] placeholder:text-[#6B5646] focus:outline-none focus:border-[#C4622A]"
-            />
-            <button
-              type="submit"
-              data-testid="unified-map-search-btn"
-              className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-xs font-bold px-4 py-1.5 rounded-full transition-colors cursor-pointer border-none"
-            >
-              Search
-            </button>
-            {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#E8DDD4] rounded-[18px] shadow-[0_12px_32px_-8px_rgba(60,36,21,0.16)] z-30 overflow-hidden">
-                {suggestions.map((sug) => (
-                  <button
-                    key={sug}
-                    type="button"
-                    onClick={() => {
-                      setSearchInput(sug);
-                      runCityOrZipSearch(sug);
-                    }}
-                    className="w-full text-left px-4 py-2.5 text-xs font-medium text-[#3C2415] hover:bg-[#FDFAF7] border-none bg-transparent cursor-pointer flex items-center gap-2"
-                  >
-                    <MapPin className="w-3.5 h-3.5 text-[#C4622A] shrink-0" />
-                    <span>{sug}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </form>
-
-          <button
-            type="button"
-            onClick={handleUseMyLocation}
-            disabled={isLocating}
-            data-testid="unified-map-locate-btn"
-            className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#E8DDD4] hover:border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
-          >
-            {isLocating ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C4622A]" />
-            ) : (
-              <LocateFixed className="w-3.5 h-3.5 text-[#C4622A]" />
-            )}
-            <span>Use My Location</span>
-          </button>
-
-          <div className="hidden xl:block h-6 w-px bg-[#E8DDD4] mx-0.5" aria-hidden="true" />
-
-          {/* Layer Filter Chips (All / Lost / Adopt / Sitters) */}
-          <div className="flex items-center gap-1.5" role="group" aria-label="Map layers">
-            {(
-              [
-                { key: 'all', label: 'All', dot: null, count: counts.all },
-                { key: 'lost', label: 'Lost', dot: 'bg-red-600', count: counts.lost },
-                { key: 'adopt', label: 'Adopt', dot: 'bg-emerald-600', count: counts.adopt },
-                { key: 'sitter', label: 'Sitters', dot: 'bg-blue-600', count: counts.sitter },
-              ] as const
-            ).map((tab) => {
-              const isSelected = activeLayer === tab.key;
-              const isEmpty = hasSearched && tab.key !== 'all' && tab.count === 0;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => {
-                    setActiveLayer(tab.key);
-                    setSelectedItem(null);
-                  }}
-                  data-testid={`unified-map-layer-${tab.key}`}
-                  className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
-                    isSelected
-                      ? 'bg-[#3C2415] text-white border-[#3C2415] shadow-xs'
-                      : isEmpty
-                      ? 'bg-[#F5EFE9] text-[#5E4B3C] border-[#E8DDD4] hover:border-[#DFC9B4]'
-                      : 'bg-[#FDFAF7] text-[#3C2415] border-[#E8DDD4] hover:border-[#8B5E3C] hover:bg-[#FAF3EC]'
-                  }`}
-                >
-                  {tab.dot && <span className={`w-2 h-2 rounded-full ${tab.dot}`} />}
-                  <span>{tab.label}</span>
-                  {hasSearched && (
-                    <span className={`text-[11px] ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}>
-                      ({tab.count})
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+  const searchAndLocateJsx = (
+    <>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          runCityOrZipSearch();
+        }}
+        className={isMobileLayout ? 'relative w-full' : 'relative flex-1 min-w-[260px]'}
+      >
+        <Search className="w-4 h-4 text-[#6B5646] absolute left-4 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={searchInput}
+          onChange={(e) => handleCityAutocomplete(e.target.value)}
+          onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+          placeholder="Enter city or 5-digit ZIP code..."
+          aria-label="Search city or ZIP code"
+          data-testid="unified-map-location-input"
+          className="w-full bg-[#FDFAF7] border border-[#E8DDD4] rounded-full pl-10 pr-24 py-2 text-sm text-[#3C2415] placeholder:text-[#6B5646] focus:outline-none focus:border-[#C4622A]"
+        />
+        <button
+          type="submit"
+          data-testid="unified-map-search-btn"
+          className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-xs font-bold px-4 py-1.5 rounded-full transition-colors cursor-pointer border-none"
+        >
+          Search
+        </button>
+        {showSuggestions && suggestions.length > 0 && (
+          <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#E8DDD4] rounded-[18px] shadow-[0_12px_32px_-8px_rgba(60,36,21,0.16)] z-30 overflow-hidden">
+            {suggestions.map((sug) => (
+              <button
+                key={sug}
+                type="button"
+                onClick={() => {
+                  setSearchInput(sug);
+                  runCityOrZipSearch(sug);
+                }}
+                className="w-full text-left px-4 py-2.5 text-xs font-medium text-[#3C2415] hover:bg-[#FDFAF7] border-none bg-transparent cursor-pointer flex items-center gap-2"
+              >
+                <MapPin className="w-3.5 h-3.5 text-[#C4622A] shrink-0" />
+                <span>{sug}</span>
+              </button>
+            ))}
           </div>
-        </div>
+        )}
+      </form>
 
-        {/* Phase 2 Per-Layer Filter Panel (syncs map pins + list cards) */}
-        {enableFilterPanel && !renderFilterPanel && (
-          <UnifiedMapFilterPanel
-            activeLayer={activeLayer}
-            filters={filters}
-            availableShelters={availableShelters}
-            onChange={(patch, newRadius) => {
-              setFilters((prev) => ({ ...prev, ...patch }));
+      <button
+        type="button"
+        onClick={handleUseMyLocation}
+        disabled={isLocating}
+        data-testid="unified-map-locate-btn"
+        className={`bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#E8DDD4] hover:border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 ${
+          isMobileLayout ? 'w-full' : ''
+        }`}
+      >
+        {isLocating ? (
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C4622A]" />
+        ) : (
+          <LocateFixed className="w-3.5 h-3.5 text-[#C4622A]" />
+        )}
+        <span>Use My Location</span>
+      </button>
+    </>
+  );
+
+  const layerTabsJsx = (
+    <div
+      className={`flex items-center ${isMobileLayout ? 'flex-wrap gap-1.5' : 'gap-1.5'}`}
+      role="group"
+      aria-label="Map layers"
+    >
+      {(
+        [
+          { key: 'all', label: 'All', dot: null, count: counts.all },
+          { key: 'lost', label: 'Lost', dot: 'bg-red-600', count: counts.lost },
+          { key: 'adopt', label: 'Adopt', dot: 'bg-emerald-600', count: counts.adopt },
+          { key: 'sitter', label: 'Sitters', dot: 'bg-blue-600', count: counts.sitter },
+        ] as const
+      ).map((tab) => {
+        const isSelected = activeLayer === tab.key;
+        const isEmpty = hasSearched && tab.key !== 'all' && tab.count === 0;
+        return (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => {
+              setActiveLayer(tab.key);
               setSelectedItem(null);
-              if (newRadius !== undefined) {
-                const clamped = Math.min(100, Math.max(5, newRadius));
-                setRequestedRadius(clamped);
-                if (hasSearched) {
-                  fetchListings({
-                    lat: searchCoords?.lat ?? null,
-                    lng: searchCoords?.lng ?? null,
-                    q: searchInput,
-                    radius: clamped,
-                    autoWiden: false,
-                  });
-                }
-              }
             }}
-            onReset={() => {
-              setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: Math.min(100, initialRadius) });
-              setRequestedRadius(Math.min(100, initialRadius));
-              setSelectedItem(null);
+            data-testid={`unified-map-layer-${tab.key}`}
+            className={`${isMobileLayout ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'} rounded-full font-bold flex items-center gap-1 transition-all cursor-pointer border shrink-0 ${
+              isSelected
+                ? 'bg-[#3C2415] text-white border-[#3C2415] shadow-xs'
+                : isEmpty
+                ? 'bg-[#F5EFE9] text-[#5E4B3C] border-[#E8DDD4] hover:border-[#DFC9B4]'
+                : 'bg-[#FDFAF7] text-[#3C2415] border-[#E8DDD4] hover:border-[#8B5E3C] hover:bg-[#FAF3EC]'
+            }`}
+          >
+            {tab.dot && <span className={`w-2 h-2 rounded-full ${tab.dot}`} />}
+            <span>{tab.label}</span>
+            {hasSearched && (
+              <span className={`text-[11px] ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}>
+                ({tab.count})
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const filterPanelJsx = (
+    <>
+      {enableFilterPanel && !renderFilterPanel && (
+        <UnifiedMapFilterPanel
+          activeLayer={activeLayer}
+          filters={filters}
+          availableShelters={availableShelters}
+          onChange={(patch, newRadius) => {
+            setFilters((prev) => ({ ...prev, ...patch }));
+            setSelectedItem(null);
+            if (newRadius !== undefined) {
+              const clamped = Math.min(100, Math.max(5, newRadius));
+              setRequestedRadius(clamped);
               if (hasSearched) {
                 fetchListings({
                   lat: searchCoords?.lat ?? null,
                   lng: searchCoords?.lng ?? null,
                   q: searchInput,
-                  radius: Math.min(100, initialRadius),
-                  autoWiden: true,
+                  radius: clamped,
+                  autoWiden: false,
                 });
               }
-            }}
-          />
-        )}
-        {renderFilterPanel &&
-          renderFilterPanel({
-            activeLayer,
-            allItems: rawItems,
-            filteredItems: visibleItems,
-          })}
+            }
+          }}
+          onReset={() => {
+            setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: Math.min(100, initialRadius) });
+            setRequestedRadius(Math.min(100, initialRadius));
+            setSelectedItem(null);
+            if (hasSearched) {
+              fetchListings({
+                lat: searchCoords?.lat ?? null,
+                lng: searchCoords?.lng ?? null,
+                q: searchInput,
+                radius: Math.min(100, initialRadius),
+                autoWiden: true,
+              });
+            }
+          }}
+        />
+      )}
+      {renderFilterPanel &&
+        renderFilterPanel({
+          activeLayer,
+          allItems: rawItems,
+          filteredItems: visibleItems,
+        })}
+    </>
+  );
 
-        {/* Status / Counts / Auto-Widen / Prompt Line */}
-        {hasSearched ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
-            <span className="font-bold text-[#3C2415]" data-testid="unified-map-count-line">
-              {summaryLine}
-            </span>
-            {widenedFrom !== null && (
-              <span className="text-[#5E4B3C] font-semibold bg-[#FDFAF7] border border-[#E8DDD4] px-3 py-0.5 rounded-full">
-                No listings within {widenedFrom} miles — widened search to {appliedRadius} miles (max 100 mi)
-              </span>
-            )}
-          </div>
-        ) : (
-          <p className="text-xs text-[#6B5646] px-1" data-testid="unified-map-location-prompt">
-            {locationDeclined
-              ? 'Location access is off — enter your city or ZIP code above to view lost pets, shelters, and sitters nearby.'
-              : 'Enter a city or ZIP code, or choose Use My Location to see lost pets, adoptable animals, and ID-checked sitters near you.'}
+  const statusLineJsx = hasSearched ? (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
+      <span className="font-bold text-[#3C2415]" data-testid="unified-map-count-line">
+        {summaryLine}
+      </span>
+      {widenedFrom !== null && (
+        <span className="text-[#5E4B3C] font-semibold bg-[#FDFAF7] border border-[#E8DDD4] px-3 py-0.5 rounded-full">
+          No listings within {widenedFrom} miles — widened search to {appliedRadius} miles (max 100 mi)
+        </span>
+      )}
+    </div>
+  ) : (
+    <p className="text-xs text-[#6B5646] px-1" data-testid="unified-map-location-prompt">
+      {locationDeclined
+        ? 'Location access is off — enter your city or ZIP code above to view lost pets, shelters, and sitters nearby.'
+        : 'Enter a city or ZIP code, or choose Use My Location to see lost pets, adoptable animals, and ID-checked sitters near you.'}
+    </p>
+  );
+
+  const mapStageJsx = (
+    <div
+      ref={mapStageRef}
+      className={`relative w-full ${
+        isMobileLayout ? 'h-[320px] sm:h-[360px]' : 'h-[460px]'
+      } rounded-[20px] overflow-hidden border border-[#E8DDD4] bg-[#FAF6F0] shadow-[0_8px_28px_-10px_rgba(60,36,21,0.1)]`}
+      data-testid="unified-map-stage"
+    >
+      {mapInView ? (
+        <UnifiedPetMapCanvas
+          items={visibleItems}
+          searchCoords={searchCoords}
+          searchRadiusMiles={filters.distanceMiles}
+          selectedItem={selectedItem}
+          highlightedId={hoveredId}
+          onSelectItem={setSelectedItem}
+          compactMobile={isMobileLayout}
+          onGoogleGeocodeReady={(fn) => {
+            googleGeocodeRef.current = fn;
+          }}
+        />
+      ) : (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-5 text-center">
+          <p className="text-xs font-bold text-[#3C2415]">
+            {isMobileLayout
+              ? 'Scroll down or enter a city / ZIP code to load the neighborhood map.'
+              : 'Preparing neighborhood map...'}
           </p>
-        )}
-      </div>
+          {isMobileLayout && (
+            <button
+              type="button"
+              data-testid="mobile-load-live-map-btn"
+              onClick={() => setMapInView(true)}
+              className="bg-white hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
+            >
+              Load live map
+            </button>
+          )}
+        </div>
+      )}
 
-      {/* Interactive Map Stage (Lazy-loaded via IntersectionObserver) */}
-      <div
-        className="relative w-full h-[460px] rounded-[20px] overflow-hidden border border-[#E8DDD4] bg-[#FAF6F0] shadow-[0_8px_28px_-10px_rgba(60,36,21,0.1)]"
-        data-testid="unified-map-stage"
-      >
-        {mapInView ? (
-          <UnifiedPetMapCanvas
-            items={visibleItems}
-            searchCoords={searchCoords}
-            searchRadiusMiles={filters.distanceMiles}
-            selectedItem={selectedItem}
-            highlightedId={hoveredId}
-            onSelectItem={setSelectedItem}
-            onGoogleGeocodeReady={(fn) => {
-              googleGeocodeRef.current = fn;
-            }}
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-xs font-bold text-[#3C2415]">
-            Preparing neighborhood map...
-          </div>
-        )}
+      {/* Loading Spinner Overlay */}
+      {isLoading && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-white/95 border border-[#E8DDD4] px-4 py-1.5 rounded-full shadow-sm text-xs font-bold text-[#3C2415] flex items-center gap-2">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C4622A]" />
+          <span>Updating map...</span>
+        </div>
+      )}
 
-        {/* Loading Spinner Overlay */}
-        {isLoading && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-white/95 border border-[#E8DDD4] px-4 py-1.5 rounded-full shadow-sm text-xs font-bold text-[#3C2415] flex items-center gap-2">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C4622A]" />
-            <span>Updating map...</span>
-          </div>
-        )}
-
-        {/* Empty-Map Friendly CTA Overlay */}
-        {!hasSearched && !isLoading && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-4 z-10">
-            <div className="pointer-events-auto bg-white/95 backdrop-blur-xs border border-[#E8DDD4] rounded-full pl-5 pr-2 py-2 shadow-[0_8px_24px_-6px_rgba(60,36,21,0.16)] flex items-center gap-4 text-xs">
-              <span className="font-bold text-[#3C2415]">
-                Enter a city or ZIP code to load live pins within up to 100 miles.
-              </span>
+      {/* Empty-Map Friendly CTA Overlay */}
+      {!hasSearched && !isLoading && mapInView && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-3 z-10">
+          <div className="pointer-events-auto bg-white/95 backdrop-blur-xs border border-[#E8DDD4] rounded-full px-4 py-2 shadow-[0_8px_24px_-6px_rgba(60,36,21,0.16)] flex flex-wrap items-center justify-center gap-2.5 text-xs">
+            <span className="font-bold text-[#3C2415] text-center">
+              Enter a city or ZIP code to load live pins within up to 100 miles.
+            </span>
+            {!isMobileLayout && (
               <Link
                 href="/lost-pets/post"
                 className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold px-4 py-2 rounded-full no-underline shrink-0 transition-colors"
               >
                 Report Lost Pet — Free
               </Link>
-            </div>
+            )}
           </div>
-        )}
+        </div>
+      )}
 
-        {hasSearched && !isLoading && visibleItems.length === 0 && (
-          <div
-            className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-6 z-20"
-            data-testid="unified-map-empty-state"
-          >
-            <div className="max-w-md bg-white border border-[#E8DDD4] rounded-[20px] p-6 text-center shadow-[0_12px_36px_-10px_rgba(60,36,21,0.18)] space-y-3">
-              <PawPrint className="w-8 h-8 text-[#C4622A] mx-auto" />
-              <h3 className="text-base font-extrabold text-brand-espresso">
-                No {activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : 'sitters'} found within {appliedRadius} miles
-              </h3>
-              <p className="text-xs text-[#6B5646] leading-relaxed">
-                {appliedRadius < 100
-                  ? 'Try widening your radius up to 100 miles or searching a neighboring city.'
-                  : 'We searched up to 100 miles around this location and did not find matching listings yet.'}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                {rawItems.length > 0 && (
-                  <button
-                    type="button"
-                    data-testid="empty-reset-filters-btn"
-                    onClick={() => {
-                      setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: appliedRadius });
-                      setActiveLayer('all');
-                    }}
-                    className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
-                  >
-                    Reset filters
-                  </button>
-                )}
-                {appliedRadius < 100 && searchCoords && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRequestedRadius(100);
-                      fetchListings({
-                        lat: searchCoords.lat,
-                        lng: searchCoords.lng,
-                        q: searchInput,
-                        radius: 100,
-                      });
-                    }}
-                    className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
-                  >
-                    Widen to 100 miles
-                  </button>
-                )}
-                {activeLayer === 'sitter' ? (
-                  <Link
-                    href="/petsitting?tab=sitter"
-                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
-                  >
-                    Be the first sitter near you
-                  </Link>
-                ) : activeLayer === 'adopt' ? (
-                  <Link
-                    href="/adoption/shelter"
-                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
-                  >
-                    List a shelter pet
-                  </Link>
-                ) : (
-                  <Link
-                    href="/lost-pets/post"
-                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
-                  >
-                    Report Lost Pet — Free
-                  </Link>
-                )}
-              </div>
+      {hasSearched && !isLoading && visibleItems.length === 0 && (
+        <div
+          className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 z-20"
+          data-testid="unified-map-empty-state"
+        >
+          <div className="max-w-md bg-white border border-[#E8DDD4] rounded-[20px] p-5 sm:p-6 text-center shadow-[0_12px_36px_-10px_rgba(60,36,21,0.18)] space-y-3">
+            <PawPrint className="w-8 h-8 text-[#C4622A] mx-auto" />
+            <h3 className="text-base font-extrabold text-brand-espresso">
+              No {activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : 'sitters'} found within {appliedRadius} miles
+            </h3>
+            <p className="text-xs text-[#6B5646] leading-relaxed">
+              {appliedRadius < 100
+                ? 'Try widening your radius up to 100 miles or searching a neighboring city.'
+                : 'We searched up to 100 miles around this location and did not find matching listings yet.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {rawItems.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="empty-reset-filters-btn"
+                  onClick={() => {
+                    setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: appliedRadius });
+                    setActiveLayer('all');
+                  }}
+                  className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
+                >
+                  Reset filters
+                </button>
+              )}
+              {appliedRadius < 100 && searchCoords && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestedRadius(100);
+                    fetchListings({
+                      lat: searchCoords.lat,
+                      lng: searchCoords.lng,
+                      q: searchInput,
+                      radius: 100,
+                    });
+                  }}
+                  className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
+                >
+                  Widen to 100 miles
+                </button>
+              )}
+              {activeLayer === 'sitter' ? (
+                <Link
+                  href="/petsitting?tab=sitter"
+                  className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
+                >
+                  Be the first sitter near you
+                </Link>
+              ) : activeLayer === 'adopt' ? (
+                <Link
+                  href="/adoption/shelter"
+                  className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
+                >
+                  List a shelter pet
+                </Link>
+              ) : (
+                <Link
+                  href="/lost-pets/post"
+                  className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs px-4 py-2 rounded-full no-underline transition-colors"
+                >
+                  Report Lost Pet — Free
+                </Link>
+              )}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div ref={containerRef} className={isMobileLayout ? 'w-full space-y-4' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
+      {isMobileLayout ? (
+        <>
+          {/* Mobile: Search above buttons & map */}
+          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-3.5 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2.5">
+            {searchAndLocateJsx}
+          </div>
+
+          {mobileActions}
+
+          {/* Map on top */}
+          {mapStageJsx}
+
+          {/* Layer pills + Filters + Status directly under map */}
+          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-3.5 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2.5">
+            {layerTabsJsx}
+            {filterPanelJsx}
+            {statusLineJsx}
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Flattened Desktop Search + Layers + Filters Bar */}
+          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-4 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {searchAndLocateJsx}
+              <div className="hidden xl:block h-6 w-px bg-[#E8DDD4] mx-0.5" aria-hidden="true" />
+              {layerTabsJsx}
+            </div>
+            {filterPanelJsx}
+            {statusLineJsx}
+          </div>
+
+          {/* Interactive Map Stage */}
+          {mapStageJsx}
+        </>
+      )}
 
       {/* Synced Results List Under Map (always matches visible map pins) */}
       {hasSearched && visibleItems.length > 0 && (

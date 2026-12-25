@@ -8,12 +8,19 @@ test.describe('Phone & Mobile Navigation Cleanup', () => {
     await bypassTerms(page);
     await page.setViewportSize({ width: 390, height: 844 });
 
-    // 1. Phone homepage tile #5 points to /lost-pets?tab=community
+    // 1. Phone homepage (classic tiles or mobile one-map view) keeps clean navigation & bottom bar
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
     const mobileMain = page.locator('main.lg\\:hidden').first();
-    await expect(mobileMain.locator('a[href="/lost-pets?tab=community"]')).toBeVisible();
-    await expect(mobileMain.locator('a[href="/city-board"]')).toHaveCount(0);
+    await expect(mobileMain).toBeVisible();
+    if ((await page.locator('[data-testid="mobile-classic-home"]').count()) > 0) {
+      await expect(mobileMain.locator('a[href="/lost-pets?tab=community"]')).toBeVisible();
+      await expect(mobileMain.locator('a[href="/city-board"]')).toHaveCount(0);
+    } else {
+      await expect(page.getByTestId('mobile-home-report-lost-btn')).toHaveAttribute('href', '/lost-pets/post');
+      await expect(page.getByTestId('mobile-home-become-sitter-btn')).toHaveAttribute('href', '/petsitting?tab=sitter');
+      await expect(page.locator('a[href="/scan"]:has-text("Pet Food")')).toBeVisible();
+    }
 
     // 2. Hamburger menu removes Find Food, City Board, Pet Twin, Explore Community
     // Open left mobile hamburger via existing Menu icon button inside <nav>

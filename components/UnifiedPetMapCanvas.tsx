@@ -16,6 +16,7 @@ interface UnifiedPetMapCanvasProps {
   highlightedId: string | null;
   onSelectItem: (item: UnifiedMapListing | null) => void;
   onGoogleGeocodeReady?: (geocodeFn: (query: string) => Promise<{ lat: number; lng: number; label: string } | null>) => void;
+  compactMobile?: boolean;
 }
 
 const US_CENTER = { lat: 39.8283, lng: -98.5795 };
@@ -178,6 +179,7 @@ export default function UnifiedPetMapCanvas({
   highlightedId,
   onSelectItem,
   onGoogleGeocodeReady,
+  compactMobile = false,
 }: UnifiedPetMapCanvasProps) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
 
@@ -197,6 +199,10 @@ export default function UnifiedPetMapCanvas({
         defaultZoom={searchCoords ? 10 : 4}
         gestureHandling="cooperative"
         disableDefaultUI={false}
+        streetViewControl={!compactMobile}
+        mapTypeControl={!compactMobile}
+        fullscreenControl={!compactMobile}
+        zoomControl={true}
         className="w-full h-full"
       >
         <MapViewportController
