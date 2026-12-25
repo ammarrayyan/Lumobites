@@ -1459,7 +1459,7 @@ function AmazonFindBlock({ product }: { product: any }) {
         </a>
       )}
       <p className="text-[9px] text-gray-400 mt-2 text-center">
-        Affiliate links support Lumo Bites at no extra cost to you.
+        As an Amazon Associate I earn from qualifying purchases.
       </p>
     </div>
   );

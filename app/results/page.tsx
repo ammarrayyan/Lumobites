@@ -407,7 +407,7 @@ function AmazonPicks({ profile, topResult }: { profile: PetProfile | null; topRe
       )}
 
       <p className="text-[10px] text-gray-400 mt-3 text-center leading-relaxed">
-        Lumo Bites participates in the Amazon Associates Program. Purchases through these links support us at no extra cost to you.
+        As an Amazon Associate I earn from qualifying purchases.
       </p>
     </div>
   );
@@ -502,6 +502,9 @@ function ToyRecommendations({ profile }: { profile: PetProfile | null }) {
           );
         })}
       </div>
+      <p className="text-[10px] text-gray-400 mt-3 text-center leading-relaxed">
+        As an Amazon Associate I earn from qualifying purchases.
+      </p>
     </div>
   );
 }

@@ -131,6 +131,9 @@ export default function ProductCard({ product, profile }: { product: ScoredProdu
               <a href={chewyLink} target="_blank" rel="noopener noreferrer" style={{ backgroundColor: '#2563EB', color: '#FFFFFF', fontWeight: 'bold', fontSize: 'var(--text-btn)', height: '44px', borderRadius: '50px', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}><Footprints className="w-4 h-4 shrink-0" /> Chewy</a>
               <a href="https://www.google.com/maps/search/pet+food+store+near+me" target="_blank" rel="noopener noreferrer" style={{ backgroundColor: '#FFFFFF', color: '#8B5E3C', fontWeight: 'bold', fontSize: 'var(--text-btn)', height: '44px', borderRadius: '50px', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', border: '1.5px solid #8B5E3C' }}><MapPin className="w-4 h-4 shrink-0" /> Find a store near me</a>
             </div>
+            <p style={{ fontSize: '10px', color: '#888888', marginTop: '12px', marginBottom: 0, textAlign: 'center' }}>
+              As an Amazon Associate I earn from qualifying purchases.
+            </p>
           </div>
         </div>
       )}

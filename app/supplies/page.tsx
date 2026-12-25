@@ -142,6 +142,7 @@ export default function SuppliesPage() {
             })}
           </div>
           <p className="text-xs text-center text-gray-400 italic">Product recommendations will be updated with live Amazon data soon.</p>
+          <p className="text-[11px] text-center text-gray-500 mt-1">As an Amazon Associate I earn from qualifying purchases.</p>
         </section>
 
         {/* SECTION 2: LITTER */}
@@ -185,6 +186,7 @@ export default function SuppliesPage() {
             })}
           </div>
           <p className="text-xs text-center text-gray-400 italic">Product recommendations will be updated with live Amazon data soon.</p>
+          <p className="text-[11px] text-center text-gray-500 mt-1">As an Amazon Associate I earn from qualifying purchases.</p>
         </section>
 
         {/* SECTION 3: SUPPLEMENTS */}
@@ -228,6 +230,7 @@ export default function SuppliesPage() {
             })}
           </div>
           <p className="text-xs text-center text-gray-400 italic">Product recommendations will be updated with live Amazon data soon.</p>
+          <p className="text-[11px] text-center text-gray-500 mt-1">As an Amazon Associate I earn from qualifying purchases.</p>
         </section>
       </main>
     </div>

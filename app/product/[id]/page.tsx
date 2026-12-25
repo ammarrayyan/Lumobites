@@ -342,6 +342,9 @@ export default function ProductDetailPage() {
             >
               <MapPin className="w-4 h-4" /> Find a store near me
             </a>
+            <p className="text-[10px] text-[#8B7E7D] mt-1 text-center">
+              As an Amazon Associate I earn from qualifying purchases.
+            </p>
           </div>
         </div>
       </div>

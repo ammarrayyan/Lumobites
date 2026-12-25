@@ -775,6 +775,9 @@ function ChatPageContent() {
                         {photoAmazonProducts.map((p) => (
                           <AmazonProductCard key={p.asin} product={p} compact={true} />
                         ))}
+                        <p style={{ fontSize: '10px', color: '#888888', textAlign: 'center', margin: '4px 0 0 0' }}>
+                          As an Amazon Associate I earn from qualifying purchases.
+                        </p>
                       </div>
                     )}
                   </div>
