@@ -20,6 +20,7 @@ test.describe('Video & Scroll Chapters Removal Verification', () => {
 
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
+    await expect(page.getByTestId('mobile-home-map-section')).toBeVisible();
 
     await expect(page.getByTestId('service-chapters-section')).toHaveCount(0);
     await expect(page.getByTestId('service-chapters-skip-btn')).toHaveCount(0);
