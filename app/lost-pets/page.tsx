@@ -18,6 +18,7 @@ import FacebookStyleCommentThread from '@/components/FacebookStyleCommentThread'
 import LostPetCardCarousel from '@/components/LostPetCardCarousel';
 import ChatModal from '@/components/ChatModal';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
+import CityBoardSection from '@/components/CityBoardSection';
 
 const LostPetsMap = dynamic(() => import('@/components/LostPetsMap'), {
   ssr: false,
@@ -33,7 +34,7 @@ export default function LostPetsFeed() {
   const router = useRouter();
 
   // ── Page Tab ──────────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<'board' | 'ai'>('board');
+  const [activeTab, setActiveTab] = useState<'board' | 'ai' | 'community'>('board');
   const [isAiLimitModalOpen, setIsAiLimitModalOpen] = useState(false);
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
   const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
@@ -213,6 +214,8 @@ export default function LostPetsFeed() {
       const tabParam = params.get('tab');
       if (tabParam === 'ai' || tabParam === 'ai-search' || tabParam === 'search') {
         setActiveTab('ai');
+      } else if (tabParam === 'community' || tabParam === 'city-board') {
+        setActiveTab('community');
       }
 
       // On manual refresh (F5/pull-to-refresh), reset to clean defaults; on back navigation, restore state
@@ -275,12 +278,14 @@ export default function LostPetsFeed() {
     saveNavigationState();
   }, [searchQuery, searchRadius, filterType, filterSpecies, searchCoords, searchLocationName, locationVerified, activeTab, expandedPetIds]);
 
-  const handleTabSwitch = (tab: 'board' | 'ai') => {
+  const handleTabSwitch = (tab: 'board' | 'ai' | 'community') => {
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       if (tab === 'ai') {
         url.searchParams.set('tab', 'ai');
+      } else if (tab === 'community') {
+        url.searchParams.set('tab', 'community');
       } else {
         url.searchParams.delete('tab');
       }
@@ -832,7 +837,7 @@ export default function LostPetsFeed() {
 
           {/* ── Tab Switcher ── */}
           <div className="flex justify-center mb-6 border-b border-[#E8DDD4] pb-2 w-full">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 onClick={() => handleTabSwitch('board')}
@@ -856,6 +861,19 @@ export default function LostPetsFeed() {
               >
                 <Search className="w-4 h-4" />
                 <span>AI Pet Search</span>
+              </button>
+              <button
+                type="button"
+                data-testid="lost-pets-tab-community"
+                onClick={() => handleTabSwitch('community')}
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
+                  activeTab === 'community'
+                    ? 'bg-[#8B5E3C] text-white shadow-sm'
+                    : 'bg-[#FAF6F4] text-[#4A3E3D] hover:bg-[#E8DDD4]'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>Community</span>
               </button>
             </div>
           </div>
@@ -1478,6 +1496,12 @@ export default function LostPetsFeed() {
               )}
             </div>
             )
+          )}
+
+          {activeTab === 'community' && (
+            <div data-testid="lost-pets-community-panel">
+              <CityBoardSection embeddedInLostPets />
+            </div>
           )}
 
           {/* Community Support Note (Spot 3) */}

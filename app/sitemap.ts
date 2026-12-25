@@ -45,18 +45,22 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly',
       priority: 0.7,
     },
-    {
-      url: `${baseUrl}/city-board`,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/explore`,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 0.7,
-    },
+    ...(!FEATURES_ENABLED.desktopHomepageMap
+      ? [
+          {
+            url: `${baseUrl}/city-board`,
+            lastModified: new Date(),
+            changeFrequency: 'daily' as const,
+            priority: 0.7,
+          },
+          {
+            url: `${baseUrl}/explore`,
+            lastModified: new Date(),
+            changeFrequency: 'daily' as const,
+            priority: 0.7,
+          },
+        ]
+      : []),
     {
       url: `${baseUrl}/supplies`,
       lastModified: new Date(),

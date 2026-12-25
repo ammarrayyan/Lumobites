@@ -6,9 +6,19 @@ import { FEATURES_ENABLED } from '@/lib/featureFlags';
 export async function middleware(request: NextRequest) {
   try {
     const url = request.nextUrl;
-    if (url.pathname === '/chat' && FEATURES_ENABLED.desktopHomepageMap) {
-      const scanUrl = new URL('/scan', request.url);
-      return NextResponse.redirect(scanUrl, 307);
+    if (FEATURES_ENABLED.desktopHomepageMap) {
+      if (url.pathname === '/chat') {
+        const scanUrl = new URL('/scan', request.url);
+        return NextResponse.redirect(scanUrl, 307);
+      }
+      if (url.pathname === '/explore') {
+        const homeUrl = new URL('/', request.url);
+        return NextResponse.redirect(homeUrl, 307);
+      }
+      if (url.pathname === '/city-board') {
+        const communityUrl = new URL('/lost-pets?tab=community', request.url);
+        return NextResponse.redirect(communityUrl, 307);
+      }
     }
 
     const ref = url.searchParams.get('ref');

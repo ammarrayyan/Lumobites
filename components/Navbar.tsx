@@ -517,12 +517,9 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                     >
                       {[
                         { href: '/scan', label: 'Food Scan' },
-                        { href: '/twin', label: 'Pet Twin' },
                         { href: '/lost-pets', label: 'Lost & Found Pets' },
                         { href: '/adoption', label: 'Adopt a Pet' },
                         { href: '/petsitting', label: 'Pet Sitters' },
-                        { href: '/city-board', label: 'Community Board' },
-                        { href: '/explore', label: 'Explore Community' },
                         { href: '/supplies', label: 'Pet Supplies' },
                         { href: '/adoption/shelter', label: 'Partner Portal' },
                         { href: '/contact', label: 'Help & Support' },

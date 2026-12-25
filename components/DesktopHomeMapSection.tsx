@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Scan, Sparkles, MessageSquare, ShoppingBag, Crown, Footprints, UserPlus } from 'lucide-react';
+import { Scan, ShoppingBag, Crown, Footprints, UserPlus } from 'lucide-react';
 import UnifiedPetMap from '@/components/UnifiedPetMap';
 
 interface DesktopHomeMapSectionProps {
@@ -11,8 +11,6 @@ interface DesktopHomeMapSectionProps {
 
 const MORE_ITEMS = [
   { href: '/scan', label: 'Food Scan', icon: Scan },
-  { href: '/twin', label: 'Pet Twin', icon: Sparkles },
-  { href: '/city-board', label: 'Community', icon: MessageSquare },
   { href: '/supplies', label: 'Supplies', icon: ShoppingBag },
   { href: '/account?tab=subscription', label: 'Membership', icon: Crown },
 ] as const;

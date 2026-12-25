@@ -140,12 +140,15 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     // Prompt shown before location search (no hardcoded default city)
     await expect(page.getByTestId('unified-map-location-prompt')).toBeVisible();
 
-    // Simplified Navbar (Map, More dropdown, Sign In) — Find Food (/chat) is hidden
+    // Simplified Navbar (Map, More dropdown, Sign In) — /chat, /twin, /city-board, /explore hidden
     await expect(page.getByTestId('navbar-desktop-map-link')).toBeVisible();
     await expect(page.getByTestId('navbar-desktop-more-btn')).toBeVisible();
     await page.getByTestId('navbar-desktop-more-btn').click();
     await expect(page.getByTestId('navbar-desktop-more-menu')).toBeVisible();
     await expect(page.getByTestId('navbar-desktop-more-menu').locator('a[href="/chat"]')).toHaveCount(0);
+    await expect(page.getByTestId('navbar-desktop-more-menu').locator('a[href="/twin"]')).toHaveCount(0);
+    await expect(page.getByTestId('navbar-desktop-more-menu').locator('a[href="/city-board"]')).toHaveCount(0);
+    await expect(page.getByTestId('navbar-desktop-more-menu').locator('a[href="/explore"]')).toHaveCount(0);
     await page.getByTestId('navbar-desktop-more-btn').click();
     await expect(page.locator('footer a[href="/chat"]')).toHaveCount(0);
 
@@ -153,8 +156,8 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     const moreRow = page.getByTestId('desktop-home-more-row');
     await expect(moreRow).toBeVisible();
     await expect(moreRow.locator('a[href="/scan"]')).toBeVisible();
-    await expect(moreRow.locator('a[href="/twin"]')).toBeVisible();
-    await expect(moreRow.locator('a[href="/city-board"]')).toBeVisible();
+    await expect(moreRow.locator('a[href="/twin"]')).toHaveCount(0);
+    await expect(moreRow.locator('a[href="/city-board"]')).toHaveCount(0);
     await expect(moreRow.locator('a[href="/supplies"]')).toBeVisible();
     await expect(moreRow.locator('a[href="/account?tab=subscription"]')).toBeVisible();
 
@@ -395,5 +398,56 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/chat');
     await expect(page).toHaveURL(/\/scan/);
+  });
+
+  test('/explore redirects home, /city-board redirects to Lost & Found Community tab without Pet Twin cards, and /twin stays reachable', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.goto('/explore');
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.route('**/api/city-board/posts**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          posts: [
+            {
+              post_id: 'cb-post-1',
+              city: 'Lexington, KY',
+              category: 'General',
+              content: 'Best dog-friendly coffee patio?',
+              created_at: new Date().toISOString(),
+              helpful_count: 1,
+              reply_count: 0,
+              device_cookie: 'other-cookie',
+            },
+            {
+              post_id: 'twin-leak-1',
+              city: 'Lexington, KY',
+              category: 'Pet Twin',
+              content: 'Twin match card should not appear in Community tab',
+              created_at: new Date().toISOString(),
+              helpful_count: 0,
+              reply_count: 0,
+              device_cookie: 'other-cookie',
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.goto('/city-board');
+    await expect(page).toHaveURL(/\/lost-pets\?tab=community/);
+    await expect(page.getByTestId('lost-pets-community-panel')).toBeVisible();
+    await expect(page.locator('#city-board-composer')).toBeVisible();
+    await expect(page.getByText('Best dog-friendly coffee patio?')).toBeVisible();
+    await expect(page.getByText('Twin match card should not appear in Community tab')).toHaveCount(0);
+
+    await page.goto('/twin');
+    await expect(page).toHaveURL(/\/twin/);
   });
 });
