@@ -114,6 +114,7 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
 
     await expect(page.getByTestId('mobile-home-map-section')).toBeVisible();
     await expect(page.getByTestId('desktop-home-map-section')).toHaveCount(0);
+    await expect(page.getByTestId('mobile-back-to-map-pill')).toHaveCount(0);
 
     // Zero Google Maps or /api/map/listings requests on initial un-scrolled load
     expect(mapsJsRequests).toHaveLength(0);
@@ -192,5 +193,40 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     await page.getByTestId('unified-map-layer-all').click();
     await page.getByTestId('mobile-map-scan-food-link').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${ARTIFACT_DIR}/mobile_map_results_390x844.png` });
+
+    // Scrolling past the map shows floating "↑ Map" pill strictly above MobileBottomNav without covering it
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight - window.innerHeight, behavior: 'instant' }));
+    const backToMapPill = page.getByTestId('mobile-back-to-map-pill');
+    await expect(backToMapPill).toBeVisible();
+    await expect(backToMapPill).toContainText('↑ Map');
+
+    const clearance = await page.evaluate(() => {
+      const pill = document.querySelector('[data-testid="mobile-back-to-map-pill"]') as HTMLElement;
+      const homeTab = document.querySelector('a[aria-label="Home"]') as HTMLElement;
+      const homeCircle = homeTab.querySelector('div') as HTMLElement;
+      return {
+        pillBottom: Math.round(pill.getBoundingClientRect().bottom),
+        navRaisedTop: Math.round(homeCircle.getBoundingClientRect().top),
+        navContainerTop: Math.round((homeTab.parentElement as HTMLElement).getBoundingClientRect().top),
+      };
+    });
+    expect(clearance.pillBottom).toBeLessThan(clearance.navContainerTop);
+    expect(clearance.pillBottom).toBeLessThan(clearance.navRaisedTop);
+
+    await page.screenshot({ path: `${ARTIFACT_DIR}/mobile_map_pill_390x844.png` });
+
+    await backToMapPill.click();
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => {
+            const mapStage = document.querySelector('[data-testid="unified-map-stage"]') as HTMLElement;
+            const r = mapStage.getBoundingClientRect();
+            return r.top >= 68 && r.top <= 140;
+          }),
+        { timeout: 5000 }
+      )
+      .toBe(true);
+    await expect(backToMapPill).toHaveCount(0);
   });
 });

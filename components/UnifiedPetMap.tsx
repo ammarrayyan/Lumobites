@@ -91,6 +91,7 @@ export default function UnifiedPetMap({
   const [selectedItem, setSelectedItem] = useState<UnifiedMapListing | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [rgLoadedKey, setRgLoadedKey] = useState<string | null>(null);
+  const [showMobileBackToMap, setShowMobileBackToMap] = useState(false);
 
   const lastQueryRef = useRef<{
     lat: number | null;
@@ -164,6 +165,29 @@ export default function UnifiedPetMap({
       observer?.disconnect();
     };
   }, [isMobileLayout, mapInView]);
+
+  // Show floating "↑ Map" pill on mobile after scrolling past the map stage
+  useEffect(() => {
+    if (!isMobileLayout || typeof window === 'undefined') return;
+
+    const updateBackToMap = () => {
+      const mapEl = mapStageRef.current;
+      if (!mapEl) {
+        setShowMobileBackToMap(false);
+        return;
+      }
+      const rect = mapEl.getBoundingClientRect();
+      setShowMobileBackToMap(rect.bottom < 80);
+    };
+
+    updateBackToMap();
+    window.addEventListener('scroll', updateBackToMap, { passive: true });
+    window.addEventListener('resize', updateBackToMap, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', updateBackToMap);
+      window.removeEventListener('resize', updateBackToMap);
+    };
+  }, [isMobileLayout, hasSearched, rawItems.length]);
 
   const fetchListings = useCallback(
     async (opts: {
@@ -980,6 +1004,25 @@ export default function UnifiedPetMap({
           </div>
 
           {resultsListJsx}
+
+          {showMobileBackToMap && (
+            <button
+              type="button"
+              data-testid="mobile-back-to-map-pill"
+              aria-label="Scroll back to map"
+              onClick={() => {
+                const mapEl = mapStageRef.current;
+                if (!mapEl || typeof window === 'undefined') return;
+                const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const targetY = Math.max(0, window.scrollY + mapEl.getBoundingClientRect().top - 84);
+                window.scrollTo({ top: targetY, behavior: prefersReduced ? 'auto' : 'smooth' });
+              }}
+              style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 108px)' }}
+              className="lg:hidden fixed right-4 z-40 inline-flex items-center gap-1.5 bg-[#3C2415] hover:bg-[#523420] text-white font-bold text-xs px-4 py-2.5 rounded-full border border-white/20 shadow-lg cursor-pointer transition-transform active:scale-95"
+            >
+              ↑ Map
+            </button>
+          )}
         </>
       ) : (
         <>
