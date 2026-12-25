@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Scan, ShoppingBag, Crown, Footprints, UserPlus, PawPrint } from 'lucide-react';
 import UnifiedPetMap from '@/components/UnifiedPetMap';
 
@@ -20,59 +21,87 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
     <section
       id="home-map"
       data-testid="desktop-home-map-section"
-      className="w-full bg-[#FDFAF7] pt-10 pb-14 px-8 lg:px-12"
+      className="w-full bg-[#FDFAF7] pt-7 pb-14 px-8 lg:px-12"
     >
-      <div className="max-w-[1240px] mx-auto space-y-8">
-        {/* Hero Header */}
-        <div className="flex flex-col gap-5 max-w-3xl">
-          <div className="space-y-3">
-            <h1 className="font-display-serif text-brand-espresso font-bold leading-[1.08] tracking-[-0.02em] text-[38px] lg:text-[46px] xl:text-[50px]">
-              Every pet need in your city, on one map.
-            </h1>
-            <p className="text-base lg:text-[17px] text-[#6B5646] leading-relaxed max-w-2xl">
-              Lost &amp; found pets, adoptable shelter animals, and ID-checked local sitters within up to 100 miles.
-            </p>
+      <div className="max-w-[1240px] mx-auto space-y-6">
+        {/* Two-Column Compact Hero */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,0.75fr)] items-center gap-8">
+          <div className="flex flex-col gap-5">
+            <div className="space-y-2.5">
+              <h1
+                className="font-display-serif text-brand-espresso font-bold leading-[1.08] tracking-[-0.02em] text-[36px] lg:text-[44px] xl:text-[48px]"
+                style={{ textWrap: 'balance' }}
+              >
+                Every pet need in your city, on one map.
+              </h1>
+              <p className="text-base lg:text-[17px] text-[#6B5646] leading-relaxed max-w-xl">
+                Lost &amp; found pets, adoptable shelter animals, and ID-checked local sitters within up to 100 miles.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/lost-pets/post"
+                data-testid="desktop-home-report-lost-btn"
+                className="h-11 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm px-5 rounded-full shadow-[0_6px_16px_-4px_rgba(60,36,21,0.28)] transition-all inline-flex items-center gap-2 no-underline"
+              >
+                <Footprints className="w-4 h-4" />
+                <span>Report Lost Pet — Free</span>
+              </Link>
+
+              <Link
+                href="/petsitting?tab=sitter"
+                data-testid="desktop-home-become-sitter-btn"
+                className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#C4622A] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
+              >
+                <PawPrint className="w-4 h-4 text-[#C4622A]" />
+                <span>Become a Sitter</span>
+              </Link>
+
+              {isSignedIn ? (
+                <Link
+                  href="/account"
+                  data-testid="desktop-home-join-free-btn"
+                  className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#8B5E3C] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
+                >
+                  <UserPlus className="w-4 h-4 text-[#8B5E3C]" />
+                  <span>My Account</span>
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="desktop-home-join-free-btn"
+                  onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
+                  className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#8B5E3C] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4 text-[#8B5E3C]" />
+                  <span>Join Free</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/lost-pets/post"
-              data-testid="desktop-home-report-lost-btn"
-              className="h-11 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm px-5 rounded-full shadow-[0_6px_16px_-4px_rgba(60,36,21,0.28)] transition-all inline-flex items-center gap-2 no-underline"
-            >
-              <Footprints className="w-4 h-4" />
-              <span>Report Lost Pet — Free</span>
-            </Link>
-
-            <Link
-              href="/petsitting?tab=sitter"
-              data-testid="desktop-home-become-sitter-btn"
-              className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#C4622A] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
-            >
-              <PawPrint className="w-4 h-4 text-[#C4622A]" />
-              <span>Become a Sitter</span>
-            </Link>
-
-            {isSignedIn ? (
-              <Link
-                href="/account"
-                data-testid="desktop-home-join-free-btn"
-                className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#8B5E3C] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
-              >
-                <UserPlus className="w-4 h-4 text-[#8B5E3C]" />
-                <span>My Account</span>
-              </Link>
-            ) : (
-              <button
-                type="button"
-                data-testid="desktop-home-join-free-btn"
-                onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
-                className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#8B5E3C] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 cursor-pointer"
-              >
-                <UserPlus className="w-4 h-4 text-[#8B5E3C]" />
-                <span>Join Free</span>
-              </button>
-            )}
+          {/* Right Column: Compact Pet Group Illustration with Soft Radial Glow */}
+          <div
+            data-testid="desktop-home-hero-pets"
+            className="relative w-full max-w-[440px] aspect-[900/380] max-h-[195px] mx-auto lg:ml-auto flex items-end justify-center select-none pointer-events-none"
+          >
+            <div
+              aria-hidden="true"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 w-[88%] h-8 rounded-full"
+              style={{
+                background: 'radial-gradient(ellipse at center, rgba(139, 90, 43, 0.16) 0%, rgba(139, 90, 43, 0) 72%)',
+              }}
+            />
+            <Image
+              src="/pets-group.png"
+              alt="Dogs and cats together"
+              fill
+              priority
+              draggable={false}
+              unoptimized={true}
+              className="object-contain object-bottom z-10 scale-[1.08] origin-bottom"
+            />
           </div>
         </div>
 

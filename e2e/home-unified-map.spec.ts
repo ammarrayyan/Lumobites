@@ -163,6 +163,20 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     expect(ctaStyles.reportH).toBe(ctaStyles.sitterH);
     expect(ctaStyles.sitterH).toBe(ctaStyles.joinH);
 
+    // Two-column hero: pet group image sits to the right of the headline on desktop
+    await expect(page.getByTestId('desktop-home-hero-pets')).toBeVisible();
+    const heroCols = await page.evaluate(() => {
+      const h1 = document.querySelector('[data-testid="desktop-home-map-section"] h1') as HTMLElement;
+      const pets = document.querySelector('[data-testid="desktop-home-hero-pets"]') as HTMLElement;
+      return {
+        h1Right: h1.getBoundingClientRect().right,
+        petsLeft: pets.getBoundingClientRect().left,
+        textWrap: window.getComputedStyle(h1).getPropertyValue('text-wrap'),
+      };
+    });
+    expect(heroCols.petsLeft).toBeGreaterThanOrEqual(heroCols.h1Right - 10);
+    expect(heroCols.textWrap).toBe('balance');
+
     // Capture AFTER hero at 1440x900 and 1280x800
     await page.screenshot({ path: `${ARTIFACT_DIR}/desktop_after_hero_1440x900.png` });
     await page.setViewportSize({ width: 1280, height: 800 });
