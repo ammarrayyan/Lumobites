@@ -1,10 +1,15 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
 import { MapPin } from 'lucide-react';
-import { HALF_MILE_METERS } from '@/lib/mapPrivacy';
+import {
+  HALF_MILE_METERS,
+  PRIVACY_MAX_ZOOM,
+  getRoundPrivacyBadgeSvgUrl,
+  getVisiblePrivacyCircleRadiusMeters,
+} from '@/lib/mapPrivacy';
 
 export interface MapPet {
   id: string;
@@ -18,7 +23,7 @@ export interface MapPet {
   city?: string;
   zip_code?: string;
   photo_url?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 interface LostPetsMapProps {
@@ -27,16 +32,13 @@ interface LostPetsMapProps {
   searchRadius?: string | number | null;
 }
 
-const getMarkerIcon = (type: string, status: string) => {
-  const isLost = type === 'lost';
-  const isResolved = status === 'resolved';
-  
-  let color = '%233B82F6'; // Blue for found
-  if (isLost) color = '%23EF4444'; // Red for lost
-  if (isResolved) color = '%2310B981'; // Green for resolved
+const getLostPetColor = (type: string, status: string) => {
+  if (status === 'resolved') return '#10B981';
+  return type === 'lost' ? '#DC2626' : '#EF4444';
+};
 
-  const pinSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="32" height="32"><path fill="${color}" stroke="%23FFFFFF" stroke-width="2" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle fill="%23FFFFFF" cx="12" cy="9" r="3"/></svg>`;
-  return `data:image/svg+xml;utf-8,${pinSvg}`;
+const getMarkerIcon = (type: string, status: string, selected: boolean) => {
+  return getRoundPrivacyBadgeSvgUrl(getLostPetColor(type, status), 'lost', selected);
 };
 
 function MapHandler({ searchCoords }: { searchCoords?: { lat: number, lng: number } | null }) {
@@ -102,32 +104,43 @@ function LostPetPrivacyCircles({
 
   useEffect(() => {
     if (!map || typeof window === 'undefined' || !window.google?.maps) return;
-    const instances: google.maps.Circle[] = [];
+    const entries: Array<{ circle: google.maps.Circle; lat: number }> = [];
+    const currentZoom = map.getZoom();
 
     for (const pet of pets) {
       if (!pet.latitude || !pet.longitude) continue;
+      const lat = Number(pet.latitude);
+      const lng = Number(pet.longitude);
       const isActive = activePetId === pet.id;
-      const color = pet.status === 'resolved' ? '#10B981' : pet.type === 'lost' ? '#EF4444' : '#3B82F6';
+      const color = getLostPetColor(pet.type, pet.status);
       const areaCircle = new window.google.maps.Circle({
         map,
-        center: { lat: Number(pet.latitude), lng: Number(pet.longitude) },
-        radius: HALF_MILE_METERS,
+        center: { lat, lng },
+        radius: getVisiblePrivacyCircleRadiusMeters(lat, currentZoom, HALF_MILE_METERS),
         fillColor: color,
-        fillOpacity: isActive ? 0.24 : 0.12,
+        fillOpacity: isActive ? 0.34 : 0.24,
         strokeColor: color,
-        strokeOpacity: isActive ? 0.85 : 0.5,
-        strokeWeight: isActive ? 2 : 1.25,
+        strokeOpacity: isActive ? 0.95 : 0.85,
+        strokeWeight: isActive ? 2.5 : 2,
         clickable: true,
         zIndex: isActive ? 40 : 5,
       });
       areaCircle.addListener('click', () => onSelectPet(pet));
-      instances.push(areaCircle);
+      entries.push({ circle: areaCircle, lat });
     }
 
+    const zoomListener = map.addListener('zoom_changed', () => {
+      const z = map.getZoom();
+      for (const entry of entries) {
+        entry.circle.setRadius(getVisiblePrivacyCircleRadiusMeters(entry.lat, z, HALF_MILE_METERS));
+      }
+    });
+
     return () => {
-      for (const c of instances) {
-        window.google.maps.event.clearInstanceListeners(c);
-        c.setMap(null);
+      window.google.maps.event.removeListener(zoomListener);
+      for (const entry of entries) {
+        window.google.maps.event.clearInstanceListeners(entry.circle);
+        entry.circle.setMap(null);
       }
     };
   }, [map, pets, activePetId, onSelectPet]);
@@ -135,15 +148,17 @@ function LostPetPrivacyCircles({
   return null;
 }
 
+const emptySubscribe = () => () => {};
+
 export default function LostPetsMap({ pets, searchCoords, searchRadius }: LostPetsMapProps) {
   const router = useRouter();
-  const [isClient, setIsClient] = useState(false);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [activePet, setActivePet] = useState<MapPet | null>(null);
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
 
   if (!isClient) {
     return (
@@ -174,6 +189,7 @@ export default function LostPetsMap({ pets, searchCoords, searchRadius }: LostPe
         <Map
           defaultCenter={defaultCenter}
           defaultZoom={defaultZoom}
+          maxZoom={PRIVACY_MAX_ZOOM}
           gestureHandling="cooperative"
           disableDefaultUI={false}
           className="w-full h-full"
@@ -187,15 +203,19 @@ export default function LostPetsMap({ pets, searchCoords, searchRadius }: LostPe
           />
           {pets.map((pet) => {
             if (!pet.latitude || !pet.longitude) return null;
+            const isSelected = activePet?.id === pet.id;
+            const badgeSize = isSelected ? 38 : 32;
+            const halfSize = Math.round(badgeSize / 2);
             return (
               <Marker
                 key={pet.id}
                 position={{ lat: pet.latitude, lng: pet.longitude }}
                 onClick={() => setActivePet(pet)}
+                zIndex={isSelected ? 500 : 10}
                 icon={{
-                  url: getMarkerIcon(pet.type, pet.status),
-                  scaledSize: { width: 32, height: 32 } as any,
-                  anchor: { x: 16, y: 32 } as any,
+                  url: getMarkerIcon(pet.type, pet.status, isSelected),
+                  scaledSize: { width: badgeSize, height: badgeSize } as unknown as google.maps.Size,
+                  anchor: { x: halfSize, y: halfSize } as unknown as google.maps.Point,
                 }}
               />
             );

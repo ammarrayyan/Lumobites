@@ -5,7 +5,12 @@ import Link from 'next/link';
 import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
 import { formatDistanceToNow } from 'date-fns';
 import { MapPin, Building2, ShieldCheck, ExternalLink, ArrowRight } from 'lucide-react';
-import { HALF_MILE_METERS } from '@/lib/mapPrivacy';
+import {
+  HALF_MILE_METERS,
+  PRIVACY_MAX_ZOOM,
+  getRoundPrivacyBadgeSvgUrl,
+  getVisiblePrivacyCircleRadiusMeters,
+} from '@/lib/mapPrivacy';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
 interface UnifiedPetMapCanvasProps {
@@ -29,6 +34,9 @@ function getPinColor(layer: UnifiedMapListing['layer']): string {
 
 function getMarkerSvgUrl(layer: UnifiedMapListing['layer'], selected: boolean): string {
   const fill = getPinColor(layer);
+  if (layer === 'lost' || layer === 'sitter') {
+    return getRoundPrivacyBadgeSvgUrl(fill, layer, selected);
+  }
   const scale = selected ? 1.2 : 1;
   const stroke = selected ? '#191919' : '#FFFFFF';
   const strokeW = selected ? '2.5' : '2';
@@ -82,10 +90,16 @@ function MapViewportController({
     );
   }, [map, onGoogleGeocodeReady]);
 
-  // Fit bounds or pan smoothly to searchCoords / visible pins
+  // Fit bounds or pan smoothly to searchCoords / visible pins (capped at PRIVACY_MAX_ZOOM)
   useEffect(() => {
     if (!map || typeof window === 'undefined' || !window.google?.maps) return;
     const mappable = items.filter((i) => i.lat !== null && i.lng !== null);
+    const clampZoom = () => {
+      const z = map.getZoom();
+      if (typeof z === 'number' && z > PRIVACY_MAX_ZOOM) {
+        map.setZoom(PRIVACY_MAX_ZOOM);
+      }
+    };
     if (searchCoords) {
       map.panTo(searchCoords);
       if (mappable.length > 0) {
@@ -93,14 +107,16 @@ function MapViewportController({
         bounds.extend(searchCoords);
         mappable.forEach((p) => bounds.extend({ lat: p.lat!, lng: p.lng! }));
         map.fitBounds(bounds, { top: 48, right: 48, bottom: 48, left: 48 });
+        window.google.maps.event.addListenerOnce(map, 'idle', clampZoom);
       } else {
         const zoom = searchRadiusMiles <= 15 ? 11 : searchRadiusMiles <= 30 ? 10 : searchRadiusMiles <= 60 ? 9 : 8;
-        map.setZoom(zoom);
+        map.setZoom(Math.min(PRIVACY_MAX_ZOOM, zoom));
       }
     } else if (mappable.length > 0) {
       const bounds = new window.google.maps.LatLngBounds();
       mappable.forEach((p) => bounds.extend({ lat: p.lat!, lng: p.lng! }));
       map.fitBounds(bounds, { top: 48, right: 48, bottom: 48, left: 48 });
+      window.google.maps.event.addListenerOnce(map, 'idle', clampZoom);
     } else {
       map.panTo(US_CENTER);
       map.setZoom(4);
@@ -124,37 +140,47 @@ function MapViewportController({
     return () => circle.setMap(null);
   }, [map, searchCoords, searchRadiusMiles]);
 
-  // Always render ~0.5 mile (805m) privacy circles around Sitter and Lost/Found pins
+  // Render visible privacy circles (min ~18px screen radius, 2px outline):
+  // red Lost, blue Sitters, and green Adopt for local shelters only (not RescueGroups)
   useEffect(() => {
     if (!map || typeof window === 'undefined' || !window.google?.maps) return;
-    const circles: google.maps.Circle[] = [];
+    const entries: Array<{ circle: google.maps.Circle; lat: number }> = [];
+    const currentZoom = map.getZoom();
 
     for (const item of items) {
       if (item.lat === null || item.lng === null) continue;
-      if (item.layer !== 'sitter' && item.layer !== 'lost') continue;
+      if (item.layer === 'adopt' && item.source === 'rescuegroups') continue;
 
       const isActive = selectedItem?.id === item.id || highlightedId === item.id;
       const privacyColor = getPinColor(item.layer);
       const areaCircle = new window.google.maps.Circle({
         map,
         center: { lat: item.lat, lng: item.lng },
-        radius: HALF_MILE_METERS,
+        radius: getVisiblePrivacyCircleRadiusMeters(item.lat, currentZoom, HALF_MILE_METERS),
         fillColor: privacyColor,
-        fillOpacity: isActive ? 0.24 : 0.12,
+        fillOpacity: isActive ? 0.34 : 0.24,
         strokeColor: privacyColor,
-        strokeOpacity: isActive ? 0.85 : 0.5,
-        strokeWeight: isActive ? 2 : 1.25,
+        strokeOpacity: isActive ? 0.95 : 0.85,
+        strokeWeight: isActive ? 2.5 : 2,
         clickable: true,
         zIndex: isActive ? 40 : 5,
       });
       areaCircle.addListener('click', () => onSelectItem(item));
-      circles.push(areaCircle);
+      entries.push({ circle: areaCircle, lat: item.lat });
     }
 
+    const zoomListener = map.addListener('zoom_changed', () => {
+      const z = map.getZoom();
+      for (const entry of entries) {
+        entry.circle.setRadius(getVisiblePrivacyCircleRadiusMeters(entry.lat, z, HALF_MILE_METERS));
+      }
+    });
+
     return () => {
-      for (const c of circles) {
-        window.google.maps.event.clearInstanceListeners(c);
-        c.setMap(null);
+      window.google.maps.event.removeListener(zoomListener);
+      for (const entry of entries) {
+        window.google.maps.event.clearInstanceListeners(entry.circle);
+        entry.circle.setMap(null);
       }
     };
   }, [map, items, selectedItem, highlightedId, onSelectItem]);
@@ -197,6 +223,7 @@ export default function UnifiedPetMapCanvas({
       <Map
         defaultCenter={searchCoords || US_CENTER}
         defaultZoom={searchCoords ? 10 : 4}
+        maxZoom={PRIVACY_MAX_ZOOM}
         gestureHandling="cooperative"
         disableDefaultUI={false}
         streetViewControl={!compactMobile}
@@ -218,6 +245,9 @@ export default function UnifiedPetMapCanvas({
         {items.map((item) => {
           if (item.lat === null || item.lng === null) return null;
           const isSelected = selectedItem?.id === item.id || highlightedId === item.id;
+          const isRoundBadge = item.layer === 'lost' || item.layer === 'sitter';
+          const iconWidth = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 36 : 30;
+          const iconHeight = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 42 : 36;
           return (
             <Marker
               key={item.id}
@@ -227,10 +257,13 @@ export default function UnifiedPetMapCanvas({
               icon={{
                 url: getMarkerSvgUrl(item.layer, isSelected),
                 scaledSize: (typeof window !== 'undefined' && window.google?.maps?.Size
-                  ? new window.google.maps.Size(isSelected ? 36 : 30, isSelected ? 42 : 36)
+                  ? new window.google.maps.Size(iconWidth, iconHeight)
                   : undefined),
                 anchor: (typeof window !== 'undefined' && window.google?.maps?.Point
-                  ? new window.google.maps.Point(isSelected ? 18 : 15, isSelected ? 42 : 36)
+                  ? new window.google.maps.Point(
+                      Math.round(iconWidth / 2),
+                      isRoundBadge ? Math.round(iconHeight / 2) : iconHeight
+                    )
                   : undefined),
               }}
             />

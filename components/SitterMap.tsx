@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
-import { HALF_MILE_METERS } from '@/lib/mapPrivacy';
+import {
+  HALF_MILE_METERS,
+  PRIVACY_MAX_ZOOM,
+  getRoundPrivacyBadgeSvgUrl,
+  getVisiblePrivacyCircleRadiusMeters,
+} from '@/lib/mapPrivacy';
 
 export interface MapSitter {
   id: string;
@@ -15,18 +20,30 @@ export interface MapSitter {
   distance?: number;
   city?: string;
   country?: string;
-  [key: string]: any;
+  [key: string]: unknown;
+}
+
+export interface ExternalFacilityMarker {
+  id: string;
+  lat?: number | string | null;
+  lng?: number | string | null;
+  clinic_name?: string;
+  business_name?: string;
+  city?: string;
+  state?: string;
+  logo_url?: string;
+  [key: string]: unknown;
 }
 
 interface SitterMapProps {
   sitters: MapSitter[];
-  vetClinics?: any[];
-  petDaycares?: any[];
+  vetClinics?: ExternalFacilityMarker[];
+  petDaycares?: ExternalFacilityMarker[];
   searchCoords?: { lat: number; lng: number } | null;
   searchRadius?: string | number | null;
   onSelectSitter: (sitter: MapSitter) => void;
-  onSelectVetClinic?: (clinic: any) => void;
-  onSelectDaycare?: (daycare: any) => void;
+  onSelectVetClinic?: (clinic: ExternalFacilityMarker) => void;
+  onSelectDaycare?: (daycare: ExternalFacilityMarker) => void;
   highlightedSitterId?: string | null;
 }
 
@@ -45,12 +62,8 @@ const getMarkerIcon = (type: 'sitter' | 'vet' | 'daycare', isHighlighted: boolea
     const daycareSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}"><path fill="${color}" stroke="${strokeColor}" stroke-width="1.5" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle fill="%23FFFFFF" cx="12" cy="8.5" r="3.5"/></svg>`;
     return `data:image/svg+xml;utf-8,${daycareSvg}`;
   }
-  // Sitter pin (default brown)
-  const color = isHighlighted ? '%238B5E3C' : '%233B2410';
-  const strokeColor = isHighlighted ? '%23FFFFFF' : '%23C17D3C';
-  const size = isHighlighted ? 44 : 34;
-  const pinSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}"><path fill="${color}" stroke="${strokeColor}" stroke-width="2" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle fill="%23FAF6F4" cx="12" cy="9" r="3"/></svg>`;
-  return `data:image/svg+xml;utf-8,${pinSvg}`;
+  // Sitter badge (centered blue round badge, no exact teardrop tip)
+  return getRoundPrivacyBadgeSvgUrl('#2563EB', 'sitter', isHighlighted);
 };
 
 function MapHandler({ searchCoords }: { searchCoords?: { lat: number; lng: number } | null }) {
@@ -116,36 +129,47 @@ function SitterPrivacyCircles({
 
   useEffect(() => {
     if (!map || typeof window === 'undefined' || !window.google?.maps) return;
-    const instances: google.maps.Circle[] = [];
+    const entries: Array<{ circle: google.maps.Circle; lat: number }> = [];
+    const currentZoom = map.getZoom();
 
     for (const item of circles) {
       const isActive = highlightedId === item.id;
       const areaCircle = new window.google.maps.Circle({
         map,
         center: { lat: item.lat, lng: item.lng },
-        radius: HALF_MILE_METERS,
-        fillColor: '#8B5E3C',
-        fillOpacity: isActive ? 0.24 : 0.12,
-        strokeColor: '#8B5E3C',
-        strokeOpacity: isActive ? 0.85 : 0.5,
-        strokeWeight: isActive ? 2 : 1.25,
+        radius: getVisiblePrivacyCircleRadiusMeters(item.lat, currentZoom, HALF_MILE_METERS),
+        fillColor: '#2563EB',
+        fillOpacity: isActive ? 0.34 : 0.24,
+        strokeColor: '#2563EB',
+        strokeOpacity: isActive ? 0.95 : 0.85,
+        strokeWeight: isActive ? 2.5 : 2,
         clickable: true,
         zIndex: isActive ? 40 : 5,
       });
       areaCircle.addListener('click', () => onSelect(item));
-      instances.push(areaCircle);
+      entries.push({ circle: areaCircle, lat: item.lat });
     }
 
+    const zoomListener = map.addListener('zoom_changed', () => {
+      const z = map.getZoom();
+      for (const entry of entries) {
+        entry.circle.setRadius(getVisiblePrivacyCircleRadiusMeters(entry.lat, z, HALF_MILE_METERS));
+      }
+    });
+
     return () => {
-      for (const c of instances) {
-        window.google.maps.event.clearInstanceListeners(c);
-        c.setMap(null);
+      window.google.maps.event.removeListener(zoomListener);
+      for (const entry of entries) {
+        window.google.maps.event.clearInstanceListeners(entry.circle);
+        entry.circle.setMap(null);
       }
     };
   }, [map, circles, highlightedId, onSelect]);
 
   return null;
 }
+
+const emptySubscribe = () => () => {};
 
 export default function SitterMap({
   sitters,
@@ -158,7 +182,11 @@ export default function SitterMap({
   onSelectDaycare,
   highlightedSitterId,
 }: SitterMapProps) {
-  const [isClient, setIsClient] = useState(false);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [selectedMarker, setSelectedMarker] = useState<{
     id: string;
     type: 'sitter' | 'vet' | 'daycare';
@@ -166,14 +194,10 @@ export default function SitterMap({
     title: string;
     city?: string;
     photoUrl?: string;
-    raw: any;
+    raw: MapSitter | ExternalFacilityMarker;
   } | null>(null);
 
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
 
   if (!isClient) {
     return (
@@ -198,7 +222,11 @@ export default function SitterMap({
   
   const defaultZoom = searchCoords ? 11 : 4;
 
-  const getItemCoords = (item: any, index: number, typeOffset: number) => {
+  const getItemCoords = (
+    item: { lat?: number | string | null; lng?: number | string | null },
+    index: number,
+    typeOffset: number
+  ) => {
     if (item.lat && item.lng) {
       return { lat: Number(item.lat), lng: Number(item.lng) };
     }
@@ -219,6 +247,7 @@ export default function SitterMap({
         <Map
           defaultCenter={defaultCenter}
           defaultZoom={defaultZoom}
+          maxZoom={PRIVACY_MAX_ZOOM}
           gestureHandling="cooperative"
           disableDefaultUI={false}
           className="w-full h-full"
@@ -252,6 +281,8 @@ export default function SitterMap({
             const coords = getItemCoords(sitter, idx, 0);
             if (!coords) return null;
             const isHighlighted = highlightedSitterId === sitter.id;
+            const badgeSize = isHighlighted ? 38 : 32;
+            const halfSize = Math.round(badgeSize / 2);
             return (
               <Marker
                 key={`sitter-${sitter.id}`}
@@ -272,13 +303,13 @@ export default function SitterMap({
                 icon={{
                   url: getMarkerIcon('sitter', isHighlighted),
                   scaledSize: {
-                    width: isHighlighted ? 44 : 34,
-                    height: isHighlighted ? 44 : 34,
-                  } as any,
+                    width: badgeSize,
+                    height: badgeSize,
+                  } as unknown as google.maps.Size,
                   anchor: {
-                    x: isHighlighted ? 22 : 17,
-                    y: isHighlighted ? 44 : 34,
-                  } as any,
+                    x: halfSize,
+                    y: halfSize,
+                  } as unknown as google.maps.Point,
                 }}
               />
             );
@@ -308,8 +339,8 @@ export default function SitterMap({
                 zIndex={20}
                 icon={{
                   url: getMarkerIcon('vet', false),
-                  scaledSize: { width: 36, height: 36 } as any,
-                  anchor: { x: 18, y: 36 } as any,
+                  scaledSize: { width: 36, height: 36 } as google.maps.Size,
+                  anchor: { x: 18, y: 36 } as google.maps.Point,
                 }}
               />
             );
@@ -339,8 +370,8 @@ export default function SitterMap({
                 zIndex={20}
                 icon={{
                   url: getMarkerIcon('daycare', false),
-                  scaledSize: { width: 36, height: 36 } as any,
-                  anchor: { x: 18, y: 36 } as any,
+                  scaledSize: { width: 36, height: 36 } as google.maps.Size,
+                  anchor: { x: 18, y: 36 } as google.maps.Point,
                 }}
               />
             );
@@ -389,7 +420,7 @@ export default function SitterMap({
         {/* Map Legend Overlay */}
         <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-3 py-2 rounded-xl border border-gray-200 shadow-md z-10 flex items-center gap-3 text-[11px] font-bold text-[#4A3E3D] pointer-events-auto">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#8B5E3C] inline-block shadow-xs" />
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block shadow-xs" />
             <span>Sitters</span>
           </div>
           <div className="flex items-center gap-1.5">

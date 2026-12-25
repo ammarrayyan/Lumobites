@@ -2,6 +2,46 @@ import { formatPublicCity } from '@/lib/formatCity';
 
 const EARTH_MI_TO_DEG_LAT = 1 / 69.0;
 export const HALF_MILE_METERS = 805;
+export const PRIVACY_CIRCLE_MIN_RADIUS_PX = 18;
+export const PRIVACY_MAX_ZOOM = 13;
+
+/**
+ * Returns circle radius in meters so the drawn area circle never shrinks
+ * smaller than `minPx` screen radius when the map is zoomed out.
+ */
+export function getVisiblePrivacyCircleRadiusMeters(
+  lat: number,
+  zoom?: number | null,
+  baseMeters: number = HALF_MILE_METERS,
+  minPx: number = PRIVACY_CIRCLE_MIN_RADIUS_PX
+): number {
+  if (typeof zoom !== 'number' || !Number.isFinite(zoom)) {
+    return baseMeters;
+  }
+  const cosLat = Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+  const metersPerPixel = (156543.03392 * cosLat) / Math.pow(2, zoom);
+  return Math.round(Math.max(baseMeters, minPx * metersPerPixel));
+}
+
+/**
+ * Builds a round centered SVG badge (no teardrop tip) for privacy-protected
+ * residential pins (sitters and lost/found pets) so nothing points to a house.
+ */
+export function getRoundPrivacyBadgeSvgUrl(
+  fillHex: string,
+  iconType: 'lost' | 'sitter',
+  selected: boolean = false
+): string {
+  const size = selected ? 38 : 32;
+  const stroke = selected ? '#191919' : '#FFFFFF';
+  const strokeW = selected ? '3' : '2.5';
+  const innerIcon =
+    iconType === 'lost'
+      ? '<circle cx="13" cy="14" r="2.1" fill="#FFFFFF"/><circle cx="18" cy="11.5" r="2.1" fill="#FFFFFF"/><circle cx="23" cy="14" r="2.1" fill="#FFFFFF"/><path d="M13 21.5c0-2.6 2.2-4.5 5-4.5s5 1.9 5 4.5c0 1.4-1.1 2.5-2.5 2.5h-5c-1.4 0-2.5-1.1-2.5-2.5z" fill="#FFFFFF"/>'
+      : '<circle cx="18" cy="13" r="3.4" fill="#FFFFFF"/><path d="M11.8 23.5c0-3 2.8-5.2 6.2-5.2s6.2 2.2 6.2 5.2" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="${size}" height="${size}"><circle cx="18" cy="18" r="15" fill="${fillHex}" stroke="${stroke}" stroke-width="${strokeW}"/>${innerIcon}</svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
 
 /**
  * Computes a deterministic integer hash from a listing identifier so
