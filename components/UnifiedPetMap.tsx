@@ -16,6 +16,12 @@ import {
   PawPrint,
 } from 'lucide-react';
 import type { MapLayerType, UnifiedMapListing } from '@/app/api/map/listings/route';
+import UnifiedMapFilterPanel from '@/components/UnifiedMapFilterPanel';
+import {
+  filterUnifiedMapItem,
+  INITIAL_UNIFIED_MAP_FILTERS,
+  type UnifiedMapFiltersState,
+} from '@/lib/unifiedMapFilters';
 
 const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
   ssr: false,
@@ -38,17 +44,25 @@ export interface UnifiedPetMapProps {
   /** Optional predicate applied identically to BOTH map pins and the synced list below */
   itemFilterPredicate?: (item: UnifiedMapListing) => boolean;
   initialRadius?: number;
+  initialLayer?: ActiveLayerFilter;
+  enableFilterPanel?: boolean;
 }
 
 export default function UnifiedPetMap({
   renderFilterPanel,
   itemFilterPredicate,
   initialRadius = 25,
+  initialLayer = 'all',
+  enableFilterPanel = true,
 }: UnifiedPetMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [mapInView, setMapInView] = useState(false);
 
-  const [activeLayer, setActiveLayer] = useState<ActiveLayerFilter>('all');
+  const [activeLayer, setActiveLayer] = useState<ActiveLayerFilter>(initialLayer);
+  const [filters, setFilters] = useState<UnifiedMapFiltersState>(() => ({
+    ...INITIAL_UNIFIED_MAP_FILTERS,
+    distanceMiles: Math.min(100, initialRadius),
+  }));
   const [searchInput, setSearchInput] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -92,7 +106,7 @@ export default function UnifiedPetMap({
   }, []);
 
   const fetchListings = useCallback(
-    async (opts: { lat?: number | null; lng?: number | null; q?: string; radius?: number }) => {
+    async (opts: { lat?: number | null; lng?: number | null; q?: string; radius?: number; autoWiden?: boolean }) => {
       const r = Math.min(100, Math.max(5, opts.radius ?? requestedRadius));
       if (opts.lat == null && opts.lng == null && !(opts.q || '').trim()) {
         setRawItems([]);
@@ -110,13 +124,17 @@ export default function UnifiedPetMap({
           params.set('q', opts.q.trim());
         }
         params.set('radius', String(r));
-        params.set('auto_widen', '1');
+        params.set('auto_widen', opts.autoWiden === false ? '0' : '1');
 
         const res = await fetch(`/api/map/listings?${params.toString()}`);
         if (res.ok) {
           const data = await res.json();
+          const fetchedRadius = Math.min(100, data.appliedRadius || r);
           setRawItems(Array.isArray(data.items) ? data.items : []);
-          setAppliedRadius(data.appliedRadius || r);
+          setAppliedRadius(fetchedRadius);
+          setFilters((prev) =>
+            prev.distanceMiles === fetchedRadius ? prev : { ...prev, distanceMiles: fetchedRadius }
+          );
           setWidenedFrom(data.widenedFrom ?? null);
           setHasSearched(true);
         }
@@ -270,10 +288,28 @@ export default function UnifiedPetMap({
     );
   };
 
-  // Filtered by layer + optional Phase 2 filter predicate -> drives BOTH map pins and list cards identically
+  const availableShelters = useMemo(() => {
+    const names = new Set<string>();
+    for (const item of rawItems) {
+      if (item.layer === 'adopt' && item.shelterName) {
+        names.add(item.shelterName);
+      }
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [rawItems]);
+
+  // Filtered by Phase 2 layer filters + optional caller predicate -> drives BOTH map pins and list cards identically
   const itemsAfterExtraFilters = useMemo(() => {
-    return itemFilterPredicate ? rawItems.filter(itemFilterPredicate) : rawItems;
-  }, [rawItems, itemFilterPredicate]);
+    return rawItems.filter((item) => {
+      if (enableFilterPanel && !filterUnifiedMapItem(item, filters, true)) {
+        return false;
+      }
+      if (itemFilterPredicate && !itemFilterPredicate(item)) {
+        return false;
+      }
+      return true;
+    });
+  }, [rawItems, enableFilterPanel, filters, itemFilterPredicate]);
 
   const counts = useMemo(() => {
     return {
@@ -292,7 +328,7 @@ export default function UnifiedPetMap({
   const petCount = counts.lost + counts.adopt;
   const sitterCount = counts.sitter;
   const summaryLine = hasSearched
-    ? `${petCount} ${petCount === 1 ? 'pet' : 'pets'} and ${sitterCount} ${sitterCount === 1 ? 'sitter' : 'sitters'} ${activeLocationLabel ? `near ${activeLocationLabel}` : 'nearby'} (within ${appliedRadius} mi)`
+    ? `${petCount} ${petCount === 1 ? 'pet' : 'pets'} and ${sitterCount} ${sitterCount === 1 ? 'sitter' : 'sitters'} ${activeLocationLabel ? `near ${activeLocationLabel}` : 'nearby'} (within ${filters.distanceMiles} mi)`
     : '';
 
   return (
@@ -402,7 +438,45 @@ export default function UnifiedPetMap({
           </div>
         </div>
 
-        {/* Phase 2 optional extra filter panel */}
+        {/* Phase 2 Per-Layer Filter Panel (syncs map pins + list cards) */}
+        {enableFilterPanel && !renderFilterPanel && (
+          <UnifiedMapFilterPanel
+            activeLayer={activeLayer}
+            filters={filters}
+            availableShelters={availableShelters}
+            onChange={(patch, newRadius) => {
+              setFilters((prev) => ({ ...prev, ...patch }));
+              setSelectedItem(null);
+              if (newRadius !== undefined) {
+                const clamped = Math.min(100, Math.max(5, newRadius));
+                setRequestedRadius(clamped);
+                if (hasSearched) {
+                  fetchListings({
+                    lat: searchCoords?.lat ?? null,
+                    lng: searchCoords?.lng ?? null,
+                    q: searchInput,
+                    radius: clamped,
+                    autoWiden: false,
+                  });
+                }
+              }
+            }}
+            onReset={() => {
+              setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: Math.min(100, initialRadius) });
+              setRequestedRadius(Math.min(100, initialRadius));
+              setSelectedItem(null);
+              if (hasSearched) {
+                fetchListings({
+                  lat: searchCoords?.lat ?? null,
+                  lng: searchCoords?.lng ?? null,
+                  q: searchInput,
+                  radius: Math.min(100, initialRadius),
+                  autoWiden: true,
+                });
+              }
+            }}
+          />
+        )}
         {renderFilterPanel &&
           renderFilterPanel({
             activeLayer,
@@ -440,7 +514,7 @@ export default function UnifiedPetMap({
           <UnifiedPetMapCanvas
             items={visibleItems}
             searchCoords={searchCoords}
-            searchRadiusMiles={appliedRadius}
+            searchRadiusMiles={filters.distanceMiles}
             selectedItem={selectedItem}
             highlightedId={hoveredId}
             onSelectItem={setSelectedItem}
@@ -495,6 +569,19 @@ export default function UnifiedPetMap({
                   : 'We searched up to 100 miles around this location and did not find matching listings yet.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {rawItems.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="empty-reset-filters-btn"
+                    onClick={() => {
+                      setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: appliedRadius });
+                      setActiveLayer('all');
+                    }}
+                    className="bg-[#FAF5EE] hover:bg-[#EFE4D7] border border-[#DFC9B4] text-[#8B5E3C] font-bold text-xs px-4 py-2 rounded-xl cursor-pointer"
+                  >
+                    Reset filters
+                  </button>
+                )}
                 {appliedRadius < 100 && searchCoords && (
                   <button
                     type="button"

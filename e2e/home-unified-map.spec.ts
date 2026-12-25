@@ -181,6 +181,193 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.screenshot({ path: `${ARTIFACT_DIR}/phase1_desktop_1440x900.png` });
   });
 
+  test('Phase 2: per-layer filter panels (Lost, Adopt, Sitters) sync map & list and enforce <= 100 mile distance cap', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const phase2Items = [
+      ...MOCK_ITEMS,
+      {
+        id: 'lost-2',
+        layer: 'lost',
+        title: 'Whiskers',
+        subtitle: 'Found cat • Georgetown, KY',
+        species: 'cat',
+        petType: 'found',
+        status: 'active',
+        city: 'Georgetown, KY',
+        lat: 38.209,
+        lng: -84.558,
+        distance: 14.2,
+        photo: '',
+        href: '/lost-pets/lost-2',
+        actionLabel: 'I saw this pet',
+        updatedAt: new Date(Date.now() - 86400 * 1000 * 15).toISOString(),
+        createdAt: new Date(Date.now() - 86400 * 1000 * 15).toISOString(),
+        dateLostFound: new Date(Date.now() - 86400 * 1000 * 15).toISOString(),
+        isApproximateLocation: true,
+      },
+      {
+        id: 'adopt-2',
+        layer: 'adopt',
+        title: 'Milo',
+        subtitle: 'Tabby • Second Chance Haven',
+        species: 'cat',
+        status: 'available',
+        city: 'Louisville, KY',
+        lat: 38.252,
+        lng: -85.758,
+        distance: 78.5,
+        photo: '',
+        href: '/adoption/messages/adopt-2',
+        actionLabel: 'Meet this pet',
+        updatedAt: new Date(Date.now() - 86400 * 1000 * 2).toISOString(),
+        createdAt: new Date(Date.now() - 86400 * 1000 * 2).toISOString(),
+        isApproximateLocation: true,
+        shelterName: 'Second Chance Haven',
+        shelterId: 'shelter-2',
+        source: 'lumo_bites',
+        age: 'Senior',
+        size: 'Small',
+        sex: 'Male',
+      },
+      {
+        id: 'sitter-2',
+        layer: 'sitter',
+        title: 'Alex K.',
+        subtitle: 'ID-checked Sitter • Richmond, KY',
+        species: 'dog',
+        status: 'available',
+        city: 'Richmond, KY',
+        lat: 37.747,
+        lng: -84.294,
+        distance: 22.0,
+        photo: '',
+        href: '/petsitting?sitter=sitter-2',
+        actionLabel: 'Request sitter',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        isApproximateLocation: true,
+        isIdChecked: true,
+        ratePerNight: 85,
+        avgRating: 3.9,
+        reviewCount: 4,
+        serviceTypes: ['Dog walking'],
+        availableDays: ['Saturday'],
+        blockedDates: ['2026-12-27'],
+      },
+    ];
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.0406, lng: -84.5037, city: 'Lexington', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const radius = Math.min(100, Number(url.searchParams.get('radius') || '25'));
+      const filteredByRadius = phase2Items.filter((item) => item.distance <= radius);
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: radius,
+          widenedFrom: null,
+          maxRadiusCap: 100,
+          items: filteredByRadius,
+          counts: {
+            lost: filteredByRadius.filter((i) => i.layer === 'lost').length,
+            adopt: filteredByRadius.filter((i) => i.layer === 'adopt').length,
+            sitter: filteredByRadius.filter((i) => i.layer === 'sitter').length,
+            total: filteredByRadius.length,
+          },
+        }),
+      });
+    });
+
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+
+    await page.getByTestId('unified-map-location-input').fill('40507');
+    await page.getByTestId('unified-map-search-btn').click();
+    await expect(page.getByTestId('unified-map-filter-panel')).toBeVisible();
+
+    // Distance filter caps strictly at 100 and hides >10 mile items when set to 10
+    const distOptions = await page.getByTestId('filter-distance').locator('option').allTextContents();
+    expect(distOptions).toEqual([
+      'Within 10 miles',
+      'Within 25 miles',
+      'Within 50 miles',
+      'Within 100 miles',
+    ]);
+
+    // Lost layer filters: species, lost/found, date, distance
+    await page.getByTestId('unified-map-layer-lost').click();
+    await expect(page.getByTestId('filter-lost-species')).toBeVisible();
+    await expect(page.getByTestId('filter-lost-type')).toBeVisible();
+    await expect(page.getByTestId('filter-lost-date')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-lost-2')).toBeVisible();
+
+    await page.getByTestId('filter-lost-type').selectOption('found');
+    await expect(page.getByTestId('unified-map-card-lost-1')).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-card-lost-2')).toBeVisible();
+
+    await page.getByTestId('filter-lost-date').selectOption('7d');
+    await expect(page.getByTestId('unified-map-empty-state')).toBeVisible();
+    await page.getByTestId('empty-reset-filters-btn').click();
+
+    // Adopt layer filters: species, age, size, sex, shelter, distance
+    await page.getByTestId('filter-distance').selectOption('100');
+    await page.getByTestId('unified-map-layer-adopt').click();
+    await expect(page.getByTestId('filter-adopt-species')).toBeVisible();
+    await expect(page.getByTestId('filter-adopt-age')).toBeVisible();
+    await expect(page.getByTestId('filter-adopt-size')).toBeVisible();
+    await expect(page.getByTestId('filter-adopt-sex')).toBeVisible();
+    await expect(page.getByTestId('filter-adopt-shelter')).toBeVisible();
+
+    await page.getByTestId('filter-adopt-shelter').selectOption('Second Chance Haven');
+    await expect(page.getByTestId('unified-map-card-adopt-1')).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-card-adopt-2')).toBeVisible();
+    await page.getByTestId('filter-reset-btn').click();
+
+    // Sitters layer filters: service, price, rating, dates
+    await page.getByTestId('unified-map-layer-sitter').click();
+    await expect(page.getByTestId('filter-sitter-service')).toBeVisible();
+    await expect(page.getByTestId('filter-sitter-price')).toBeVisible();
+    await expect(page.getByTestId('filter-sitter-rating')).toBeVisible();
+    await expect(page.getByTestId('filter-sitter-start-date')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-sitter-2')).toBeVisible();
+
+    // Filter price <= 50 hides sitter-2 ($85)
+    await page.getByTestId('filter-sitter-price').selectOption('50');
+    await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-sitter-2')).toHaveCount(0);
+
+    // Clear price and check blocked date 2026-12-27 hides sitter-2
+    await page.getByTestId('filter-sitter-price').selectOption('any');
+    await page.getByTestId('filter-sitter-start-date').fill('2026-12-27');
+    await page.getByTestId('filter-sitter-end-date').fill('2026-12-27');
+    await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-sitter-2')).toHaveCount(0);
+
+    await page.screenshot({ path: `${ARTIFACT_DIR}/phase2_desktop_filters_1440x900.png` });
+
+    // Verify 390x844 phone after Phase 2 edits
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.getByTestId('unified-map-filter-panel')).toHaveCount(0);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/phase2_phone_after_390x844.png` });
+  });
+
   test('signed-in desktop avatar menu links to existing Bookings, Pets, Membership, My Account, Sign Out', async ({
     page,
   }) => {
