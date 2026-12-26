@@ -1,9 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import dynamic from 'next/dynamic';
+import React, { useState, useEffect } from 'react';
 import { Trash2, AlertTriangle, CheckCircle, Eye, RefreshCw, LogOut, XCircle } from 'lucide-react';
-import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
 interface AdminSitter {
   id: string;
@@ -36,15 +34,6 @@ interface AdminSitter {
   created_at?: string;
 }
 
-const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-full bg-[#F5EDE4] flex items-center justify-center rounded-2xl border border-[#E8D5C0]">
-      <div className="text-[#8B5E3C] font-medium text-sm">Loading map...</div>
-    </div>
-  ),
-});
-
 export default function SitterManagement({ adminKey, onUnauthorized }: { adminKey: string, onUnauthorized: () => void }) {
   const [sitters, setSitters] = useState<AdminSitter[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +43,6 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available'>('all');
-  const [selectedMapSitter, setSelectedMapSitter] = useState<UnifiedMapListing | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -251,62 +239,15 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
     .filter(s => filter === 'all' || s.approval_status === filter)
     .filter(s => availabilityFilter === 'all' || s.availability === true);
 
-  const sittersWithLocation = useMemo(
-    () => sitters.filter(s => s.lat && s.lng),
-    [sitters]
-  );
-
-  const adminMapItems = useMemo<UnifiedMapListing[]>(
-    () =>
-      sittersWithLocation.map((s) => ({
-        id: String(s.id),
-        layer: 'sitter',
-        title: s.name || 'Pet Sitter',
-        subtitle: s.approval_status ? `Status: ${s.approval_status}` : 'Pet Sitter',
-        badgeText: 'Pet Sitter',
-        badgeClassName: 'bg-[#8B5E3C]',
-        status: s.approval_status || 'pending',
-        city: s.city || '',
-        lat: Number(s.lat),
-        lng: Number(s.lng),
-        distance: null,
-        photo: s.profile_photo_url || s.photo_url || '',
-        href: '#sitter-management',
-        actionLabel: 'Close',
-        updatedAt: s.updated_at || s.submitted_at || s.created_at || null,
-        isApproximateLocation: false,
-      })),
-    [sittersWithLocation]
-  );
-
   if (loading) {
     return <div className="text-gray-500 animate-pulse text-center py-12">Loading sitters...</div>;
   }
 
   return (
     <div>
-      <div className="mb-6">
-        <p className="text-sm text-[#555555] mb-2">
-          Showing {sittersWithLocation.length} of {sitters.length} sitters with saved location data
-        </p>
-        <div
-          data-testid="admin-sitter-map-container"
-          className="w-full h-[450px] rounded-2xl overflow-hidden border border-[#E8D5C0] shadow-sm"
-        >
-          <UnifiedPetMapCanvas
-            items={adminMapItems}
-            searchCoords={null}
-            searchRadiusMiles={0}
-            selectedItem={selectedMapSitter}
-            highlightedId={null}
-            onSelectItem={setSelectedMapSitter}
-            onActionItem={() => setSelectedMapSitter(null)}
-            privacyMode="admin"
-            showPrivacyCircles={false}
-            legendItems={[{ label: 'Sitters', dotClassName: 'bg-blue-600' }]}
-          />
-        </div>
-      </div>
+      <p className="text-sm text-[#555555] mb-4">
+        Showing {filteredSitters.length} of {sitters.length} sitters ({sitters.filter(s => s.lat && s.lng).length} with saved location data)
+      </p>
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 border-b border-gray-200 pb-4">
         <h2 className="text-xl font-semibold text-[#191919]">Sitter Management</h2>

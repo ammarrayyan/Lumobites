@@ -1,14 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
 import Link from 'next/link';
-import dynamic from 'next/dynamic';
 import { formatDistanceToNow } from 'date-fns';
 import PostReactions from '@/components/PostReactions';
-import { Megaphone, Footprints, MapPin, Check, RefreshCw, Loader2, LayoutList, Search, Camera, AlertTriangle, Sparkles, PenLine, PawPrint, Lock, Key, MessageSquare, ChevronDown, ChevronUp, Heart } from 'lucide-react';
+import { Megaphone, Footprints, MapPin, Check, RefreshCw, Loader2, LayoutList, Search, Camera, AlertTriangle, Sparkles, PenLine, PawPrint, Lock, Key, MessageSquare, ChevronDown, ChevronUp, Heart, ArrowRight } from 'lucide-react';
 import { getSignedInUserEmail, isManualPageReload, getSessionAuthHeaders } from '@/lib/authHelper';
 import { formatPublicCity } from '@/lib/formatCity';
 import AiLimitModal from '@/components/AiLimitModal';
@@ -19,21 +18,11 @@ import LostPetCardCarousel from '@/components/LostPetCardCarousel';
 import ChatModal from '@/components/ChatModal';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import CityBoardSection from '@/components/CityBoardSection';
-import type { UnifiedMapListing } from '@/app/api/map/listings/route';
-import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
 
-const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-80 rounded-2xl bg-[#FAF6F4] border border-[#E8DDD4] animate-pulse flex flex-col items-center justify-center gap-2 text-[#8B5E3C]">
-      <Loader2 className="w-6 h-6 animate-spin text-[#8B5E3C]" />
-      <span className="text-xs font-semibold">Loading interactive map...</span>
-    </div>
-  ),
-});
-
-export default function LostPetsFeed() {
+function LostPetsFeedContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isReportAction = searchParams.get('action') === 'report';
 
   // ── Page Tab ──────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<'board' | 'ai' | 'community'>('board');
@@ -41,7 +30,6 @@ export default function LostPetsFeed() {
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
   const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
   const [showDonationSuccessToast, setShowDonationSuccessToast] = useState(false);
-  const [selectedMapItem, setSelectedMapItem] = useState<UnifiedMapListing | null>(null);
 
   // ── Tab 1: Lost & Found Board ─────────────────────────────────────────────
   const [pets, setPets] = useState<any[]>(() => {
@@ -795,7 +783,7 @@ export default function LostPetsFeed() {
           </div>
         )}
 
-        <main className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12 w-full">
+        <main className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-8 md:py-12 pb-28 lg:pb-12 w-full">
 
           {showDonationSuccessToast && (
             <div className="bg-amber-50 border border-amber-200 text-amber-900 p-4 sm:p-5 rounded-2xl mb-6 flex items-center justify-between gap-3.5 shadow-xs animate-fade-in">
@@ -822,6 +810,15 @@ export default function LostPetsFeed() {
             </div>
             <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-end">
               <Link
+                href="/?layer=lost"
+                data-testid="lost-pets-browse-map-btn"
+                className="bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] hover:text-[#7A5234] border border-[#E8DDD4] font-bold py-2.5 px-4 md:py-3.5 md:px-5 text-xs md:text-sm rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5"
+              >
+                <MapPin className="w-4 h-4 text-[#DC2626]" />
+                <span>Browse on Map</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <Link
                 href="/lost-pets/support"
                 className="bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] hover:text-[#7A5234] border border-[#E8DDD4] font-bold py-2.5 px-4 md:py-3.5 md:px-5 text-xs md:text-sm rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5"
               >
@@ -837,6 +834,34 @@ export default function LostPetsFeed() {
               </Link>
             </div>
           </div>
+
+          {isReportAction && (
+            <div
+              data-testid="lost-pets-top-report-flow"
+              className="mb-6 bg-[#FEF2F2] border border-[#FECACA] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs animate-fade-in"
+            >
+              <div className="flex items-start gap-3 text-center sm:text-left">
+                <div className="w-10 h-10 rounded-full bg-[#DC2626]/10 text-[#DC2626] flex items-center justify-center shrink-0 mx-auto sm:mx-0">
+                  <Megaphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-[#7F1D1D]">
+                    Report a Lost or Found Pet — 100% Free
+                  </h2>
+                  <p className="text-xs text-[#991B1B] mt-0.5">
+                    Post a photo, neighborhood area, and contact details so nearby neighbors can help bring them home.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/lost-pets/post"
+                className="bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold py-2.5 px-5 rounded-full text-xs sm:text-sm transition-colors shadow-sm shrink-0 no-underline flex items-center gap-2"
+              >
+                <span>Start Free Report</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          )}
 
           {/* ── Tab Switcher ── */}
           <div className="flex justify-center mb-6 border-b border-[#E8DDD4] pb-2 w-full">
@@ -960,20 +985,7 @@ export default function LostPetsFeed() {
                   </div>
                 ) : (
                   <div className="flex flex-col gap-8">
-                    {/* Full-Width Interactive Map */}
-                    <div
-                      data-testid="lost-pets-map-container"
-                      className="w-full h-[300px] md:h-[420px] rounded-2xl md:rounded-3xl overflow-hidden shadow-sm border border-[#E8DDD4]"
-                    >
-                      <LostPetsUnifiedMapWrapper
-                        pets={pets}
-                        searchCoords={searchCoords}
-                        searchRadius={searchRadius}
-                        selectedItem={selectedMapItem}
-                        onSelectItem={setSelectedMapItem}
-                      />
-                    </div>
-
+                    {/* Interactive map moved exclusively to homepage (/?layer=lost) */}
                     {/* Pets Grid */}
                     <div className="w-full">
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
@@ -1590,77 +1602,16 @@ export default function LostPetsFeed() {
   );
 }
 
-interface LostPetMapRow {
-  id: string;
-  pet_name?: string;
-  type?: string;
-  pet_type?: string;
-  species?: string;
-  status?: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  city?: string;
-  photo_url?: string;
-  photos?: string[];
-  breed?: string;
-  created_at?: string;
-}
-
-function LostPetsUnifiedMapWrapper({
-  pets,
-  searchCoords,
-  searchRadius,
-  selectedItem,
-  onSelectItem,
-}: {
-  pets: LostPetMapRow[];
-  searchCoords: { lat: number; lng: number } | null;
-  searchRadius: string;
-  selectedItem: UnifiedMapListing | null;
-  onSelectItem: (item: UnifiedMapListing | null) => void;
-}) {
-  const mapItems = useMemo<UnifiedMapListing[]>(
-    () =>
-      pets.map((pet) => {
-        const rawType = (pet.type || pet.pet_type || 'lost').toLowerCase();
-        const isResolved = pet.status === 'resolved';
-        const isLost = rawType === 'lost';
-        return {
-          id: pet.id,
-          layer: 'lost',
-          title: pet.pet_name || 'Unknown Pet',
-          subtitle: pet.breed || '',
-          species: pet.species,
-          petType: isLost ? 'lost' : 'found',
-          status: pet.status || 'active',
-          // Match homepage: Lost and Found both red, Resolved green (shared colors)
-          pinColor: isResolved ? UNIFIED_MAP_COLORS.resolved : UNIFIED_MAP_COLORS.lost,
-          badgeText: isResolved ? 'Resolved' : isLost ? 'LOST' : 'FOUND',
-          badgeClassName: isResolved ? 'bg-[#10B981]' : 'bg-[#DC2626]',
-          city: pet.city || '',
-          lat: typeof pet.latitude === 'number' ? pet.latitude : pet.latitude ? Number(pet.latitude) : null,
-          lng: typeof pet.longitude === 'number' ? pet.longitude : pet.longitude ? Number(pet.longitude) : null,
-          distance: null,
-          photo: pet.photo_url || (pet.photos && pet.photos[0]) || '',
-          href: `/lost-pets/${pet.id}`,
-          actionLabel: 'View Details',
-          updatedAt: pet.created_at || null,
-          isApproximateLocation: true,
-        };
-      }),
-    [pets]
-  );
-
-  const radiusNum = searchRadius === 'any' ? 0 : parseFloat(searchRadius) || 0;
-
+export default function LostPetsFeed() {
   return (
-    <UnifiedPetMapCanvas
-      items={mapItems}
-      searchCoords={searchCoords}
-      searchRadiusMiles={radiusNum}
-      selectedItem={selectedItem}
-      highlightedId={null}
-      onSelectItem={onSelectItem}
-    />
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-xs font-bold text-[#8B5E3C]">
+          Loading Community Pet Board…
+        </div>
+      }
+    >
+      <LostPetsFeedContent />
+    </Suspense>
   );
 }

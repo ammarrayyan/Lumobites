@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
@@ -20,17 +21,6 @@ import ScrollToTopButton from '@/components/ScrollToTopButton';
 import { useScrollLock } from '@/lib/useScrollLock';
 import { useSwipeBack } from '@/lib/useSwipeBack';
 import { FEATURES_ENABLED } from '@/lib/featureFlags';
-import type { UnifiedMapListing } from '@/app/api/map/listings/route';
-
-const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-full min-h-[400px] bg-[#FAF6F4] rounded-3xl border border-[#E8DDD4] flex items-center justify-center text-xs font-bold text-[#8B7E7D] gap-2 animate-pulse">
-      <Loader2 className="w-4 h-4 animate-spin text-[#8B5E3C]" />
-      <span>Loading Interactive Map...</span>
-    </div>
-  ),
-});
 
 const ChatModal = dynamic(() => import('@/components/ChatModal'), { ssr: false });
 const AiLimitModal = dynamic(() => import('@/components/AiLimitModal'), { ssr: false });
@@ -1634,20 +1624,6 @@ export function PetSittingContent() {
     } finally {
       setLoadingReviews(false);
     }
-  };
-
-  const handleSelectSitterFromMap = (sitter: Sitter) => {
-    const activeEmail = reqEmail || getSignedInUserEmail();
-    if (activeEmail && !reqEmail) {
-      setReqEmail(activeEmail);
-    }
-    handleViewReviews(sitter);
-    setTimeout(() => {
-      const el = document.getElementById(`sitter-card-${sitter.id}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 100);
   };
 
   // Deep-link to sitter profile if ?sitter=<id> or ?sitterId=<id> is in URL
@@ -3575,21 +3551,32 @@ export function PetSittingContent() {
         </div>
       )}
 
-      <main className="max-w-6xl mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-10">
+      <main className="max-w-6xl mx-auto px-4 md:px-8 lg:px-12 py-6 md:py-10 pb-28 lg:pb-12">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
           <div className="text-center sm:text-left">
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-[#2B231D] tracking-tight mb-1.5">Lumo Bites Pet Sitting</h1>
             <p className="text-xs sm:text-sm md:text-base font-normal text-[#6B5E5D] leading-relaxed">Connect with local, ID-checked pet sitters in your community.</p>
           </div>
           {activeTab === 'find' && (
-            <button
-              onClick={() => setActiveTab('become')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-[#C17D3C] hover:bg-[#B06D2B] active:bg-[#9B5C20] text-white shadow-[0_4px_14px_rgba(193,125,60,0.35)] transition-all duration-200 cursor-pointer shrink-0 active:scale-95 border border-[#B06D2B]/30"
-            >
-              <Sparkles className="w-4 h-4 text-[#FFF2D6]" />
-              <span>Become a Sitter</span>
-              <ArrowRight className="w-3.5 h-3.5 text-white/90" />
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+              <Link
+                href="/?layer=sitter"
+                data-testid="petsitting-browse-map-btn"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] shadow-2xs transition-all no-underline"
+              >
+                <MapPin className="w-4 h-4 text-[#2563EB]" />
+                <span>Browse on Map</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <button
+                onClick={() => setActiveTab('become')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-[#C17D3C] hover:bg-[#B06D2B] active:bg-[#9B5C20] text-white shadow-[0_4px_14px_rgba(193,125,60,0.35)] transition-all duration-200 cursor-pointer shrink-0 active:scale-95 border border-[#B06D2B]/30"
+              >
+                <Sparkles className="w-4 h-4 text-[#FFF2D6]" />
+                <span>Become a Sitter</span>
+                <ArrowRight className="w-3.5 h-3.5 text-white/90" />
+              </button>
+            </div>
           )}
         </div>
 
@@ -3909,8 +3896,8 @@ export function PetSittingContent() {
             ) : (
               <>
                 <div className="flex flex-col md:flex-row gap-8">
-                {/* Sitters & Care Providers List (Left on desktop, Below on mobile) */}
-                <div className="flex-1 order-2 md:order-1 min-h-[600px]">
+                {/* Sitters & Care Providers List (full width — map moved to homepage /?layer=sitter) */}
+                <div className="w-full min-h-[400px]">
                   {isAiActive && aiSitterResults && aiSitterResults.length > 0 ? (
                     <div className="space-y-6">
                       <div className="flex items-center justify-between gap-2">
@@ -4633,21 +4620,6 @@ export function PetSittingContent() {
                     )}
                   </>
                 )}
-                </div>
-
-                {/* Map (Right on desktop, Above on mobile) */}
-                <div
-                  data-testid="petsitting-map-container"
-                  className="w-full md:w-[45%] md:sticky md:top-24 h-[300px] md:h-[calc(100vh-140px)] order-1 md:order-2 rounded-3xl overflow-hidden shadow-sm border border-[#E8DDD4] relative z-0"
-                  style={{ zIndex: 0 }}
-                >
-                  <PetsittingUnifiedMapWrapper
-                    sitters={filteredSitters}
-                    searchCoords={searchCoords}
-                    searchRadius={searchRadius}
-                    onSelectSitter={handleSelectSitterFromMap}
-                    highlightedSitterId={highlightedSitterId}
-                  />
                 </div>
               </div>
              </>
@@ -8080,90 +8052,5 @@ export default function PetSitting() {
     }>
       <PetSittingContent />
     </Suspense>
-  );
-}
-
-interface PetsittingMapSitter {
-  id: string;
-  name?: string;
-  city?: string;
-  lat?: number | string | null;
-  lng?: number | string | null;
-  distance?: number | null;
-  profile_photo_url?: string;
-  photo_url?: string;
-  has_id_on_file?: boolean;
-  approval_status?: string;
-  rate_per_night?: number | null;
-}
-
-function PetsittingUnifiedMapWrapper({
-  sitters,
-  searchCoords,
-  searchRadius,
-  onSelectSitter,
-  highlightedSitterId,
-}: {
-  sitters: Sitter[];
-  searchCoords: { lat: number; lng: number } | null;
-  searchRadius: string;
-  onSelectSitter: (sitter: Sitter) => void;
-  highlightedSitterId: string | null;
-}) {
-  const [selectedItem, setSelectedItem] = useState<UnifiedMapListing | null>(null);
-
-  const sitterById = useMemo(() => {
-    const map = new Map<string, Sitter>();
-    for (const s of sitters) map.set(s.id, s);
-    return map;
-  }, [sitters]);
-
-  const mapItems = useMemo<UnifiedMapListing[]>(
-    () =>
-      (sitters as unknown as PetsittingMapSitter[]).map((s) => ({
-        id: s.id,
-        layer: 'sitter',
-        title: formatSitterName(s.name),
-        subtitle: s.rate_per_night ? `From $${s.rate_per_night}/night` : '',
-        badgeText: '🐾 Pet Sitter',
-        badgeClassName: 'bg-[#8B5E3C]',
-        status: s.approval_status || 'approved',
-        city: s.city || '',
-        lat: typeof s.lat === 'number' ? s.lat : s.lat ? Number(s.lat) : null,
-        lng: typeof s.lng === 'number' ? s.lng : s.lng ? Number(s.lng) : null,
-        distance: typeof s.distance === 'number' ? s.distance : null,
-        photo: s.profile_photo_url || s.photo_url || '',
-        href: `/petsitting?sitter=${encodeURIComponent(s.id)}`,
-        actionLabel: 'View Details',
-        updatedAt: null,
-        isApproximateLocation: true,
-        isIdChecked: Boolean(s.has_id_on_file || s.approval_status === 'approved'),
-      })),
-    [sitters]
-  );
-
-  const radiusNum = searchRadius === 'any' ? 0 : parseFloat(searchRadius) || 0;
-
-  return (
-    <UnifiedPetMapCanvas
-      items={mapItems}
-      searchCoords={searchCoords}
-      searchRadiusMiles={radiusNum}
-      selectedItem={selectedItem}
-      highlightedId={highlightedSitterId}
-      fallbackRadialSearchCoords={true}
-      legendItems={[{ label: 'Sitters', dotClassName: 'bg-blue-600' }]}
-      onSelectItem={(item) => {
-        setSelectedItem(item);
-        if (item) {
-          const original = sitterById.get(item.id);
-          if (original) onSelectSitter(original);
-        }
-      }}
-      onActionItem={(item) => {
-        const original = sitterById.get(item.id);
-        if (original) onSelectSitter(original);
-      }}
-    />
   );
 }
