@@ -1,6 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { bypassTerms } from './helpers/auth';
 import { UNIFIED_MAP_COLORS } from '../lib/unifiedMapStyle';
+import { groupOverlappingMapSpots, staggerOverlappingCoordinates } from '../lib/mapUtils';
+import { PRIVACY_MAX_ZOOM, coarsenCoordinates, getRoundPrivacyBadgeSvgUrl } from '../lib/mapPrivacy';
+import type { UnifiedMapListing } from '../app/api/map/listings/route';
 
 const ARTIFACT_DIR =
   'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa';
@@ -387,5 +390,123 @@ test.describe('Map style parity: /adoption matches homepage', () => {
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${ARTIFACT_DIR}/style_after_petsitting_${vp.width}x${vp.height}.png` });
     }
+  });
+
+  test('overlap handling: 25 RescueGroups pets across 3 rescues (plus co-located lost-pets & sitters) spread cleanly, group with count badges when zoomed out, and split when zoomed in', async ({
+    page,
+  }) => {
+    const rescues = [
+      { name: 'Louisville Metro Animal Services', lat: 38.1867, lng: -85.7921, count: 12 },
+      { name: 'Kentucky Humane Society', lat: 38.1984, lng: -85.6612, count: 8 },
+      { name: 'Humane Society of Nelson County', lat: 37.8092, lng: -85.4669, count: 5 },
+    ];
+
+    const rg25: UnifiedMapListing[] = [];
+    for (const r of rescues) {
+      for (let i = 0; i < r.count; i += 1) {
+        const id = `rg-${r.name.slice(0, 4).toLowerCase()}-${i + 1}`;
+        const coarse = coarsenCoordinates(id, r.lat, r.lng)!;
+        rg25.push({
+          id,
+          layer: 'adopt',
+          title: `Rescue Pet ${rg25.length + 1}`,
+          subtitle: 'Mixed Breed',
+          species: i % 2 === 0 ? 'dog' : 'cat',
+          status: 'available',
+          city: 'Louisville, KY',
+          lat: coarse.lat,
+          lng: coarse.lng,
+          distance: null,
+          photo: '',
+          href: `https://www.rescuegroups.org/animals/${rg25.length + 1}`,
+          externalHref: true,
+          actionLabel: 'Full Listing',
+          updatedAt: '2026-12-20T12:00:00.000Z',
+          isApproximateLocation: true,
+          shelterName: r.name,
+          source: 'rescuegroups',
+        });
+      }
+    }
+
+    expect(rg25).toHaveLength(25);
+
+    // 1. Even if 30 items share identical raw coords (e.g. same city/shelter), golden-angle spiral gives 30 unique points within ~0.35 miles
+    const sameSpot30: UnifiedMapListing[] = Array.from({ length: 30 }, (_, idx) => ({
+      ...rg25[0],
+      id: `same-${idx + 1}`,
+      lat: 38.2527,
+      lng: -85.7585,
+    }));
+    const spread30 = staggerOverlappingCoordinates(sameSpot30);
+    const uniqueKeys = new Set(spread30.map((p) => `${p.lat},${p.lng}`));
+    expect(uniqueKeys.size).toBe(30);
+    for (const p of spread30) {
+      const dLatMiles = Math.abs(p.lat! - 38.2527) * 69;
+      const dLngMiles = Math.abs(p.lng! - -85.7585) * 69 * Math.cos((38.2527 * Math.PI) / 180);
+      expect(Math.hypot(dLatMiles, dLngMiles)).toBeLessThanOrEqual(0.5);
+    }
+
+    // 2. Zoomed out across metro/region (zoom 9): 25 pets across 3 rescues group into 3 count-badged spots totaling all 25 reachable pets
+    const staggeredRg25 = staggerOverlappingCoordinates(rg25);
+    const spotsZoom9 = groupOverlappingMapSpots(staggeredRg25, 9, 22);
+    expect(spotsZoom9).toHaveLength(3);
+    expect(spotsZoom9.map((s) => s.items.length)).toEqual([12, 8, 5]);
+    expect(spotsZoom9.reduce((acc, s) => acc + s.items.length, 0)).toBe(25);
+
+    // 3. Zoomed in to PRIVACY_MAX_ZOOM (13): spread pins separate into individual/smaller spots while still accounting for all 25 pets
+    const spotsZoom13 = groupOverlappingMapSpots(staggeredRg25, PRIVACY_MAX_ZOOM, 22);
+    expect(spotsZoom13.length).toBeGreaterThan(spotsZoom9.length);
+    expect(spotsZoom13.reduce((acc, s) => acc + s.items.length, 0)).toBe(25);
+
+    // 4. Co-located /lost-pets and /petsitting badges render count pill SVG cleanly
+    const lostBadgeCountSvg = decodeURIComponent(
+      getRoundPrivacyBadgeSvgUrl(UNIFIED_MAP_COLORS.lost, 'lost', false, 4)
+    );
+    expect(lostBadgeCountSvg).toContain('>4<');
+    const sitterBadgeCountSvg = decodeURIComponent(
+      getRoundPrivacyBadgeSvgUrl(UNIFIED_MAP_COLORS.sitter, 'sitter', true, 7)
+    );
+    expect(sitterBadgeCountSvg).toContain('>7<');
+
+    // 5. Verify /adoption renders all 25 RescueGroups listings cleanly with accurate count badge & legend chip
+    await bypassTerms(page);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.route('**/api/adoption/pets**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pets: [] }) });
+    });
+    await page.route('**/api/rescuegroups**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          pets: staggeredRg25.map((item) => ({
+            id: item.id,
+            name: item.title,
+            species: item.species,
+            breed: 'Mixed',
+            age: 'Adult',
+            size: 'Medium',
+            sex: 'Female',
+            shelter_name: item.shelterName,
+            city: item.city,
+            lat: item.lat,
+            lng: item.lng,
+            url: item.href,
+            updated_at: item.updatedAt,
+          })),
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/adoption');
+    await expect(page.getByTestId('adoption-count-badge')).toHaveText('25 adoptable pets listed');
+    await expect(page.getByTestId('adoption-map-legend')).toContainText('RescueGroups');
+    await expect(page.getByTestId('adoption-map-legend')).toContainText('(25)');
+    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
+    expect(pageErrors).toEqual([]);
   });
 });

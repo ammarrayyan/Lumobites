@@ -30,15 +30,23 @@ export function getVisiblePrivacyCircleRadiusMeters(
 export function getRoundPrivacyBadgeSvgUrl(
   fillHex: string,
   iconType: 'lost' | 'sitter',
-  selected: boolean = false
+  selected: boolean = false,
+  count: number = 1
 ): string {
-  const size = selected ? 38 : 32;
   const stroke = selected ? '#191919' : '#FFFFFF';
   const strokeW = selected ? '3' : '2.5';
   const innerIcon =
     iconType === 'lost'
       ? '<circle cx="13" cy="14" r="2.1" fill="#FFFFFF"/><circle cx="18" cy="11.5" r="2.1" fill="#FFFFFF"/><circle cx="23" cy="14" r="2.1" fill="#FFFFFF"/><path d="M13 21.5c0-2.6 2.2-4.5 5-4.5s5 1.9 5 4.5c0 1.4-1.1 2.5-2.5 2.5h-5c-1.4 0-2.5-1.1-2.5-2.5z" fill="#FFFFFF"/>'
       : '<circle cx="18" cy="13" r="3.4" fill="#FFFFFF"/><path d="M11.8 23.5c0-3 2.8-5.2 6.2-5.2s6.2 2.2 6.2 5.2" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>';
+  if (count > 1) {
+    const size = selected ? 44 : 38;
+    const label = count > 99 ? '99+' : String(count);
+    const fontSize = label.length > 2 ? '7.5' : '9';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42" width="${size}" height="${size}"><g transform="translate(0,4)"><circle cx="18" cy="18" r="15" fill="${fillHex}" stroke="${stroke}" stroke-width="${strokeW}"/>${innerIcon}</g><rect x="21" y="1.5" width="19.5" height="15" rx="7.5" fill="#3C2415" stroke="#FFFFFF" stroke-width="2"/><text x="30.75" y="9.2" font-family="Inter,Arial,sans-serif" font-size="${fontSize}" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF">${label}</text></svg>`;
+    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  }
+  const size = selected ? 38 : 32;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="${size}" height="${size}"><circle cx="18" cy="18" r="15" fill="${fillHex}" stroke="${stroke}" stroke-width="${strokeW}"/>${innerIcon}</svg>`;
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }

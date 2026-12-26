@@ -13,8 +13,10 @@ import {
 } from '@/lib/mapPrivacy';
 import {
   applyRadialSearchFallback,
+  groupOverlappingMapSpots,
   resolveMissingCityCoordinates,
   staggerOverlappingCoordinates,
+  type MapSpotGroup,
 } from '@/lib/mapUtils';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 import { UNIFIED_MAP_COLORS, type MapLegendItem } from '@/lib/unifiedMapStyle';
@@ -59,18 +61,31 @@ function getPinColor(
   return UNIFIED_MAP_COLORS.sitter;
 }
 
-function getMarkerSvgUrl(
+export function getMarkerSvgUrl(
   item: UnifiedMapListing,
   selected: boolean,
-  privacyMode: 'public' | 'admin'
+  privacyMode: 'public' | 'admin',
+  count: number = 1
 ): string {
   const fill = getPinColor(item.layer, item.pinColor, item.source);
   if (privacyMode === 'public' && (item.layer === 'lost' || item.layer === 'sitter')) {
-    return getRoundPrivacyBadgeSvgUrl(fill, item.layer, selected);
+    return getRoundPrivacyBadgeSvgUrl(fill, item.layer, selected, count);
   }
-  const scale = selected ? 1.2 : 1;
+  const scale = selected ? 1.18 : 1;
   const stroke = selected ? '#191919' : '#FFFFFF';
   const strokeW = selected ? '2.5' : '2';
+  if (count > 1) {
+    const label = count > 99 ? '99+' : String(count);
+    const fontSize = label.length > 2 ? '8.5' : '10.5';
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 42" width="${Math.round(36 * scale)}" height="${Math.round(42 * scale)}">
+        <path d="M18 2C9.7 2 3 8.7 3 17c0 10.6 15 23 15 23s15-12.4 15-23C33 8.7 26.3 2 18 2z" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>
+        <circle cx="18" cy="17" r="10" fill="#FFFFFF"/>
+        <text x="18" y="17.2" font-family="Inter,Arial,sans-serif" font-size="${fontSize}" font-weight="800" text-anchor="middle" dominant-baseline="central" fill="${fill}">${label}</text>
+      </svg>
+    `.trim();
+    return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  }
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 42" width="${Math.round(32 * scale)}" height="${Math.round(38 * scale)}">
       <path d="M18 2C9.7 2 3 8.7 3 17c0 10.6 15 23 15 23s15-12.4 15-23C33 8.7 26.3 2 18 2z" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>
@@ -82,28 +97,49 @@ function getMarkerSvgUrl(
 
 function MapViewportController({
   items,
+  spots,
   searchCoords,
   searchRadiusMiles,
   selectedItem,
   highlightedId,
   onSelectItem,
   onGoogleGeocodeReady,
+  onZoomChanged,
   privacyMode = 'public',
   showPrivacyCircles = true,
   showAdoptPrivacyCircles = true,
 }: {
   items: UnifiedMapListing[];
+  spots: MapSpotGroup[];
   searchCoords: { lat: number; lng: number } | null;
   searchRadiusMiles: number;
   selectedItem: UnifiedMapListing | null;
   highlightedId: string | null;
   onSelectItem: (item: UnifiedMapListing | null) => void;
   onGoogleGeocodeReady?: UnifiedPetMapCanvasProps['onGoogleGeocodeReady'];
+  onZoomChanged?: (zoom: number) => void;
   privacyMode?: 'public' | 'admin';
   showPrivacyCircles?: boolean;
   showAdoptPrivacyCircles?: boolean;
 }) {
   const map = useMap();
+
+  useEffect(() => {
+    if (!map || !onZoomChanged || typeof window === 'undefined' || !window.google?.maps) return;
+    const syncZoom = () => {
+      const z = map.getZoom();
+      if (typeof z === 'number' && Number.isFinite(z)) {
+        onZoomChanged(z);
+      }
+    };
+    syncZoom();
+    const zListener = map.addListener('zoom_changed', syncZoom);
+    const idleListener = map.addListener('idle', syncZoom);
+    return () => {
+      window.google.maps.event.removeListener(zListener);
+      window.google.maps.event.removeListener(idleListener);
+    };
+  }, [map, onZoomChanged]);
 
   // Register client-side Maps JS Geocoder as seamless fallback for HTTP-referrer-restricted keys
   useEffect(() => {
@@ -195,18 +231,24 @@ function MapViewportController({
     const entries: Array<{ circle: google.maps.Circle; lat: number }> = [];
     const currentZoom = map.getZoom();
 
-    for (const item of items) {
-      if (item.lat === null || item.lng === null) continue;
-      if (item.layer === 'adopt' && (!showAdoptPrivacyCircles || item.source === 'rescuegroups')) {
+    for (const spot of spots) {
+      const primary =
+        (selectedItem && spot.items.find((i) => i.id === selectedItem.id)) ||
+        (highlightedId && spot.items.find((i) => i.id === highlightedId)) ||
+        spot.items[0];
+      if (!primary) continue;
+      if (primary.layer === 'adopt' && (!showAdoptPrivacyCircles || primary.source === 'rescuegroups')) {
         continue;
       }
 
-      const isActive = selectedItem?.id === item.id || highlightedId === item.id;
-      const privacyColor = getPinColor(item.layer, item.pinColor, item.source);
+      const isActive = spot.items.some(
+        (i) => i.id === selectedItem?.id || i.id === highlightedId
+      );
+      const privacyColor = getPinColor(primary.layer, primary.pinColor, primary.source);
       const areaCircle = new window.google.maps.Circle({
         map,
-        center: { lat: item.lat, lng: item.lng },
-        radius: getVisiblePrivacyCircleRadiusMeters(item.lat, currentZoom, HALF_MILE_METERS),
+        center: { lat: spot.lat, lng: spot.lng },
+        radius: getVisiblePrivacyCircleRadiusMeters(spot.lat, currentZoom, HALF_MILE_METERS),
         fillColor: privacyColor,
         fillOpacity: isActive ? 0.34 : 0.24,
         strokeColor: privacyColor,
@@ -215,8 +257,8 @@ function MapViewportController({
         clickable: true,
         zIndex: isActive ? 40 : 5,
       });
-      areaCircle.addListener('click', () => onSelectItem(item));
-      entries.push({ circle: areaCircle, lat: item.lat });
+      areaCircle.addListener('click', () => onSelectItem(primary));
+      entries.push({ circle: areaCircle, lat: spot.lat });
     }
 
     const zoomListener = map.addListener('zoom_changed', () => {
@@ -233,7 +275,7 @@ function MapViewportController({
         entry.circle.setMap(null);
       }
     };
-  }, [map, items, selectedItem, highlightedId, onSelectItem, privacyMode, showPrivacyCircles, showAdoptPrivacyCircles]);
+  }, [map, spots, selectedItem, highlightedId, onSelectItem, privacyMode, showPrivacyCircles, showAdoptPrivacyCircles]);
 
   return null;
 }
@@ -262,12 +304,16 @@ export default function UnifiedPetMapCanvas({
   showAdoptPrivacyCircles = true,
   geocodeMissingCities = false,
   citySearchFallback,
-  staggerOverlappingCoords = false,
+  staggerOverlappingCoords = true,
   fallbackRadialSearchCoords = false,
   legendItems,
 }: UnifiedPetMapCanvasProps) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-  const [geocodedItems, setGeocodedItems] = useState<UnifiedMapListing[] | null>(null);
+  const [geocodedState, setGeocodedState] = useState<{
+    source: UnifiedMapListing[];
+    resolved: UnifiedMapListing[];
+  } | null>(null);
+  const [mapZoom, setMapZoom] = useState<number>(searchCoords ? 10 : 8);
 
   useEffect(() => {
     if (!geocodeMissingCities) {
@@ -275,7 +321,7 @@ export default function UnifiedPetMapCanvas({
     }
     let active = true;
     resolveMissingCityCoordinates(items, citySearchFallback).then((next) => {
-      if (active) setGeocodedItems(next);
+      if (active) setGeocodedState({ source: items, resolved: next });
     });
     return () => {
       active = false;
@@ -283,17 +329,18 @@ export default function UnifiedPetMapCanvas({
   }, [geocodeMissingCities, items, citySearchFallback]);
 
   const resolvedItems = useMemo(() => {
-    let base = geocodeMissingCities && geocodedItems ? geocodedItems : items;
+    let base =
+      geocodeMissingCities && geocodedState?.source === items ? geocodedState.resolved : items;
     if (fallbackRadialSearchCoords && searchCoords) {
       base = applyRadialSearchFallback(base, searchCoords);
     }
-    if (staggerOverlappingCoords && !geocodeMissingCities) {
+    if (staggerOverlappingCoords) {
       base = staggerOverlappingCoordinates(base);
     }
     return base;
   }, [
     geocodeMissingCities,
-    geocodedItems,
+    geocodedState,
     items,
     fallbackRadialSearchCoords,
     searchCoords,
@@ -304,6 +351,16 @@ export default function UnifiedPetMapCanvas({
     if (!selectedItem) return null;
     return resolvedItems.find((i) => i.id === selectedItem.id) ?? selectedItem;
   }, [resolvedItems, selectedItem]);
+
+  const spots = useMemo(
+    () => groupOverlappingMapSpots(resolvedItems, mapZoom, 22),
+    [resolvedItems, mapZoom]
+  );
+
+  const activeSpot = useMemo(() => {
+    if (!resolvedSelectedItem) return null;
+    return spots.find((s) => s.items.some((i) => i.id === resolvedSelectedItem.id)) ?? null;
+  }, [spots, resolvedSelectedItem]);
 
   const circlesEnabled = showPrivacyCircles ?? privacyMode === 'public';
 
@@ -334,40 +391,78 @@ export default function UnifiedPetMapCanvas({
         >
           <MapViewportController
             items={resolvedItems}
+            spots={spots}
             searchCoords={searchCoords}
             searchRadiusMiles={searchRadiusMiles}
             selectedItem={resolvedSelectedItem}
             highlightedId={highlightedId}
             onSelectItem={onSelectItem}
             onGoogleGeocodeReady={onGoogleGeocodeReady}
+            onZoomChanged={setMapZoom}
             privacyMode={privacyMode}
             showPrivacyCircles={circlesEnabled}
             showAdoptPrivacyCircles={showAdoptPrivacyCircles}
           />
 
-          {resolvedItems.map((item) => {
-            if (item.lat === null || item.lng === null) return null;
-            const isSelected = resolvedSelectedItem?.id === item.id || highlightedId === item.id;
-            const isRoundBadge = privacyMode === 'public' && (item.layer === 'lost' || item.layer === 'sitter');
-            const iconWidth = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 36 : 30;
-            const iconHeight = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 42 : 36;
+          {spots.map((spot) => {
+            const spotCount = spot.items.length;
+            const primaryItem =
+              (resolvedSelectedItem && spot.items.find((i) => i.id === resolvedSelectedItem.id)) ||
+              (highlightedId && spot.items.find((i) => i.id === highlightedId)) ||
+              spot.items[0];
+            const isSelected = spot.items.some(
+              (i) => i.id === resolvedSelectedItem?.id || i.id === highlightedId
+            );
+            const isRoundBadge =
+              privacyMode === 'public' && (primaryItem.layer === 'lost' || primaryItem.layer === 'sitter');
+            const iconWidth = isRoundBadge
+              ? spotCount > 1
+                ? isSelected
+                  ? 44
+                  : 38
+                : isSelected
+                ? 38
+                : 32
+              : spotCount > 1
+              ? isSelected
+                ? 42
+                : 36
+              : isSelected
+              ? 36
+              : 30;
+            const iconHeight = isRoundBadge
+              ? iconWidth
+              : spotCount > 1
+              ? isSelected
+                ? 48
+                : 42
+              : isSelected
+              ? 42
+              : 36;
             return (
               <Marker
-                key={item.id}
-                position={{ lat: item.lat, lng: item.lng }}
-                onClick={() => onSelectItem(item)}
-                zIndex={isSelected ? 500 : 10}
+                key={spot.id}
+                position={{ lat: spot.lat, lng: spot.lng }}
+                title={
+                  spotCount > 1
+                    ? `${spotCount} ${primaryItem.layer === 'sitter' ? 'sitters' : 'pets'} at this location`
+                    : primaryItem.title
+                }
+                onClick={() => onSelectItem(primaryItem)}
+                zIndex={isSelected ? 500 : spotCount > 1 ? 30 : 10}
                 icon={{
-                  url: getMarkerSvgUrl(item, isSelected, privacyMode),
-                  scaledSize: (typeof window !== 'undefined' && window.google?.maps?.Size
-                    ? new window.google.maps.Size(iconWidth, iconHeight)
-                    : undefined),
-                  anchor: (typeof window !== 'undefined' && window.google?.maps?.Point
-                    ? new window.google.maps.Point(
-                        Math.round(iconWidth / 2),
-                        isRoundBadge ? Math.round(iconHeight / 2) : iconHeight
-                      )
-                    : undefined),
+                  url: getMarkerSvgUrl(primaryItem, isSelected, privacyMode, spotCount),
+                  scaledSize:
+                    typeof window !== 'undefined' && window.google?.maps?.Size
+                      ? new window.google.maps.Size(iconWidth, iconHeight)
+                      : undefined,
+                  anchor:
+                    typeof window !== 'undefined' && window.google?.maps?.Point
+                      ? new window.google.maps.Point(
+                          Math.round(iconWidth / 2),
+                          isRoundBadge ? Math.round(iconHeight / 2) : iconHeight
+                        )
+                      : undefined,
                 }}
               />
             );
@@ -375,10 +470,100 @@ export default function UnifiedPetMapCanvas({
 
           {resolvedSelectedItem && resolvedSelectedItem.lat !== null && resolvedSelectedItem.lng !== null && (
             <InfoWindow
-              position={{ lat: resolvedSelectedItem.lat, lng: resolvedSelectedItem.lng }}
+              position={{
+                lat: activeSpot?.lat ?? resolvedSelectedItem.lat,
+                lng: activeSpot?.lng ?? resolvedSelectedItem.lng,
+              }}
               onCloseClick={() => onSelectItem(null)}
             >
-              <div className="max-w-[230px] p-1 text-left font-sans" data-testid="unified-map-infowindow">
+              <div className="max-w-[245px] p-1 text-left font-sans" data-testid="unified-map-infowindow">
+                {activeSpot && activeSpot.items.length > 1 && (
+                  <div
+                    className="mb-2 pb-2 border-b border-[#E8DDD4]"
+                    data-testid="unified-map-spot-switcher"
+                  >
+                    <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                      <span
+                        className="text-[11px] font-extrabold text-[#3C2415]"
+                        data-testid="unified-map-spot-count"
+                      >
+                        {activeSpot.items.length}{' '}
+                        {resolvedSelectedItem.layer === 'sitter' ? 'sitters' : 'pets'} near here
+                      </span>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label="Previous listing at this location"
+                          data-testid="unified-map-spot-prev"
+                          onClick={() => {
+                            const idx = activeSpot.items.findIndex(
+                              (i) => i.id === resolvedSelectedItem.id
+                            );
+                            const prev =
+                              activeSpot.items[
+                                (idx - 1 + activeSpot.items.length) % activeSpot.items.length
+                              ];
+                            onSelectItem(prev);
+                          }}
+                          className="w-5 h-5 rounded-full border border-[#DFC9B4] bg-[#FDFAF7] hover:bg-[#FAF3EC] text-[#3C2415] font-bold text-xs inline-flex items-center justify-center cursor-pointer"
+                        >
+                          ‹
+                        </button>
+                        <span className="text-[10px] font-bold text-[#6B5646] tabular-nums">
+                          {activeSpot.items.findIndex((i) => i.id === resolvedSelectedItem.id) + 1}/
+                          {activeSpot.items.length}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Next listing at this location"
+                          data-testid="unified-map-spot-next"
+                          onClick={() => {
+                            const idx = activeSpot.items.findIndex(
+                              (i) => i.id === resolvedSelectedItem.id
+                            );
+                            const next = activeSpot.items[(idx + 1) % activeSpot.items.length];
+                            onSelectItem(next);
+                          }}
+                          className="w-5 h-5 rounded-full border border-[#DFC9B4] bg-[#FDFAF7] hover:bg-[#FAF3EC] text-[#3C2415] font-bold text-xs inline-flex items-center justify-center cursor-pointer"
+                        >
+                          ›
+                        </button>
+                      </div>
+                    </div>
+                    <div
+                      className="max-h-[112px] overflow-y-auto space-y-1 pr-0.5"
+                      data-testid="unified-map-spot-list"
+                    >
+                      {activeSpot.items.map((entry) => {
+                        const isCurrent = entry.id === resolvedSelectedItem.id;
+                        return (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            data-testid={`unified-map-spot-item-${entry.id}`}
+                            onClick={() => onSelectItem(entry)}
+                            className={`w-full text-left px-2 py-1 rounded-lg text-[11px] flex items-center justify-between gap-1.5 transition-colors cursor-pointer border ${
+                              isCurrent
+                                ? 'bg-[#3C2415] text-white border-[#3C2415] font-bold'
+                                : 'bg-[#FDFAF7] hover:bg-[#FAF3EC] text-[#3C2415] border-[#E8DDD4] font-semibold'
+                            }`}
+                          >
+                            <span className="truncate">{entry.title}</span>
+                            {entry.species && (
+                              <span
+                                className={`text-[9px] uppercase shrink-0 ${
+                                  isCurrent ? 'text-white/80' : 'text-[#6B5646]'
+                                }`}
+                              >
+                                {entry.species}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 {resolvedSelectedItem.photo && (
                   <img
                     src={resolvedSelectedItem.photo}

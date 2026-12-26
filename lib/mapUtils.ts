@@ -1,8 +1,8 @@
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
 /**
- * Computes staggered coordinates when multiple listings share identical shelter or city coordinates
- * so pins remain individually clickable instead of stacking on a single point.
+ * Computes staggered golden-angle spiral coordinates when multiple listings share identical
+ * shelter or neighborhood coordinates so co-located pins spread within ~0.35 miles without wrapping.
  */
 export function staggerOverlappingCoordinates(items: UnifiedMapListing[]): UnifiedMapListing[] {
   const seen = new Map<string, number>();
@@ -12,14 +12,84 @@ export function staggerOverlappingCoordinates(items: UnifiedMapListing[]): Unifi
     const count = seen.get(key) ?? 0;
     seen.set(key, count + 1);
     if (count === 0) return item;
-    const offsetLat = (count % 5) * 0.0008 - 0.0016;
-    const offsetLng = Math.floor((count % 25) / 5) * 0.0008 - 0.0016;
+    // Golden-angle spiral (~137.508 deg) capped inside ~0.35 miles so 25+ pets never wrap onto pin #1
+    const angle = count * 2.39996323;
+    const radiusDeg = Math.min(0.005, 0.0018 * Math.sqrt(count));
+    const cosLat = Math.max(0.2, Math.cos((item.lat * Math.PI) / 180));
     return {
       ...item,
-      lat: item.lat + offsetLat,
-      lng: item.lng + offsetLng,
+      lat: Number((item.lat + radiusDeg * Math.sin(angle)).toFixed(5)),
+      lng: Number((item.lng + (radiusDeg * Math.cos(angle)) / cosLat).toFixed(5)),
     };
   });
+}
+
+export interface MapSpotGroup {
+  id: string;
+  lat: number;
+  lng: number;
+  items: UnifiedMapListing[];
+}
+
+function latLngToWorldPixels(lat: number, lng: number, zoom: number): { x: number; y: number } {
+  const z = Number.isFinite(zoom) ? Math.max(1, Math.min(20, zoom)) : 10;
+  const scale = 256 * Math.pow(2, z);
+  const x = ((lng + 180) / 360) * scale;
+  const sinLat = Math.min(0.9999, Math.max(-0.9999, Math.sin((lat * Math.PI) / 180)));
+  const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+  return { x, y };
+}
+
+/**
+ * Groups nearby markers of the same visual pin bucket that fall within `thresholdPx` on screen
+ * at the current map zoom so co-located pets/sitters render a count badge and open a multi-item
+ * InfoWindow list instead of hiding behind the top pin.
+ */
+export function groupOverlappingMapSpots(
+  items: UnifiedMapListing[],
+  zoom: number,
+  thresholdPx: number = 22
+): MapSpotGroup[] {
+  const groups: Array<MapSpotGroup & { px: number; py: number; bucket: string }> = [];
+  const threshSq = thresholdPx * thresholdPx;
+
+  for (const item of items) {
+    if (item.lat === null || item.lng === null) continue;
+    const { x, y } = latLngToWorldPixels(item.lat, item.lng, zoom);
+    const bucket = `${item.layer}|${item.pinColor || ''}|${item.source === 'rescuegroups' ? 'rg' : 'local'}`;
+
+    let matched: (typeof groups)[number] | undefined;
+    for (const g of groups) {
+      if (g.bucket !== bucket) continue;
+      const dx = g.px - x;
+      const dy = g.py - y;
+      if (dx * dx + dy * dy <= threshSq) {
+        matched = g;
+        break;
+      }
+    }
+
+    if (matched) {
+      matched.items.push(item);
+    } else {
+      groups.push({
+        id: `spot-${item.id}`,
+        lat: item.lat,
+        lng: item.lng,
+        px: x,
+        py: y,
+        bucket,
+        items: [item],
+      });
+    }
+  }
+
+  return groups.map(({ id, lat, lng, items: spotItems }) => ({
+    id,
+    lat,
+    lng,
+    items: spotItems,
+  }));
 }
 
 /**

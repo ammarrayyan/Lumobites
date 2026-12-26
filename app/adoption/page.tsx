@@ -623,6 +623,9 @@ function AdoptionContent() {
           description: p.description,
           temperament: p.temperament,
           city: p.city,
+          latitude: p.latitude ?? p.lat ?? null,
+          longitude: p.longitude ?? p.lng ?? null,
+          updated_at: p.updated_at || p.created_at || null,
           source: 'lumo_bites' as const,
           status: p.status
         }));

@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 import { extractAdoptionMeta, packAdoptionDescription, ADOPTION_META_START } from '@/lib/adoptionMetaHelper';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
-import { sanitizePublicCity } from '@/lib/mapPrivacy';
+import { coarsenCoordinates, sanitizePublicCity } from '@/lib/mapPrivacy';
 
 async function processPhotoUrls(incomingUrls: string[]): Promise<string[]> {
   if (!incomingUrls || !Array.isArray(incomingUrls)) return [];
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
     const shelter_id = searchParams.get('shelter_id');
     const status = searchParams.get('status');
 
-    let query = supabaseAdmin.from('adoption_pets').select('*, shelters(id, org_name, phone, email, website, org_photo_url, is_paused, subscription_status, trial_end)');
+    let query = supabaseAdmin.from('adoption_pets').select('*, shelters(id, org_name, phone, email, website, org_photo_url, is_paused, subscription_status, trial_end, lat, lng, city, state)');
 
     if (id) {
       query = query.eq('id', id);
@@ -127,9 +127,14 @@ export async function GET(request: NextRequest) {
       return true;
     }).map((p: any) => {
       const meta = extractAdoptionMeta(p);
-      const { zip, shelters, ...restPet } = p;
+      const { zip, shelters, latitude: rawPetLat, longitude: rawPetLng, ...restPet } = p;
       const shelterEmailLower = shelters?.email ? String(shelters.email).toLowerCase().trim() : '';
       const isOwnShelter = !!(verifiedEmail && shelterEmailLower && shelterEmailLower === verifiedEmail);
+      const coarse = coarsenCoordinates(
+        `adopt-${p.id}`,
+        shelters?.lat ?? rawPetLat ?? null,
+        shelters?.lng ?? rawPetLng ?? null
+      );
 
       const safeShelter = shelters
         ? {
@@ -146,7 +151,9 @@ export async function GET(request: NextRequest) {
 
       return {
         ...restPet,
-        city: sanitizePublicCity(p.city) || p.city,
+        latitude: coarse?.lat ?? null,
+        longitude: coarse?.lng ?? null,
+        city: sanitizePublicCity(p.city || [shelters?.city, shelters?.state].filter(Boolean).join(', ')) || p.city,
         shelters: safeShelter,
         is_own_shelter: isOwnShelter,
         ...(isAdmin || isOwnShelter ? { zip, adopted_by_email: meta.adoptedByEmail, adopted_at: meta.adoptedAt, review_sent: meta.reviewSent } : {}),

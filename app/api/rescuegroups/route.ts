@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { coarsenCoordinates, sanitizePublicCity } from '@/lib/mapPrivacy';
 
 function decodeHTMLEntities(text: string) {
   if (!text) return text;
@@ -218,6 +219,18 @@ export async function GET(request: NextRequest) {
         finalUrl = `https://www.google.com/search?q=${encodeURIComponent(`"${attrs.name}" adopt "${orgName}" ${city}`)}`;
       }
 
+      const rawOrgLat =
+        org?.attributes?.lat !== undefined && org?.attributes?.lat !== null
+          ? Number(org.attributes.lat)
+          : null;
+      const rawOrgLng =
+        org?.attributes?.lon !== undefined && org?.attributes?.lon !== null
+          ? Number(org.attributes.lon)
+          : null;
+      const coarse = coarsenCoordinates(`rg-${animal.id}`, rawOrgLat, rawOrgLng);
+      const cityRaw = [org?.attributes?.city, org?.attributes?.state].filter(Boolean).join(', ');
+      const cleanCity = sanitizePublicCity(cityRaw) || city;
+
       return {
         id: animal.id,
         name: petName,
@@ -230,9 +243,9 @@ export async function GET(request: NextRequest) {
         shelter_name: orgName,
         url: finalUrl,
         description: description,
-        city: city,
-        lat: org?.attributes?.lat,
-        lng: org?.attributes?.lon,
+        city: cleanCity,
+        lat: coarse?.lat ?? null,
+        lng: coarse?.lng ?? null,
         updated_at: attrs.updatedDate || null,
         tracker_image_url: attrs.trackerimageUrl
       };
