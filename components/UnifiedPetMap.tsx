@@ -90,11 +90,23 @@ export default function UnifiedPetMap({
   const [requestedRadius, setRequestedRadius] = useState<number>(Math.min(100, initialRadius));
   const [appliedRadius, setAppliedRadius] = useState<number>(Math.min(100, initialRadius));
   const [widenedFrom, setWidenedFrom] = useState<number | null>(null);
-  const [rawItems, setRawItems] = useState<UnifiedMapListing[]>([]);
+  const [baseItems, setBaseItems] = useState<UnifiedMapListing[]>([]);
+  const [rgItems, setRgItems] = useState<UnifiedMapListing[]>([]);
   const [selectedItem, setSelectedItem] = useState<UnifiedMapListing | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [rgLoadedKey, setRgLoadedKey] = useState<string | null>(null);
   const [showMobileBackToMap, setShowMobileBackToMap] = useState(false);
+
+  // RescueGroups items exist ONLY while the Adopt layer is active; All/Lost/Sitters see baseItems only
+  const rawItems = useMemo(
+    () => (activeLayer === 'adopt' ? [...baseItems, ...rgItems] : baseItems),
+    [activeLayer, baseItems, rgItems]
+  );
+
+  const baseItemsRef = useRef<UnifiedMapListing[]>(baseItems);
+  useEffect(() => {
+    baseItemsRef.current = baseItems;
+  }, [baseItems]);
 
   const filtersRef = useRef<UnifiedMapFiltersState>(filters);
   useEffect(() => {
@@ -108,7 +120,20 @@ export default function UnifiedPetMap({
     radius: number;
     autoWiden: boolean;
   } | null>(null);
-  const rgCacheRef = useRef<Map<string, UnifiedMapListing[]>>(new Map());
+  const baseQueryRef = useRef<{
+    lat: number | null;
+    lng: number | null;
+    q: string;
+    radius: number;
+    autoWiden: boolean;
+  } | null>(null);
+  const baseMetaRef = useRef<{ appliedRadius: number; widenedFrom: number | null } | null>(null);
+  const rgCacheRef = useRef<
+    Map<
+      string,
+      { items: UnifiedMapListing[]; appliedRadius: number; widenedFrom: number | null }
+    >
+  >(new Map());
   const requestSeqRef = useRef(0);
 
   const buildQueryKey = useCallback(
@@ -235,9 +260,13 @@ export default function UnifiedPetMap({
       const r = Math.min(100, Math.max(5, opts.radius ?? requestedRadius));
       const qTrim = (opts.q || '').trim();
       if (opts.lat == null && opts.lng == null && !qTrim) {
-        setRawItems([]);
+        setBaseItems([]);
+        setRgItems([]);
+        setRgLoadedKey(null);
         setHasSearched(false);
         lastQueryRef.current = null;
+        baseQueryRef.current = null;
+        baseMetaRef.current = null;
         return;
       }
 
@@ -256,6 +285,9 @@ export default function UnifiedPetMap({
         autoWiden: opts.autoWiden !== false,
       };
       lastQueryRef.current = queryObj;
+      if (!wantRg || !baseQueryRef.current) {
+        baseQueryRef.current = queryObj;
+      }
 
       const reqId = ++requestSeqRef.current;
       setIsLoading(true);
@@ -285,6 +317,13 @@ export default function UnifiedPetMap({
           const data = await res.json();
           const fetchedRadius = Math.min(100, data.appliedRadius || r);
           const nextItems: UnifiedMapListing[] = Array.isArray(data.items) ? data.items : [];
+          const requestedKey = buildQueryKey({
+            lat: queryObj.lat,
+            lng: queryObj.lng,
+            q: queryObj.q,
+            radius: r,
+            adoptFilters: af,
+          });
           const resolvedKey = buildQueryKey({
             lat: queryObj.lat,
             lng: queryObj.lng,
@@ -294,21 +333,34 @@ export default function UnifiedPetMap({
           });
           lastQueryRef.current = { ...queryObj, radius: fetchedRadius };
 
+          const nonRg = nextItems.filter((i) => i.source !== 'rescuegroups');
           if (wantRg) {
             const rgOnly = nextItems.filter((i) => i.source === 'rescuegroups');
-            rgCacheRef.current.set(resolvedKey, rgOnly);
-            setRgLoadedKey(resolvedKey);
-            setRawItems(nextItems);
-          } else {
-            const cachedRg = rgCacheRef.current.get(resolvedKey);
-            if (cachedRg && cachedRg.length > 0) {
-              const nonRg = nextItems.filter((i) => i.source !== 'rescuegroups');
-              setRawItems([...nonRg, ...cachedRg]);
-              setRgLoadedKey(resolvedKey);
-            } else {
-              setRawItems(nextItems);
-              setRgLoadedKey(null);
+            const entry = {
+              items: rgOnly,
+              appliedRadius: fetchedRadius,
+              widenedFrom: data.widenedFrom ?? null,
+            };
+            rgCacheRef.current.set(requestedKey, entry);
+            rgCacheRef.current.set(resolvedKey, entry);
+            if (baseItemsRef.current.length === 0) {
+              setBaseItems(nonRg);
+              baseMetaRef.current = {
+                appliedRadius: fetchedRadius,
+                widenedFrom: data.widenedFrom ?? null,
+              };
             }
+            setRgLoadedKey(resolvedKey);
+            setRgItems(rgOnly);
+          } else {
+            setBaseItems(nonRg);
+            baseMetaRef.current = {
+              appliedRadius: fetchedRadius,
+              widenedFrom: data.widenedFrom ?? null,
+            };
+            baseQueryRef.current = { ...queryObj, radius: fetchedRadius };
+            setRgItems([]);
+            setRgLoadedKey(null);
           }
 
           setAppliedRadius(fetchedRadius);
@@ -538,7 +590,8 @@ export default function UnifiedPetMap({
 
   const counts = useMemo(() => {
     return {
-      all: itemsAfterExtraFilters.length,
+      // "All" counts only Lost + Sitters + local shelter pets (never RescueGroups)
+      all: itemsAfterExtraFilters.filter((i) => i.source !== 'rescuegroups').length,
       lost: itemsAfterExtraFilters.filter((i) => i.layer === 'lost').length,
       adopt: itemsAfterExtraFilters.filter((i) => i.layer === 'adopt').length,
       sitter: itemsAfterExtraFilters.filter((i) => i.layer === 'sitter').length,
@@ -667,7 +720,14 @@ export default function UnifiedPetMap({
       ).map((tab) => {
         const isSelected = activeLayer === tab.key;
         const isAdoptChipLoading = tab.key === 'adopt' && isLoadingRg;
-        const isEmpty = hasSearched && tab.key !== 'all' && tab.count === 0 && !isAdoptChipLoading;
+        const hideUnloadedZeroAdoptCount =
+          tab.key === 'adopt' && !isSelected && !isAdoptChipLoading && tab.count === 0;
+        const isEmpty =
+          hasSearched &&
+          tab.key !== 'all' &&
+          tab.count === 0 &&
+          !isAdoptChipLoading &&
+          !hideUnloadedZeroAdoptCount;
         return (
           <button
             key={tab.key}
@@ -675,8 +735,27 @@ export default function UnifiedPetMap({
             onClick={() => {
               setActiveLayer(tab.key);
               setSelectedItem(null);
-              if (tab.key === 'adopt' && hasSearched && lastQueryRef.current) {
-                const q = lastQueryRef.current;
+              if (tab.key !== 'adopt') {
+                if (isLoadingRg) {
+                  requestSeqRef.current += 1;
+                  setIsLoading(false);
+                  setIsLoadingRg(false);
+                }
+                setRgItems([]);
+                setRgLoadedKey(null);
+                if (baseMetaRef.current) {
+                  const baseR = baseMetaRef.current.appliedRadius;
+                  setAppliedRadius(baseR);
+                  setWidenedFrom(baseMetaRef.current.widenedFrom);
+                  setFilters((prev) =>
+                    prev.distanceMiles === baseR ? prev : { ...prev, distanceMiles: baseR }
+                  );
+                }
+                return;
+              }
+
+              const q = baseQueryRef.current ?? lastQueryRef.current;
+              if (q) {
                 const af = {
                   species: filtersRef.current.adoptSpecies,
                   age: filtersRef.current.adoptAge,
@@ -687,9 +766,17 @@ export default function UnifiedPetMap({
                 if (rgLoadedKey !== key) {
                   const cachedRg = rgCacheRef.current.get(key);
                   if (cachedRg) {
-                    setRawItems((prev) => [...prev.filter((i) => i.source !== 'rescuegroups'), ...cachedRg]);
+                    setRgItems(cachedRg.items);
                     setRgLoadedKey(key);
+                    setAppliedRadius(cachedRg.appliedRadius);
+                    setWidenedFrom(cachedRg.widenedFrom);
+                    setFilters((prev) =>
+                      prev.distanceMiles === cachedRg.appliedRadius
+                        ? prev
+                        : { ...prev, distanceMiles: cachedRg.appliedRadius }
+                    );
                   } else {
+                    setRgItems([]);
                     fetchListings({ ...q, includeRescueGroups: true, adoptFilters: af });
                   }
                 }
@@ -706,7 +793,7 @@ export default function UnifiedPetMap({
           >
             {tab.dot && <span className={`w-2 h-2 rounded-full ${tab.dot}`} />}
             <span>{tab.label}</span>
-            {hasSearched && (
+            {hasSearched && !hideUnloadedZeroAdoptCount && (
               <span
                 data-testid={isAdoptChipLoading ? 'adopt-count-loading' : undefined}
                 className={`text-[11px] inline-flex items-center gap-0.5 ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}
@@ -765,15 +852,23 @@ export default function UnifiedPetMap({
                   adoptFilters: nextAdoptFilters,
                 });
               }
-            } else if (adoptServerFilterChanged && activeLayer === 'adopt' && hasSearched && lastQueryRef.current) {
-              const q = lastQueryRef.current;
+            } else if (adoptServerFilterChanged && activeLayer === 'adopt' && hasSearched && (baseQueryRef.current ?? lastQueryRef.current)) {
+              const q = (baseQueryRef.current ?? lastQueryRef.current)!;
               const key = buildQueryKey({ ...q, adoptFilters: nextAdoptFilters });
               if (rgLoadedKey !== key) {
                 const cachedRg = rgCacheRef.current.get(key);
                 if (cachedRg) {
-                  setRawItems((prev) => [...prev.filter((i) => i.source !== 'rescuegroups'), ...cachedRg]);
+                  setRgItems(cachedRg.items);
                   setRgLoadedKey(key);
+                  setAppliedRadius(cachedRg.appliedRadius);
+                  setWidenedFrom(cachedRg.widenedFrom);
+                  setFilters((prev) =>
+                    prev.distanceMiles === cachedRg.appliedRadius
+                      ? prev
+                      : { ...prev, distanceMiles: cachedRg.appliedRadius }
+                  );
                 } else {
+                  setRgItems([]);
                   fetchListings({
                     ...q,
                     includeRescueGroups: true,

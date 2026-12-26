@@ -964,4 +964,180 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
       sex: 'male',
     });
   });
+
+  test('All -> Adopt -> All -> Adopt isolates RescueGroups strictly to Adopt and restores identical counts and pins each cycle', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+
+    const baseOnly = [
+      MOCK_ITEMS[0], // lost-1
+      MOCK_ITEMS[2], // sitter-1
+    ];
+    const rgOnly = [
+      {
+        id: 'rg-cycle-1',
+        layer: 'adopt' as const,
+        title: 'Mochi',
+        subtitle: 'Calico • Derby Rescue',
+        species: 'cat',
+        status: 'available',
+        city: 'Louisville, KY',
+        lat: 38.254,
+        lng: -85.755,
+        distance: 2.1,
+        photo: '',
+        href: 'https://www.rescuegroups.org/animals/7001',
+        externalHref: true,
+        actionLabel: 'Meet this pet',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        isApproximateLocation: true,
+        shelterName: 'Derby Rescue',
+        source: 'rescuegroups' as const,
+        age: 'Young',
+        size: 'Small',
+        sex: 'Female',
+      },
+      {
+        id: 'rg-cycle-2',
+        layer: 'adopt' as const,
+        title: 'Buster',
+        subtitle: 'Hound • Derby Rescue',
+        species: 'dog',
+        status: 'available',
+        city: 'Louisville, KY',
+        lat: 38.259,
+        lng: -85.762,
+        distance: 3.4,
+        photo: '',
+        href: 'https://www.rescuegroups.org/animals/7002',
+        externalHref: true,
+        actionLabel: 'Meet this pet',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        isApproximateLocation: true,
+        shelterName: 'Derby Rescue',
+        source: 'rescuegroups' as const,
+        age: 'Adult',
+        size: 'Medium',
+        sex: 'Male',
+      },
+      {
+        id: 'rg-cycle-3',
+        layer: 'adopt' as const,
+        title: 'Nala',
+        subtitle: 'Tabby • Derby Rescue',
+        species: 'cat',
+        status: 'available',
+        city: 'Louisville, KY',
+        lat: 38.248,
+        lng: -85.749,
+        distance: 4.0,
+        photo: '',
+        href: 'https://www.rescuegroups.org/animals/7003',
+        externalHref: true,
+        actionLabel: 'Meet this pet',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        isApproximateLocation: true,
+        shelterName: 'Derby Rescue',
+        source: 'rescuegroups' as const,
+        age: 'Adult',
+        size: 'Small',
+        sex: 'Female',
+      },
+    ];
+
+    let releaseFirstRg: (() => void) | null = null;
+    let firstRg = true;
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585, city: 'Louisville', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const includeRg = url.searchParams.get('include_rg') === '1';
+      if (includeRg && firstRg) {
+        firstRg = false;
+        await new Promise<void>((resolve) => {
+          releaseFirstRg = resolve;
+        });
+      }
+      const items = includeRg ? [...baseOnly, ...rgOnly] : baseOnly;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: 25,
+          widenedFrom: null,
+          maxRadiusCap: 100,
+          rescueGroupsLoaded: includeRg,
+          items,
+          counts: {
+            lost: 1,
+            adopt: includeRg ? 3 : 0,
+            sitter: 1,
+            total: items.length,
+          },
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
+
+    // 1. Initial All: 2 base items (1 Lost + 1 Sitter), zero RescueGroups, Adopt chip does not mislead with "(0)"
+    await expect(page.getByTestId('unified-map-layer-all')).toContainText('(2)');
+    await expect(page.getByTestId('unified-map-layer-lost')).toContainText('(1)');
+    await expect(page.getByTestId('unified-map-layer-sitter')).toContainText('(1)');
+    await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(0)');
+    await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-cycle-1')).toHaveCount(0);
+    await expect(page.getByTestId('rescuegroups-attribution')).toHaveCount(0);
+
+    // 2. Switch All -> Adopt: shows loading state (never "0"), then 3 RescueGroups pets while All stays (2)
+    await page.getByTestId('unified-map-layer-adopt').click();
+    await expect(page.getByTestId('adopt-count-loading')).toBeVisible();
+    await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(0)');
+    releaseFirstRg!();
+
+    await expect(page.getByTestId('unified-map-layer-adopt')).toContainText('(3)');
+    await expect(page.getByTestId('unified-map-layer-all')).toContainText('(2)');
+    await expect(page.getByTestId('unified-map-card-rg-cycle-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-cycle-2')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-cycle-3')).toBeVisible();
+    await expect(page.getByTestId('rescuegroups-attribution')).toBeVisible();
+
+    // 3. Switch Adopt -> All: RescueGroups pins, cards, attribution, and counts completely removed!
+    await page.getByTestId('unified-map-layer-all').click();
+    await expect(page.getByTestId('unified-map-layer-all')).toContainText('(2)');
+    await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(3)');
+    await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(0)');
+    await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-cycle-1')).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-card-rg-cycle-2')).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-card-rg-cycle-3')).toHaveCount(0);
+    await expect(page.getByTestId('rescuegroups-attribution')).toHaveCount(0);
+
+    // 4. Switch All -> Adopt again: identical Adopt (3) results and All (2) count
+    await page.getByTestId('unified-map-layer-adopt').click();
+    await expect(page.getByTestId('unified-map-layer-adopt')).toContainText('(3)');
+    await expect(page.getByTestId('unified-map-layer-all')).toContainText('(2)');
+    await expect(page.getByTestId('unified-map-card-rg-cycle-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-cycle-2')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-cycle-3')).toBeVisible();
+    await expect(page.getByTestId('rescuegroups-attribution')).toBeVisible();
+  });
 });
