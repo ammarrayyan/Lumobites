@@ -180,19 +180,32 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
         document.cookie = `lumo_pro_email=${encodeURIComponent(verifiedEmail)}; path=/; max-age=2592000; SameSite=Lax`;
 
         setProEmail(verifiedEmail);
-        setSitterEmail(localStorage.getItem('lumo_sitter_email') || '');
+        if (data.isSitter && data.sitterId) {
+          localStorage.setItem('lumo_sitter_id', String(data.sitterId));
+          localStorage.setItem('lumo_sitter_email', verifiedEmail);
+          setSitterEmail(verifiedEmail);
+        } else if (data.isSitter === false) {
+          localStorage.removeItem('lumo_sitter_id');
+          localStorage.removeItem('lumo_sitter_email');
+          setSitterEmail('');
+        } else {
+          setSitterEmail(localStorage.getItem('lumo_sitter_email') || '');
+        }
         setShelterEmail(localStorage.getItem('lumo_shelter_email') || '');
         setIsSignedIn(true);
+        window.dispatchEvent(new Event('lumo-auth-changed'));
         checkProStatusForVerifiedEmail(verifiedEmail);
       } else {
         // Server confirmed no valid session — clear any stale localStorage/cookies
         clearStaleClientAuth();
+        localStorage.removeItem('lumo_sitter_id');
         setIsPro(false);
         setIsSignedIn(false);
         setProEmail('');
         setSitterEmail('');
         setShelterEmail('');
         setShowProMenu(false);
+        window.dispatchEvent(new Event('lumo-auth-changed'));
       }
     } catch (err) {
       console.error('[Navbar] Failed to verify session with server:', err);
@@ -289,6 +302,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
 
   const handleSignOut = async () => {
     if (typeof window !== 'undefined') {
+      localStorage.removeItem('lumo_sitter_id');
       // Clear all reaction data on sign out
       try {
         const keys = Object.keys(localStorage);

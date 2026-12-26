@@ -440,15 +440,7 @@ export function PetSittingContent() {
   };
   
   // Find Sitter State
-  const [sitters, setSitters] = useState<Sitter[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('lumo_sitters_cache');
-        if (cached) return JSON.parse(cached);
-      } catch (e) {}
-    }
-    return [];
-  });
+  const [sitters, setSitters] = useState<Sitter[]>([]);
   const [vetClinics, setVetClinics] = useState<any[]>([]);
   const [inquiringClinic, setInquiringClinic] = useState<any | null>(null);
   const [petDaycares, setPetDaycares] = useState<any[]>([]);
@@ -488,13 +480,8 @@ export function PetSittingContent() {
   const [isPromoPosterOpen, setIsPromoPosterOpen] = useState(false);
   
   // Request Form State
-  const [reqEmail, setReqEmail] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return getSignedInUserEmail() || '';
-    }
-    return '';
-  });
-  const activeEmail = reqEmail || (typeof window !== 'undefined' ? getSignedInUserEmail() : '');
+  const [reqEmail, setReqEmail] = useState<string>('');
+  const activeEmail = reqEmail;
   const [reqOwnerName, setReqOwnerName] = useState('');
   const [reqPetName, setReqPetName] = useState('');
   const [reqPetType, setReqPetType] = useState('dog');
@@ -532,12 +519,7 @@ export function PetSittingContent() {
   const [selectedRequestPets, setSelectedRequestPets] = useState<any[]>([]);
 
   // Become Sitter State
-  const [sitterEmail, setSitterEmail] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('lumo_sitter_email') || getSignedInUserEmail() || '';
-    }
-    return '';
-  });
+  const [sitterEmail, setSitterEmail] = useState<string>('');
   const [sitterFirstName, setSitterFirstName] = useState('');
   const [sitterLastName, setSitterLastName] = useState('');
   const sitterName = `${sitterFirstName} ${sitterLastName}`.trim();
@@ -765,6 +747,16 @@ export function PetSittingContent() {
   };
 
   useEffect(() => {
+    try {
+      const cached = sessionStorage.getItem('lumo_sitters_cache');
+      if (cached) {
+        const parsedCached = JSON.parse(cached);
+        if (Array.isArray(parsedCached) && parsedCached.length > 0) {
+          setSitters(parsedCached);
+        }
+      }
+    } catch {}
+
     const initializeSession = async () => {
       let email = getSignedInUserEmail();
       if (!email) {
@@ -807,19 +799,20 @@ export function PetSittingContent() {
         setSitterAuthMode('form');
 
         // Always check profile status
-        fetch(`/api/petsitting/profile?email=${encodeURIComponent(sitterKeyEmail || email)}&t=${Date.now()}`)
+        fetch(`/api/petsitting/profile?email=${encodeURIComponent(sitterKeyEmail || email)}&t=${Date.now()}`, {
+          headers: getSessionAuthHeaders(),
+        })
           .then(res => res.json())
           .then(profileData => {
             if (profileData && profileData.id) {
+              localStorage.setItem('lumo_sitter_id', String(profileData.id));
+              localStorage.setItem('lumo_sitter_email', (sitterKeyEmail || email).toLowerCase().trim());
               loadSitterProfile(email);
-              // Only show dashboard automatically if they are approved
-              if (profileData.approval_status === 'approved') {
-                setProfilePreviewMode(true);
-              } else {
-                setProfilePreviewMode(false);
-              }
+              // Any existing sitter opens ONE unified sitter dashboard by default
+              setProfilePreviewMode(true);
             } else {
               // No profile found — member has never applied
+              localStorage.removeItem('lumo_sitter_id');
               setProfilePreviewMode(false);
               setSitterApprovalStatus('none');
             }
@@ -833,6 +826,7 @@ export function PetSittingContent() {
         setIsOwnerPro(false);
         setSitterAuthMode('email');
         setSitterEmail('');
+        localStorage.removeItem('lumo_sitter_id');
         setProfilePreviewMode(false);
       }
     };
@@ -940,9 +934,15 @@ export function PetSittingContent() {
     const section = searchParams.get('section');
     const statusParam = searchParams.get('status');
 
-    if (tabParam === 'sitter' || searchParams.get('tab') === 'become' || section === 'requests' || section === 'sitter-dashboard' || section === 'sitter-requests') {
+    if (tabParam === 'sitter' || searchParams.get('tab') === 'become' || section === 'requests' || section === 'sitter-dashboard' || section === 'sitter-requests' || section === 'availability') {
       setActiveTab('become');
-      if (section === 'requests') {
+      if (section === 'requests' || section === 'sitter-requests') {
+        setSitterSubTab('requests');
+        setProfilePreviewMode(true);
+      } else if (section === 'availability') {
+        setSitterSubTab('availability');
+        setProfilePreviewMode(true);
+      } else if (section === 'sitter-dashboard') {
         setProfilePreviewMode(true);
       }
     } else if (tabParam === 'owner' || section === 'history' || section === 'owner-dashboard' || section === 'owner-bookings') {
@@ -1263,7 +1263,7 @@ export function PetSittingContent() {
       }
       const res = await fetch('/api/petsitting/sitter/availability', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body)
       });
       if (!res.ok) {
@@ -2275,10 +2275,32 @@ export function PetSittingContent() {
   };
 
 
+  const handleToggleSitterAvailabilityStatus = async () => {
+    const nextAvailability = !sitterAvailable;
+    setSitterAvailable(nextAvailability);
+    try {
+      const res = await fetch('/api/petsitting/sitter/availability', {
+        method: 'POST',
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          ...(sitterId ? { sitter_id: sitterId } : {}),
+          availability: nextAvailability,
+        }),
+      });
+      if (!res.ok) {
+        setSitterAvailable(!nextAvailability);
+      }
+    } catch {
+      setSitterAvailable(!nextAvailability);
+    }
+  };
+
   const loadSitterProfile = async (email: string) => {
     setProfileLoading(true);
     try {
-      const res = await fetch(`/api/petsitting/profile?email=${encodeURIComponent(email)}&t=${Date.now()}`);
+      const res = await fetch(`/api/petsitting/profile?email=${encodeURIComponent(email)}&t=${Date.now()}`, {
+        headers: getSessionAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         if (data) {
@@ -2580,7 +2602,7 @@ export function PetSittingContent() {
     try {
       const res = await fetch('/api/petsitting/profile', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           email: sitterEmail,
           name: sitterName,
@@ -3569,11 +3591,15 @@ export function PetSittingContent() {
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <button
-                onClick={() => setActiveTab('become')}
+                onClick={() => {
+                  setActiveTab('become');
+                  if (sitterId) setProfilePreviewMode(true);
+                }}
+                data-testid="petsitting-become-or-dashboard-btn"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold bg-[#C17D3C] hover:bg-[#B06D2B] active:bg-[#9B5C20] text-white shadow-[0_4px_14px_rgba(193,125,60,0.35)] transition-all duration-200 cursor-pointer shrink-0 active:scale-95 border border-[#B06D2B]/30"
               >
                 <Sparkles className="w-4 h-4 text-[#FFF2D6]" />
-                <span>Become a Sitter</span>
+                <span>{sitterId ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
                 <ArrowRight className="w-3.5 h-3.5 text-white/90" />
               </button>
             </div>
@@ -3590,14 +3616,15 @@ export function PetSittingContent() {
                 <button
                   onClick={() => {
                     setActiveTab('become');
+                    if (sitterId) setProfilePreviewMode(true);
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className="pressable flex items-center gap-2 bg-[#C17D3C] hover:bg-[#B06D2B] text-white font-bold text-xs py-3 px-4 rounded-full shadow-[0_8px_20px_rgba(193,125,60,0.40)] hover:shadow-xl border border-white/40 active:scale-95 transition-transform select-none cursor-pointer"
                   style={{ textDecoration: 'none' }}
-                  aria-label="Become a Pet Sitter"
+                  aria-label={sitterId ? 'Sitter Dashboard' : 'Become a Pet Sitter'}
                 >
                   <Sparkles className="w-4 h-4 text-[#FFF2D6]" />
-                  <span>Become a Sitter</span>
+                  <span>{sitterId ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
                 </button>
               </div>
             </MobileFloatingAction>
@@ -4863,31 +4890,83 @@ export function PetSittingContent() {
               </button>
             </div>
             {profilePreviewMode ? (
-              <div className="animate-fade-in text-center">
+              <div className="animate-fade-in text-center" data-testid="sitter-unified-dashboard">
+                {/* Unified Sitter Dashboard Status & Quick Toggle Header */}
+                <div
+                  data-testid="sitter-dashboard-status-bar"
+                  className="mb-5 bg-[#FAF6F4] border border-[#E8DDD4] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-black uppercase tracking-wider text-[#8B5E3C]">
+                        Sitter Dashboard
+                      </span>
+                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        sitterApprovalStatus === 'approved'
+                          ? sitterAvailable
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-gray-100 text-gray-700 border-gray-200'
+                          : sitterApprovalStatus === 'rejected'
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}>
+                        {sitterApprovalStatus === 'approved'
+                          ? sitterAvailable
+                            ? 'Active • Accepting Requests'
+                            : 'Paused • Hidden'
+                          : sitterApprovalStatus === 'rejected'
+                          ? 'Not Approved'
+                          : 'Pending Review'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#6B5E5D] mt-1">
+                      Manage your profile, incoming bookings &amp; requests, and calendar availability in one place.
+                    </p>
+                  </div>
+                  {sitterApprovalStatus === 'approved' && (
+                    <button
+                      type="button"
+                      data-testid="sitter-status-toggle-btn"
+                      onClick={handleToggleSitterAvailabilityStatus}
+                      className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
+                        sitterAvailable
+                          ? 'bg-white hover:bg-[#F5EFE9] text-[#4A3E3D] border-[#E8DDD4]'
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                      }`}
+                    >
+                      {sitterAvailable ? 'Pause Requests' : 'Resume Requests'}
+                    </button>
+                  )}
+                </div>
+
                 {/* Sitter Sub-tabs */}
                 {(() => {
                   const pendingCount = sitterRequests.filter(req => req.status === 'pending').length;
                   return (
-                    <div className="flex justify-center gap-2 mb-6 border-b border-[#E8DDD4] pb-2">
+                    <div className="flex flex-wrap justify-center gap-2 mb-6 border-b border-[#E8DDD4] pb-2">
                       <button
+                        type="button"
+                        data-testid="sitter-tab-profile"
                         onClick={() => setSitterSubTab('profile')}
-                        className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
-                          sitterSubTab === 'profile' 
-                            ? 'bg-[#8B5E3C] text-white shadow-sm' 
+                        className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                          sitterSubTab === 'profile'
+                            ? 'bg-[#8B5E3C] text-white shadow-sm'
                             : 'bg-[#FAF6F4] text-[#4A3E3D] hover:bg-[#E8DDD4]'
                         }`}
                       >
                         My Profile
                       </button>
                       <button
+                        type="button"
+                        data-testid="sitter-tab-requests"
                         onClick={() => setSitterSubTab('requests')}
-                        className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors flex items-center gap-1.5 ${
-                          sitterSubTab === 'requests' 
-                            ? 'bg-[#8B5E3C] text-white shadow-sm' 
+                        className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                          sitterSubTab === 'requests'
+                            ? 'bg-[#8B5E3C] text-white shadow-sm'
                             : 'bg-[#FAF6F4] text-[#4A3E3D] hover:bg-[#E8DDD4]'
                         }`}
                       >
-                        Booking Requests
+                        Bookings &amp; Requests
                         {pendingCount > 0 && (
                           <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 leading-none">
                             {pendingCount}
@@ -4895,14 +4974,16 @@ export function PetSittingContent() {
                         )}
                       </button>
                       <button
+                        type="button"
+                        data-testid="sitter-tab-availability"
                         onClick={() => setSitterSubTab('availability')}
-                        className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
-                          sitterSubTab === 'availability' 
-                            ? 'bg-[#8B5E3C] text-white shadow-sm' 
+                        className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                          sitterSubTab === 'availability'
+                            ? 'bg-[#8B5E3C] text-white shadow-sm'
                             : 'bg-[#FAF6F4] text-[#4A3E3D] hover:bg-[#E8DDD4]'
                         }`}
                       >
-                        Availability
+                        Status &amp; Availability
                       </button>
                     </div>
                   );
@@ -5116,8 +5197,39 @@ export function PetSittingContent() {
 
                 {sitterSubTab === 'availability' && (
                   <>
-                {/* Sitter Availability Calendar Section */}
-                <div className="border-t border-[#F0E8E0] pt-8 mt-8 text-left w-full">
+                {/* Sitter Status & Availability Calendar Section */}
+                <div className="border-t border-[#F0E8E0] pt-6 mt-4 text-left w-full" data-testid="sitter-availability-panel">
+                  <div className="mb-5 bg-[#FAF6F4] border border-[#E8DDD4] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-black text-[#4A3E3D]">
+                        Status: {sitterAvailable ? 'Accepting New Requests' : 'Paused (Hidden from search)'}
+                      </p>
+                      <p className="text-xs text-[#8B7E7D] mt-0.5">
+                        Weekly schedule: {sitterAvailableDays.length > 0 ? sitterAvailableDays.join(', ') : 'Flexible days'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {sitterApprovalStatus === 'approved' && (
+                        <button
+                          type="button"
+                          onClick={handleToggleSitterAvailabilityStatus}
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-[#EFE7DF] text-[#4A3E3D] border border-[#E8DDD4] cursor-pointer transition-colors"
+                        >
+                          {sitterAvailable ? 'Pause Profile' : 'Activate Profile'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfilePreviewMode(false);
+                          setProfileSuccessMessage('');
+                        }}
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#8B5E3C] hover:bg-[#734A2E] text-white cursor-pointer transition-colors"
+                      >
+                        Edit Days &amp; Hours
+                      </button>
+                    </div>
+                  </div>
                   <h3 className="text-xl font-black text-[#4A3E3D] mb-2 flex items-center gap-2">
                     <Calendar className="w-5 h-5 text-[#8B5E3C] shrink-0" /> Manage Your Availability
                   </h3>
@@ -5272,7 +5384,24 @@ export function PetSittingContent() {
                 {sitterSubTab === 'requests' && (
                   <>
                 {/* Sitter Booking Tracker Section */}
-                <div id="sitter-dashboard" className="border-t border-[#F0E8E0] pt-8 mt-8 text-left w-full">
+                <div id="sitter-dashboard" data-testid="sitter-bookings-requests-panel" className="border-t border-[#F0E8E0] pt-6 mt-4 text-left w-full">
+                  {reqEmail && ownerRequests.length > 0 && (
+                    <div className="mb-5 bg-[#FAF6F4] border border-[#E8DDD4] rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#4A3E3D]">
+                        You also have {ownerRequests.length} pet owner booking{ownerRequests.length === 1 ? '' : 's'}.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('find');
+                          setOwnerSubTab('dashboard');
+                        }}
+                        className="font-bold text-[#8B5E3C] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                      >
+                        View My Bookings as Owner →
+                      </button>
+                    </div>
+                  )}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                     <div>
                       <div className="flex flex-wrap items-center gap-3 mb-2">

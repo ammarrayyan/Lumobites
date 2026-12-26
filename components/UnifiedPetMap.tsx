@@ -129,12 +129,14 @@ export default function UnifiedPetMap({
   const [adoptChatPet, setAdoptChatPet] = useState<UnifiedMapListing | null>(null);
   const [shelterReviewsTarget, setShelterReviewsTarget] = useState<{ id: string; name: string } | null>(null);
   const [currentUserEmail, setCurrentUserEmail] = useState('');
+  const [isKnownSitter, setIsKnownSitter] = useState(false);
 
   useEffect(() => {
     const consumePendingAction = () => {
       const email = getSignedInUserEmail();
       setCurrentUserEmail(email);
-      if (!email || typeof window === 'undefined') return;
+      if (typeof window === 'undefined') return;
+      setIsKnownSitter(Boolean(email && window.localStorage.getItem('lumo_sitter_id')));
       try {
         const raw = window.sessionStorage.getItem(PENDING_HOME_ACTION_KEY);
         if (!raw) return;
@@ -153,10 +155,12 @@ export default function UnifiedPetMap({
 
     const t = window.setTimeout(consumePendingAction, 0);
     window.addEventListener('lumo-pro-update', consumePendingAction);
+    window.addEventListener('lumo-auth-changed', consumePendingAction);
     window.addEventListener('storage', consumePendingAction);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener('lumo-pro-update', consumePendingAction);
+      window.removeEventListener('lumo-auth-changed', consumePendingAction);
       window.removeEventListener('storage', consumePendingAction);
     };
   }, []);
@@ -1647,7 +1651,7 @@ export default function UnifiedPetMap({
           className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
         >
           <PawPrint className="w-3.5 h-3.5 text-[#C4622A]" />
-          <span>Become a Sitter</span>
+          <span>{isKnownSitter ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
         </Link>
         <Link
           href="/petsitting?tab=owner"

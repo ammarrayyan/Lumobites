@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
 import {
   getVerifiedSessionDetails,
   applySlidingSessionRenewal,
@@ -27,10 +28,24 @@ export async function GET(request: NextRequest) {
     const tempResponse = NextResponse.next();
     const refreshedToken = applySlidingSessionRenewal(tempResponse, sessionDetails);
 
+    let sitterId: string | null = null;
+    try {
+      const { data: sitterRow } = await supabaseAdmin
+        .from('sitters')
+        .select('id')
+        .eq('email', sessionDetails.email)
+        .maybeSingle();
+      if (sitterRow?.id) sitterId = String(sitterRow.id);
+    } catch {
+      // Do not fail session verification if sitter lookup errors
+    }
+
     const response = NextResponse.json(
       {
         signedIn: true,
         email: sessionDetails.email,
+        isSitter: Boolean(sitterId),
+        sitterId,
         ...(refreshedToken ? { sessionToken: refreshedToken, renewed: true } : {}),
       },
       { status: 200, headers: noCacheHeaders }

@@ -52,6 +52,27 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
   const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
   const [urlPhotoMode, setUrlPhotoMode] = useState<PhotoSearchMode>('lost');
+  const [isKnownSitter, setIsKnownSitter] = useState(false);
+
+  useEffect(() => {
+    const syncSitterFlag = () => {
+      if (typeof window === 'undefined') return;
+      const hasSignedInEmail = Boolean(
+        isSignedIn || localStorage.getItem('lumo_pro_email') || localStorage.getItem('lumo_sitter_email')
+      );
+      const hasSitter = Boolean(hasSignedInEmail && localStorage.getItem('lumo_sitter_id'));
+      setIsKnownSitter(hasSitter);
+    };
+    syncSitterFlag();
+    window.addEventListener('lumo-auth-changed', syncSitterFlag);
+    window.addEventListener('lumo-pro-update', syncSitterFlag);
+    window.addEventListener('storage', syncSitterFlag);
+    return () => {
+      window.removeEventListener('lumo-auth-changed', syncSitterFlag);
+      window.removeEventListener('lumo-pro-update', syncSitterFlag);
+      window.removeEventListener('storage', syncSitterFlag);
+    };
+  }, [isSignedIn]);
 
   return (
     <section
@@ -100,7 +121,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
                 className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#C4622A] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
               >
                 <PawPrint className="w-4 h-4 text-[#C4622A]" />
-                <span>Become a Sitter</span>
+                <span>{isKnownSitter ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
               </Link>
 
               {isSignedIn ? (

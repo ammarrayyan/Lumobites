@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
     // Helper to get dates between start and end in YYYY-MM-DD format
     const getDatesInRange = (startDate: Date, endDate: Date) => {
       const dates: string[] = [];
-      let current = new Date(startDate);
+      const current = new Date(startDate);
       while (current <= endDate) {
         dates.push(current.toISOString().split('T')[0]);
         current.setDate(current.getDate() + 1);
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
       return dates;
     };
 
-    const accepted_bookings = (bookings || []).map((booking: any) => {
+    const accepted_bookings = (bookings || []).map((booking: { booking_number?: string; dates: string; time_slot?: string | null }) => {
       const parsed = parseBookingDates(booking.dates);
       const dates_in_range = parsed ? getDatesInRange(parsed.start, parsed.end) : [];
       return {
@@ -88,9 +88,9 @@ export async function GET(request: NextRequest) {
       available_times: sitter.available_times || [],
       accepted_bookings
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Availability GET] Server Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Internal server error' }, { status: 500 });
   }
 }
 
@@ -105,13 +105,22 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { sitter_id, blocked_dates } = body;
+    const { sitter_id, blocked_dates, availability } = body;
 
-    if (!Array.isArray(blocked_dates)) {
-      return NextResponse.json({ error: 'blocked_dates must be an array' }, { status: 400 });
+    const hasBlockedDates = Array.isArray(blocked_dates);
+    const hasAvailabilityFlag = typeof availability === 'boolean';
+    if (!hasBlockedDates && !hasAvailabilityFlag) {
+      return NextResponse.json(
+        { error: 'Provide blocked_dates array or availability boolean' },
+        { status: 400 }
+      );
     }
 
-    let updateQuery = supabaseAdmin.from('sitters').update({ blocked_dates });
+    const updatePayload: { blocked_dates?: string[]; availability?: boolean } = {};
+    if (hasBlockedDates) updatePayload.blocked_dates = blocked_dates;
+    if (hasAvailabilityFlag) updatePayload.availability = availability;
+
+    let updateQuery = supabaseAdmin.from('sitters').update(updatePayload);
     if (sitter_id) {
       updateQuery = updateQuery.or(`id.eq.${sitter_id},email.eq.${verifiedEmail}`).eq('email', verifiedEmail);
     } else {
@@ -125,9 +134,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, blocked_dates });
-  } catch (error: any) {
+    return NextResponse.json({
+      success: true,
+      ...(hasBlockedDates ? { blocked_dates } : {}),
+      ...(hasAvailabilityFlag ? { availability } : {}),
+    });
+  } catch (error: unknown) {
     console.error('[Availability POST] Server Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Internal server error' }, { status: 500 });
   }
 }

@@ -41,6 +41,27 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
   const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
   const [urlPhotoMode, setUrlPhotoMode] = useState<PhotoSearchMode>('lost');
+  const [isKnownSitter, setIsKnownSitter] = useState(false);
+
+  useEffect(() => {
+    const syncSitterFlag = () => {
+      if (typeof window === 'undefined') return;
+      const hasSignedInEmail = Boolean(
+        isSignedIn || localStorage.getItem('lumo_pro_email') || localStorage.getItem('lumo_sitter_email')
+      );
+      const hasSitter = Boolean(hasSignedInEmail && localStorage.getItem('lumo_sitter_id'));
+      setIsKnownSitter(hasSitter);
+    };
+    syncSitterFlag();
+    window.addEventListener('lumo-auth-changed', syncSitterFlag);
+    window.addEventListener('lumo-pro-update', syncSitterFlag);
+    window.addEventListener('storage', syncSitterFlag);
+    return () => {
+      window.removeEventListener('lumo-auth-changed', syncSitterFlag);
+      window.removeEventListener('lumo-pro-update', syncSitterFlag);
+      window.removeEventListener('storage', syncSitterFlag);
+    };
+  }, [isSignedIn]);
   const actionButtons = (
     <div
       className="flex flex-col gap-1.5 w-full"
@@ -62,7 +83,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
           className="w-full h-9 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] font-bold text-xs sm:text-sm px-3 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-colors inline-flex items-center justify-center gap-1.5 no-underline"
         >
           <PawPrint className="w-3.5 h-3.5 text-[#C4622A] shrink-0" />
-          <span className="truncate">Become a Sitter</span>
+          <span className="truncate">{isKnownSitter ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
         </Link>
 
         {isSignedIn ? (
