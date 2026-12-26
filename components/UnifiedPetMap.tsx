@@ -104,7 +104,20 @@ export default function UnifiedPetMap({
   const [mapInView, setMapInView] = useState(Boolean(lockedLayer));
 
   const [activeLayerState, setActiveLayer] = useState<ActiveLayerFilter>(lockedLayer ?? initialLayer);
+  const [prevInitialLayer, setPrevInitialLayer] = useState<ActiveLayerFilter>(initialLayer);
   const activeLayer: ActiveLayerFilter = lockedLayer ?? activeLayerState;
+
+  if (prevInitialLayer !== initialLayer) {
+    setPrevInitialLayer(initialLayer);
+    if (!lockedLayer) {
+      setActiveLayer(initialLayer);
+      setSelectedItem(null);
+      if (initialLayer !== 'adopt') {
+        setRgItems([]);
+        setRgLoadedKey(null);
+      }
+    }
+  }
   const [filters, setFilters] = useState<UnifiedMapFiltersState>(() => ({
     ...INITIAL_UNIFIED_MAP_FILTERS,
     distanceMiles: Math.min(100, initialRadius),
@@ -293,6 +306,7 @@ export default function UnifiedPetMap({
       radius?: number;
       autoWiden?: boolean;
       includeRescueGroups?: boolean;
+      includeResolved?: boolean;
       adoptFilters?: {
         species?: string;
         age?: string;
@@ -368,6 +382,9 @@ export default function UnifiedPetMap({
         }
         params.set('radius', String(r));
         params.set('auto_widen', opts.autoWiden === false ? '0' : '1');
+        if (opts.includeResolved ?? filtersRef.current.showResolved) {
+          params.set('include_resolved', '1');
+        }
         if (wantRg) {
           params.set('include_rg', '1');
           if (af.species && af.species !== 'all') params.set('species', af.species);
@@ -1197,6 +1214,20 @@ export default function UnifiedPetMap({
                   radius: clamped,
                   autoWiden: false,
                   includeRescueGroups: activeLayer === 'adopt',
+                  includeResolved: nextFilters.showResolved,
+                  adoptFilters: nextAdoptFilters,
+                });
+              }
+            } else if (patch.showResolved !== undefined) {
+              if (hasSearched) {
+                fetchListings({
+                  lat: searchCoords?.lat ?? null,
+                  lng: searchCoords?.lng ?? null,
+                  q: searchInput,
+                  radius: requestedRadius,
+                  autoWiden: false,
+                  includeRescueGroups: activeLayer === 'adopt',
+                  includeResolved: patch.showResolved,
                   adoptFilters: nextAdoptFilters,
                 });
               }
@@ -1220,6 +1251,7 @@ export default function UnifiedPetMap({
                   fetchListings({
                     ...q,
                     includeRescueGroups: true,
+                    includeResolved: nextFilters.showResolved,
                     adoptFilters: nextAdoptFilters,
                   });
                 }
@@ -1280,6 +1312,31 @@ export default function UnifiedPetMap({
       {activeLayer === 'adopt' && hasSearched && (
         <div className="pt-1">
           <UnifiedMapLegendChips items={adoptLegendItems} testId="adopt-source-legend" />
+        </div>
+      )}
+      {activeLayer === 'lost' && hasSearched && (
+        <div className="pt-1">
+          <UnifiedMapLegendChips
+            testId="lost-pets-source-legend"
+            items={[
+              {
+                label: 'Lost & Found',
+                dotColor: UNIFIED_MAP_COLORS.lost,
+                count: visibleItems.filter((i) => i.status !== 'resolved').length,
+                isLoading,
+              },
+              ...(filters.showResolved
+                ? [
+                    {
+                      label: 'Resolved',
+                      dotColor: UNIFIED_MAP_COLORS.resolved,
+                      count: visibleItems.filter((i) => i.status === 'resolved').length,
+                      isLoading,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
       )}
       {widenedFrom !== null && (

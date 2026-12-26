@@ -6,6 +6,7 @@ export interface UnifiedMapFiltersState {
   lostSpecies: 'all' | 'dog' | 'cat' | 'other';
   lostType: 'all' | 'lost' | 'found';
   lostDateRange: 'any' | '24h' | '7d' | '30d';
+  showResolved: boolean;
   // Adoption filters
   adoptSpecies: 'all' | 'dog' | 'cat' | 'other';
   adoptAge: 'all' | 'puppy' | 'young' | 'adult' | 'senior';
@@ -25,6 +26,7 @@ export const INITIAL_UNIFIED_MAP_FILTERS: UnifiedMapFiltersState = {
   lostSpecies: 'all',
   lostType: 'all',
   lostDateRange: 'any',
+  showResolved: false,
   adoptSpecies: 'all',
   adoptAge: 'all',
   adoptSize: 'all',
@@ -106,6 +108,7 @@ export function filterUnifiedMapItem(
   }
 
   if (item.layer === 'lost') {
+    if (item.status === 'resolved' && !filters.showResolved) return false;
     if (filters.lostType !== 'all' && item.petType !== filters.lostType) return false;
     if (filters.lostSpecies !== 'all') {
       const sp = (item.species || 'other').toLowerCase();

@@ -1,13 +1,35 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useSearchParams } from 'next/navigation';
 import { Scan, ShoppingBag, Crown, Footprints, UserPlus, PawPrint } from 'lucide-react';
-import UnifiedPetMap from '@/components/UnifiedPetMap';
+import UnifiedPetMap, { type ActiveLayerFilter } from '@/components/UnifiedPetMap';
 
 interface DesktopHomeMapSectionProps {
   isSignedIn: boolean;
+}
+
+function DesktopHomeLayerSync({
+  onLayerChange,
+}: {
+  onLayerChange: (layer: ActiveLayerFilter) => void;
+}) {
+  const searchParams = useSearchParams();
+  const rawLayer = (searchParams.get('layer') || '').toLowerCase();
+
+  useEffect(() => {
+    const resolved: ActiveLayerFilter =
+      rawLayer === 'lost' || rawLayer === 'adopt' || rawLayer === 'sitter' ? rawLayer : 'all';
+    onLayerChange(resolved);
+    if (resolved !== 'all' && typeof document !== 'undefined') {
+      const el = document.getElementById('home-map');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [rawLayer, onLayerChange]);
+
+  return null;
 }
 
 const MORE_ITEMS = [
@@ -17,12 +39,17 @@ const MORE_ITEMS = [
 ] as const;
 
 export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSectionProps) {
+  const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
+
   return (
     <section
       id="home-map"
       data-testid="desktop-home-map-section"
       className="w-full bg-[#FDFAF7] pt-7 pb-14 px-8 lg:px-12"
     >
+      <Suspense fallback={null}>
+        <DesktopHomeLayerSync onLayerChange={setUrlLayer} />
+      </Suspense>
       <div className="max-w-[1240px] mx-auto space-y-6">
         {/* Two-Column Compact Hero */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(340px,0.75fr)] items-center gap-8">
@@ -106,7 +133,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
         </div>
 
         {/* 3-Layer Unified Map & Synced List */}
-        <UnifiedPetMap />
+        <UnifiedPetMap initialLayer={urlLayer} />
 
         {/* Compact "More" Row (Food Scan, Supplies, Membership) */}
         <div

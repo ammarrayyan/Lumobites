@@ -1,15 +1,34 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Footprints, PawPrint, UserPlus } from 'lucide-react';
-import UnifiedPetMap from '@/components/UnifiedPetMap';
+import UnifiedPetMap, { type ActiveLayerFilter } from '@/components/UnifiedPetMap';
 
 interface MobileHomeMapSectionProps {
   isSignedIn: boolean;
 }
 
+function MobileHomeLayerSync({
+  onLayerChange,
+}: {
+  onLayerChange: (layer: ActiveLayerFilter) => void;
+}) {
+  const searchParams = useSearchParams();
+  const rawLayer = (searchParams.get('layer') || '').toLowerCase();
+
+  useEffect(() => {
+    const resolved: ActiveLayerFilter =
+      rawLayer === 'lost' || rawLayer === 'adopt' || rawLayer === 'sitter' ? rawLayer : 'all';
+    onLayerChange(resolved);
+  }, [rawLayer, onLayerChange]);
+
+  return null;
+}
+
 export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectionProps) {
+  const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
   const actionButtons = (
     <div
       className="flex flex-col gap-1.5 w-full"
@@ -63,6 +82,9 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
       data-testid="mobile-home-map-section"
       className="lg:hidden w-full min-h-[calc(100dvh-72px)] bg-[#FDFAF7] px-3.5 pt-2 pb-[112px] overflow-x-hidden"
     >
+      <Suspense fallback={null}>
+        <MobileHomeLayerSync onLayerChange={setUrlLayer} />
+      </Suspense>
       <div className="max-w-[540px] mx-auto space-y-2">
         {/* Compact Hero Header */}
         <div className="space-y-0.5">
@@ -78,7 +100,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
         </div>
 
         {/* Search, compact CTAs, Layer Pills, Map, Scan quick-link, Filters & List */}
-        <UnifiedPetMap layout="mobile" mobileActions={actionButtons} />
+        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} mobileActions={actionButtons} />
       </div>
     </main>
   );

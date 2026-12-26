@@ -56,10 +56,37 @@ export interface UnifiedMapListing {
   blockedDates?: string[];
   isIdChecked?: boolean;
   dateLostFound?: string | null;
+  bioSummary?: string;
+  petTypes?: string[];
+  availableTimes?: string[];
+  completedBookings?: number;
+  coverPhotoUrl?: string;
+  coverPhotoPosition?: string;
   // Optional presentation overrides for migrated page maps
   pinColor?: string;
   badgeText?: string;
   badgeClassName?: string;
+}
+
+function parseLostPetSummary(description?: string | null): { breed: string; summary: string } {
+  const raw = typeof description === 'string' ? description : '';
+  const stripped = raw
+    .replace(/\[\[VERIFIED_LOC:[^\]]*\]\]/g, '')
+    .replace(/\[\[EXTRA_PHOTOS:[^\]]*\]\]/g, '')
+    .replace(/\[\[DETAILS:[^\]]*\]\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const breedMatch = raw.match(/\[\[DETAILS:([^\]]+)\]\]/);
+  let breed = '';
+  if (breedMatch) {
+    try {
+      const parsed = JSON.parse(breedMatch[1]) as { breed?: string };
+      if (parsed?.breed) breed = String(parsed.breed).trim();
+    } catch {
+      // Ignore malformed details tag
+    }
+  }
+  return { breed, summary: stripped.slice(0, 220) };
 }
 
 const MAX_AUTO_WIDEN_MILES = 100;
@@ -469,6 +496,7 @@ export async function GET(request: NextRequest) {
     const autoWiden = searchParams.get('auto_widen') !== '0';
     const includeRescueGroups = searchParams.get('include_rg') === '1';
     const includeLocalAdopt = searchParams.get('include_local_adopt') === '1';
+    const includeResolved = searchParams.get('include_resolved') === '1';
     const rgFilters: RescueGroupsFilterParams = {
       species: (searchParams.get('species') || 'all').trim().toLowerCase(),
       age: (searchParams.get('age') || 'all').trim().toLowerCase(),
@@ -493,12 +521,13 @@ export async function GET(request: NextRequest) {
 
     const now = new Date();
 
+    const lostQuery = supabaseAdmin
+      .from('lost_pets')
+      .select('id, pet_name, pet_type, species, photo_url, description, city, date_lost_found, created_at, status, latitude, longitude')
+      .order('created_at', { ascending: false });
+
     const [lostRes, adoptRes, sitterRes] = await Promise.all([
-      supabaseAdmin
-        .from('lost_pets')
-        .select('id, pet_name, pet_type, species, photo_url, description, city, date_lost_found, created_at, status, latitude, longitude')
-        .neq('status', 'resolved')
-        .order('created_at', { ascending: false }),
+      includeResolved ? lostQuery.in('status', ['active', 'resolved']) : lostQuery.neq('status', 'resolved'),
       supabaseAdmin
         .from('adoption_pets')
         .select('id, shelter_id, name, species, breed, age, size, sex, description, photo_urls, status, city, state, created_at, shelters(id, org_name, org_photo_url, city, state, lat, lng, is_paused, subscription_status, trial_end)')
@@ -506,7 +535,7 @@ export async function GET(request: NextRequest) {
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('sitters')
-        .select('id, name, photo_url, city, country, lat, lng, rate_per_night, rate_dropins, rate_walking, rate_overnight, rate_boarding, rate_daycare, approval_status, availability, avg_rating, review_count, available_days, blocked_dates, service_types, pet_types, created_at')
+        .select('id, name, photo_url, cover_photo_url, cover_photo_position, bio, city, country, lat, lng, rate_per_night, rate_dropins, rate_walking, rate_overnight, rate_boarding, rate_daycare, approval_status, availability, avg_rating, review_count, available_days, available_times, service_types, pet_types, completed_bookings, created_at')
         .eq('approval_status', 'approved')
         .eq('availability', true)
         .order('created_at', { ascending: false }),
@@ -528,6 +557,7 @@ export async function GET(request: NextRequest) {
 
       if (lat === null && !matchesText(`${pet.city || ''} ${publicCity}`)) continue;
       const coarse = coarsenCoordinates(pet.id, pet.latitude, pet.longitude);
+      const lostDetails = parseLostPetSummary(pet.description);
 
       allCandidates.push({
         id: `lost-${pet.id}`,
@@ -548,6 +578,8 @@ export async function GET(request: NextRequest) {
         updatedAt: pet.date_lost_found || pet.created_at || null,
         createdAt: pet.created_at || null,
         dateLostFound: pet.date_lost_found || pet.created_at || null,
+        breed: lostDetails.breed || undefined,
+        descriptionSummary: lostDetails.summary || undefined,
         isApproximateLocation: true,
       });
     }
@@ -673,7 +705,27 @@ export async function GET(request: NextRequest) {
         reviewCount: Number(sitter.review_count) || 0,
         serviceTypes: Array.isArray(sitter.service_types) ? sitter.service_types : [],
         availableDays: Array.isArray(sitter.available_days) ? sitter.available_days : [],
-        blockedDates: Array.isArray(sitter.blocked_dates) ? sitter.blocked_dates : [],
+        availableTimes: Array.isArray((sitter as { available_times?: unknown }).available_times)
+          ? ((sitter as { available_times?: unknown[] }).available_times as string[])
+          : [],
+        blockedDates: Array.isArray((sitter as { blocked_dates?: unknown }).blocked_dates)
+          ? ((sitter as { blocked_dates?: unknown[] }).blocked_dates as string[])
+          : [],
+        petTypes: Array.isArray(sitter.pet_types)
+          ? sitter.pet_types
+          : typeof sitter.pet_types === 'string' && sitter.pet_types
+          ? sitter.pet_types.split(',').map((t) => t.trim()).filter(Boolean)
+          : [],
+        completedBookings: Number((sitter as { completed_bookings?: unknown }).completed_bookings) || 0,
+        bioSummary: typeof (sitter as { bio?: unknown }).bio === 'string'
+          ? String((sitter as { bio?: string }).bio).replace(/\s+/g, ' ').trim().slice(0, 220)
+          : undefined,
+        coverPhotoUrl: typeof (sitter as { cover_photo_url?: unknown }).cover_photo_url === 'string'
+          ? (sitter as { cover_photo_url?: string }).cover_photo_url
+          : undefined,
+        coverPhotoPosition: typeof (sitter as { cover_photo_position?: unknown }).cover_photo_position === 'string'
+          ? (sitter as { cover_photo_position?: string }).cover_photo_position
+          : undefined,
       });
     }
     }

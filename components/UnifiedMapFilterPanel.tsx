@@ -101,6 +101,19 @@ export default function UnifiedMapFilterPanel({
             <option value="7d">Last 7 days</option>
             <option value="30d">Last 30 days</option>
           </select>
+
+          <label
+            className={`${selectClass} inline-flex items-center gap-1.5 cursor-pointer select-none`}
+          >
+            <input
+              type="checkbox"
+              data-testid="filter-lost-show-resolved"
+              checked={filters.showResolved}
+              onChange={(e) => onChange({ showResolved: e.target.checked })}
+              className="accent-[#8B5E3C] w-3.5 h-3.5 cursor-pointer"
+            />
+            <span>Show resolved</span>
+          </label>
         </>
       )}
 
