@@ -3214,7 +3214,7 @@ export function PetSittingContent() {
       console.log('[Phone Verification SMS] Calling Twilio send-code API...');
       const res = await fetch('/api/phone/send-code', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ phone: fullPhone })
       });
       
@@ -3264,7 +3264,7 @@ export function PetSittingContent() {
 
       const verifyRes = await fetch('/api/phone/verify-code', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           phone: fullPhone,
           code: verifyPhoneCode,

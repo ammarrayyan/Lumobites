@@ -14,19 +14,33 @@ export async function POST(request: NextRequest) {
     const cleanEmail = email.toLowerCase().trim();
     let verifiedPhone = phone.trim();
 
-    // Verify Firebase token if admin is initialized and token is provided
-    if (admin.apps.length > 0 && firebaseToken) {
-      try {
-        const decodedToken = await admin.auth().verifyIdToken(firebaseToken);
-        if (decodedToken.phone_number) {
-          verifiedPhone = decodedToken.phone_number;
-        }
-      } catch (tokenErr: any) {
-        console.error('[Verify Phone API] Firebase token verification failed:', tokenErr);
-        return NextResponse.json({ error: `Firebase token verification failed: ${tokenErr.message}` }, { status: 400 });
+    // Fail closed if Firebase Admin is unavailable or Firebase token is missing
+    if (admin.apps.length === 0) {
+      console.error('[Verify Phone API] Firebase Admin is not initialized; refusing unverified phone update.');
+      return NextResponse.json(
+        { error: 'Phone verification service is unavailable.' },
+        { status: 503 }
+      );
+    }
+
+    if (!firebaseToken || typeof firebaseToken !== 'string') {
+      return NextResponse.json(
+        { error: 'Missing Firebase verification token.' },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const decodedToken = await admin.auth().verifyIdToken(firebaseToken);
+      if (decodedToken.phone_number) {
+        verifiedPhone = decodedToken.phone_number;
+      } else {
+        return NextResponse.json({ error: 'Firebase token does not contain a verified phone number.' }, { status: 400 });
       }
-    } else if (admin.apps.length === 0) {
-      console.warn('[Verify Phone API] Firebase Admin not initialized. Skipping ID token verification.');
+    } catch (tokenErr: unknown) {
+      const message = tokenErr instanceof Error ? tokenErr.message : 'Invalid token';
+      console.error('[Verify Phone API] Firebase token verification failed:', message);
+      return NextResponse.json({ error: `Firebase token verification failed: ${message}` }, { status: 401 });
     }
 
     // Check if user email record exists in Supabase emails table
@@ -74,8 +88,11 @@ export async function POST(request: NextRequest) {
     console.log(`[Verify Phone API] Successfully verified phone for ${cleanEmail}: ${verifiedPhone}`);
     return NextResponse.json({ success: true, verifiedPhone });
 
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Verify Phone API] Server error:', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }

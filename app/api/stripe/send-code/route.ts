@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { Resend } from 'resend';
 import { brandedEmail, emailStyles } from '@/lib/email-template';
+import { checkAndRecordOtpRateLimit } from '@/lib/rateLimit';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
@@ -20,6 +21,20 @@ export async function POST(request: NextRequest) {
     if (cleanEmail === 'reviewer@lumobites.net' && Boolean(process.env.REVIEWER_BYPASS_CODE?.trim())) {
       console.log(`[Send Code API] Apple reviewer bypass triggered`);
       return NextResponse.json({ success: true });
+    }
+
+    const rate = await checkAndRecordOtpRateLimit({
+      request,
+      routeKey: 'stripe_send_code',
+      email: cleanEmail,
+      maxPerEmail: 10,
+      maxPerIp: 20,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests — please try again in 1 hour' },
+        { status: 429 }
+      );
     }
 
     // 1. Verify that this email actually has a PRO subscription in the database
@@ -133,8 +148,11 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Send Code API] Server error:', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }

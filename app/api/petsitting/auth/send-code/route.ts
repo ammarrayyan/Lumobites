@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 import { Resend } from 'resend';
 import { brandedEmail, emailStyles } from '@/lib/email-template';
+import { checkAndRecordOtpRateLimit } from '@/lib/rateLimit';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
@@ -46,22 +47,17 @@ export async function POST(request: NextRequest) {
     }
     // For sitter type (new signup or existing login), we always send OTP.
     // Profile existence check happens AFTER OTP verification in the client.
-    // 1.5 Rate Limiting Check
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count, error: countError } = await supabaseAdmin
-      .from('otp_requests_log')
-      .select('*', { count: 'exact', head: true })
-      .eq('email', cleanEmail)
-      .gte('created_at', oneHourAgo);
-
-    if (countError) {
-      console.error('[Auth Send Code] Supabase error checking rate limit:', countError);
-    } else if (count !== null && count >= 10) {
+    // 1.5 Rate Limiting Check (per-email + per-IP via shared otp_requests_log helper)
+    const rate = await checkAndRecordOtpRateLimit({
+      request,
+      routeKey: 'petsitting_send_code',
+      email: cleanEmail,
+      maxPerEmail: 10,
+      maxPerIp: 20,
+    });
+    if (!rate.allowed) {
       return NextResponse.json({ error: 'Too many requests — please try again in 1 hour' }, { status: 429 });
     }
-
-    // Log the new request
-    await supabaseAdmin.from('otp_requests_log').insert({ email: cleanEmail });
 
     // 2. Generate a secure 6-digit verification code
     const code = Math.floor(100000 + Math.random() * 900000).toString();
@@ -131,8 +127,11 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Sitter Auth Send Code] Server error:', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
