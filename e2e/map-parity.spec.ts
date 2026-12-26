@@ -5,6 +5,10 @@ import {
   resolveMissingCityCoordinates,
   staggerOverlappingCoordinates,
 } from '../lib/mapUtils';
+import {
+  filterUnifiedMapItem,
+  INITIAL_UNIFIED_MAP_FILTERS,
+} from '../lib/unifiedMapFilters';
 import type { UnifiedMapListing } from '../app/api/map/listings/route';
 
 const ARTIFACT_DIR =
@@ -147,42 +151,29 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     expect(pageErrors).toEqual([]);
   });
 
-  test('/lost-pets action page: no map, Browse on Map links to /?layer=lost, ?action=report banner, and Milo/Luna cards render cleanly', async ({
+  test('/lost-pets action page: no board list or map, Report CTA is first & prominent, Community is default, ?tab=board redirects to /?layer=lost, and detail/post/manage routes stay alive', async ({
     page,
   }) => {
     await bypassTerms(page);
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.route('**/api/lost-pets**', async (route) => {
+    await page.route('**/api/city-board/posts**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          pets: [
+          posts: [
             {
-              id: 'lp-1',
-              pet_name: 'Milo',
-              type: 'lost',
-              species: 'dog',
-              status: 'active',
-              latitude: 38.253,
-              longitude: -85.758,
+              id: 'cb-1',
+              post_id: 'cb-1',
+              author_name: 'Sam P.',
               city: 'Louisville, KY',
-              breed: 'Beagle',
+              category: 'Lost & Found',
+              content: 'Spotted a friendly brown dog near Cherokee Park earlier today.',
               created_at: '2026-12-20T10:00:00.000Z',
-            },
-            {
-              id: 'lp-2',
-              pet_name: 'Luna',
-              type: 'found',
-              species: 'cat',
-              status: 'resolved',
-              latitude: 38.245,
-              longitude: -85.764,
-              city: 'Louisville, KY',
-              breed: 'Tabby',
-              created_at: '2026-12-19T10:00:00.000Z',
+              helpful_count: 2,
+              reply_count: 1,
             },
           ],
         }),
@@ -194,17 +185,71 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     await expect(page.getByTestId('lost-pets-map-container')).toHaveCount(0);
     await expect(page.getByTestId('unified-map-stage')).toHaveCount(0);
     await expect(page.getByTestId('lost-pets-top-report-flow')).toBeVisible();
+    await expect(page.getByTestId('lost-pets-report-cta')).toHaveAttribute('href', '/lost-pets/post');
     await expect(page.getByTestId('lost-pets-browse-map-btn')).toHaveAttribute('href', '/?layer=lost');
-    await expect(page.getByText('Milo')).toBeVisible();
-    await expect(page.getByText('Luna')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Lost & Found Board/i })).toHaveCount(0);
+    await expect(page.getByTestId('lost-pets-tab-community')).toBeVisible();
+    await expect(page.getByTestId('lost-pets-tab-community')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('lost-pets-community-panel')).toBeVisible();
+
+    // Report CTA appears first before Browse on Map on desktop
+    const ctaOrder = await page.evaluate(() => {
+      const report = document.querySelector('[data-testid="lost-pets-report-cta"]');
+      const browse = document.querySelector('[data-testid="lost-pets-browse-map-btn"]');
+      if (!report || !browse) return null;
+      return Boolean(report.compareDocumentPosition(browse) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(ctaOrder).toBe(true);
+
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_lost_pets_1440x900.png` });
+    await page.screenshot({ path: `${ARTIFACT_DIR}/lost_pets_after_1440x900.png` });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_lost_pets_390x844.png` });
+    await page.screenshot({ path: `${ARTIFACT_DIR}/lost_pets_after_390x844.png` });
+
+    // ?tab=board redirects cleanly to /?layer=lost
+    await page.goto('/lost-pets?tab=board');
+    await expect(page).toHaveURL(/\/\?layer=lost/);
+
+    // /lost-pets/post and /lost-pets/manage remain reachable
+    await page.goto('/lost-pets/post');
+    await expect(page.locator('body')).toBeVisible();
+    await page.goto('/lost-pets/manage?id=test&token=tok');
+    await expect(page.locator('body')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test('Homepage Lost layer includes all open lost reports regardless of age (no age rule)', async ({
+    request,
+  }) => {
+    // 1. Default map filters allow >1-year-old active lost reports
+    const oldOpenLost = makeBaseItem({
+      id: 'lost-old-open-1',
+      layer: 'lost',
+      petType: 'lost',
+      status: 'active',
+      distance: 11.9,
+      dateLostFound: '2024-01-01',
+      createdAt: '2024-01-01T00:00:00.000Z',
+    });
+    expect(
+      filterUnifiedMapItem(oldOpenLost, {
+        ...INITIAL_UNIFIED_MAP_FILTERS,
+        distanceMiles: 100,
+      })
+    ).toBe(true);
+
+    // 2. /api/map/listings returns active lost reports within 100mi with no age cutoff
+    const res = await request.get('/api/map/listings?lat=38.2527&lng=-85.7585&radius=100');
+    expect(res.status()).toBe(200);
+    const data = (await res.json()) as { items?: UnifiedMapListing[] };
+    const lostItems = (data.items || []).filter((i) => i.layer === 'lost');
+    expect(lostItems.length).toBeGreaterThanOrEqual(2);
+    for (const item of lostItems) {
+      expect(item.status).not.toBe('resolved');
+    }
   });
 
   test('/adoption action page: no map, Browse on Map -> /?layer=adopt, AI matchers, Partner Shelter link, and ?pet= deep link', async ({

@@ -43,26 +43,8 @@ const CATEGORIES = Object.keys(CATEGORY_META);
 export default function CityBoardSection({ embeddedInLostPets = false }: { embeddedInLostPets?: boolean }) {
   const [deviceCookie, setDeviceCookie] = useState<string>('');
   const [userEmail, setUserEmail] = useState<string>('');
-  const [posts, setPosts] = useState<any[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('lumo_city_board_feed_cache');
-        if (cached) {
-          return JSON.parse(cached).filter((post: any) => post?.category !== 'Pet Twin');
-        }
-      } catch (e) {}
-    }
-    return [];
-  });
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('lumo_city_board_feed_cache');
-        if (cached && JSON.parse(cached).filter((post: any) => post?.category !== 'Pet Twin').length > 0) return false;
-      } catch (e) {}
-    }
-    return true;
-  });
+  const [posts, setPosts] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [blockedCookies, setBlockedCookies] = useState<string[]>([]);
   const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -149,6 +131,17 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      try {
+        const cached = sessionStorage.getItem('lumo_city_board_feed_cache');
+        if (cached) {
+          const parsedCached = JSON.parse(cached).filter((post: any) => post?.category !== 'Pet Twin');
+          if (parsedCached.length > 0) {
+            setPosts(parsedCached);
+            setLoading(false);
+          }
+        }
+      } catch {}
+
       const email = (
         localStorage.getItem('lumo_pro_email') ||
         localStorage.getItem('lumo_sitter_email') ||
@@ -943,8 +936,8 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
 
               return (
                 <div 
-                  key={post.id} 
-                  id={`city-post-${post.post_id}`}
+                  key={post.id || post.post_id} 
+                  id={`city-post-${post.post_id || post.id}`}
                   className={`rounded-2xl border transition-all duration-200 relative overflow-hidden bg-white border-[#E8DDD4] shadow-sm hover:shadow-md`}
                 >
                   {/* Card Body */}
