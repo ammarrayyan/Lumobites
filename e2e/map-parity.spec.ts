@@ -1,10 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { bypassTerms } from './helpers/auth';
 import {
   applyRadialSearchFallback,
   resolveMissingCityCoordinates,
   staggerOverlappingCoordinates,
 } from '../lib/mapUtils';
 import type { UnifiedMapListing } from '../app/api/map/listings/route';
+
+const ARTIFACT_DIR =
+  'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa';
 
 function makeBaseItem(overrides: Partial<UnifiedMapListing>): UnifiedMapListing {
   return {
@@ -71,5 +75,79 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     expect(geocoded[0].lat).not.toBeNull();
     expect(geocoded[1].lat).not.toBeNull();
     expect(geocoded[0].lat).not.toBe(geocoded[1].lat);
+  });
+
+  test('Admin SitterManagement parity: renders UnifiedPetMapCanvas in admin mode with Sitters-only legend at 1440x900 and 390x844', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem('adminKey', 'test-admin-key');
+    });
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.route('**/api/admin/stats**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stats: {} }) });
+    });
+    await page.route('**/api/admin/badges**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ badges: { sitters: 2 } }) });
+    });
+    await page.route('**/api/admin/sitters**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          sitters: [
+            {
+              id: 'sit-1',
+              name: 'Alex S.',
+              email: 'alex@example.com',
+              city: 'Louisville, KY',
+              zip: '40202',
+              lat: 38.2527,
+              lng: -85.7585,
+              approval_status: 'approved',
+              is_approved: true,
+              availability: true,
+              rate_per_night: 45,
+            },
+            {
+              id: 'sit-2',
+              name: 'Sam P.',
+              email: 'sam@example.com',
+              city: 'Lexington, KY',
+              zip: '40507',
+              lat: 38.0406,
+              lng: -84.5037,
+              approval_status: 'pending',
+              is_approved: false,
+              availability: true,
+              rate_per_night: 55,
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/admin');
+    await page.getByRole('button', { name: /Sitter Management/i }).first().click();
+    await expect(page.getByText('Showing 2 of 2 sitters with saved location data')).toBeVisible();
+    const mapWrap = page.getByTestId('admin-sitter-map-container');
+    await expect(mapWrap).toBeVisible();
+    const legend = mapWrap.getByTestId('unified-map-legend');
+    await expect(legend).toContainText('Sitters');
+    await expect(legend).not.toContainText('Vet Boarding');
+    await expect(legend).not.toContainText('Pet Daycare');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_admin_sitters_1440x900.png` });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mapWrap.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_admin_sitters_390x844.png` });
+
+    expect(pageErrors).toEqual([]);
   });
 });

@@ -1,11 +1,52 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { Trash2, AlertTriangle, CheckCircle, Eye, RefreshCw, LogOut, XCircle } from 'lucide-react';
-import SitterMap from '@/components/SitterMap';
+import type { UnifiedMapListing } from '@/app/api/map/listings/route';
+
+interface AdminSitter {
+  id: string;
+  name?: string;
+  pending_name?: string;
+  email: string;
+  city?: string;
+  zip?: string;
+  zip_code?: string;
+  country?: string;
+  lat?: number | null;
+  lng?: number | null;
+  approval_status?: string;
+  is_approved?: boolean;
+  availability?: boolean;
+  needs_reapproval?: boolean;
+  self_declared?: boolean;
+  no_show_count?: number;
+  daily_rate?: number;
+  phone?: string;
+  pets_accepted?: string[];
+  social_link?: string;
+  id_photo_url?: string;
+  profile_photo_url?: string;
+  photo_url?: string;
+  bio?: string;
+  rejection_reason?: string;
+  updated_at?: string;
+  submitted_at?: string;
+  created_at?: string;
+}
+
+const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full bg-[#F5EDE4] flex items-center justify-center rounded-2xl border border-[#E8D5C0]">
+      <div className="text-[#8B5E3C] font-medium text-sm">Loading map...</div>
+    </div>
+  ),
+});
 
 export default function SitterManagement({ adminKey, onUnauthorized }: { adminKey: string, onUnauthorized: () => void }) {
-  const [sitters, setSitters] = useState<any[]>([]);
+  const [sitters, setSitters] = useState<AdminSitter[]>([]);
   const [loading, setLoading] = useState(true);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -13,29 +54,33 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'available'>('all');
+  const [selectedMapSitter, setSelectedMapSitter] = useState<UnifiedMapListing | null>(null);
 
   useEffect(() => {
-    fetchSitters();
-  }, []);
-
-  const fetchSitters = async () => {
-    try {
-      const res = await fetch('/api/admin/sitters', {
-        headers: { 'x-admin-key': adminKey }
-      });
-      if (res.status === 401) {
-        onUnauthorized();
-        return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/admin/sitters', {
+          headers: { 'x-admin-key': adminKey }
+        });
+        if (!active) return;
+        if (res.status === 401) {
+          onUnauthorized();
+          return;
+        }
+        if (!res.ok) throw new Error('Failed to fetch sitters');
+        const data = await res.json();
+        if (active) setSitters(data.sitters || []);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (active) setLoading(false);
       }
-      if (!res.ok) throw new Error('Failed to fetch sitters');
-      const data = await res.json();
-      setSitters(data.sitters || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    })();
+    return () => {
+      active = false;
+    };
+  }, [adminKey, onUnauthorized]);
 
   const handleAction = async (id: string, action: 'approve' | 'reject') => {
     if (action === 'reject' && !rejectionReason.trim()) {
@@ -84,8 +129,8 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
         setRejectionReason('');
       }
 
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Action failed');
     } finally {
       setProcessingId(null);
     }
@@ -116,8 +161,8 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
 
       // Remove from local state immediately
       setSitters(sitters.filter(s => s.id !== id));
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Action failed');
     } finally {
       setDeletingId(null);
     }
@@ -162,8 +207,8 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
       }));
 
       alert('ID verification reset successfully!');
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Action failed');
     } finally {
       setProcessingId(null);
     }
@@ -195,8 +240,8 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
       }
 
       alert('Sitter has been signed out from all devices.');
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Action failed');
     } finally {
       setProcessingId(null);
     }
@@ -206,7 +251,33 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
     .filter(s => filter === 'all' || s.approval_status === filter)
     .filter(s => availabilityFilter === 'all' || s.availability === true);
 
-  const sittersWithLocation = sitters.filter(s => s.lat && s.lng);
+  const sittersWithLocation = useMemo(
+    () => sitters.filter(s => s.lat && s.lng),
+    [sitters]
+  );
+
+  const adminMapItems = useMemo<UnifiedMapListing[]>(
+    () =>
+      sittersWithLocation.map((s) => ({
+        id: String(s.id),
+        layer: 'sitter',
+        title: s.name || 'Pet Sitter',
+        subtitle: s.approval_status ? `Status: ${s.approval_status}` : 'Pet Sitter',
+        badgeText: 'Pet Sitter',
+        badgeClassName: 'bg-[#8B5E3C]',
+        status: s.approval_status || 'pending',
+        city: s.city || '',
+        lat: Number(s.lat),
+        lng: Number(s.lng),
+        distance: null,
+        photo: s.profile_photo_url || s.photo_url || '',
+        href: '#sitter-management',
+        actionLabel: 'Close',
+        updatedAt: s.updated_at || s.submitted_at || s.created_at || null,
+        isApproximateLocation: false,
+      })),
+    [sittersWithLocation]
+  );
 
   if (loading) {
     return <div className="text-gray-500 animate-pulse text-center py-12">Loading sitters...</div>;
@@ -218,8 +289,22 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
         <p className="text-sm text-[#555555] mb-2">
           Showing {sittersWithLocation.length} of {sitters.length} sitters with saved location data
         </p>
-        <div className="w-full h-[450px]">
-          <SitterMap sitters={sittersWithLocation} onSelectSitter={() => {}} />
+        <div
+          data-testid="admin-sitter-map-container"
+          className="w-full h-[450px] rounded-2xl overflow-hidden border border-[#E8D5C0] shadow-sm"
+        >
+          <UnifiedPetMapCanvas
+            items={adminMapItems}
+            searchCoords={null}
+            searchRadiusMiles={0}
+            selectedItem={selectedMapSitter}
+            highlightedId={null}
+            onSelectItem={setSelectedMapSitter}
+            onActionItem={() => setSelectedMapSitter(null)}
+            privacyMode="admin"
+            showPrivacyCircles={false}
+            legendItems={[{ label: 'Sitters', dotClassName: 'bg-blue-600' }]}
+          />
         </div>
       </div>
 
@@ -227,10 +312,10 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
         <h2 className="text-xl font-semibold text-[#191919]">Sitter Management</h2>
         <div className="flex flex-wrap gap-2 items-center">
           <div className="flex space-x-2 border-r border-gray-200 pr-2 mr-2">
-            {['all', 'pending', 'approved', 'rejected'].map(f => (
+            {(['all', 'pending', 'approved', 'rejected'] as const).map(f => (
               <button
                 key={f}
-                onClick={() => setFilter(f as any)}
+                onClick={() => setFilter(f)}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors capitalize ${
                   filter === f ? 'bg-white text-black' : 'bg-gray-50 text-[#555555] hover:bg-gray-100'
                 }`}
@@ -318,7 +403,7 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
                     <span className="px-2 py-0.5 rounded text-xs font-bold bg-gray-50 text-gray-500 border border-gray-200">
                       No Shows: {sitter.no_show_count || 0}
                     </span>
-                    {sitter.no_show_count >= 3 && (
+                    {(sitter.no_show_count ?? 0) >= 3 && (
                       <span className="px-2 py-0.5 rounded text-xs font-bold bg-red-500/20 text-red-600 border border-red-500/30 animate-pulse flex items-center gap-1">
                         <AlertTriangle className="w-3.5 h-3.5 text-red-600" /> HIGH NO-SHOW RISK
                       </span>
@@ -367,7 +452,7 @@ export default function SitterManagement({ adminKey, onUnauthorized }: { adminKe
                       </p>
                     </div>
                   )}
-                  <p className="text-xs text-gray-500 mt-3">Submitted: {new Date(sitter.submitted_at || sitter.created_at).toLocaleString()}</p>
+                  <p className="text-xs text-gray-500 mt-3">Submitted: {sitter.submitted_at || sitter.created_at ? new Date(sitter.submitted_at || sitter.created_at || '').toLocaleString() : 'N/A'}</p>
                 </div>
                 <div className="md:col-span-2">
                   <p className="text-sm text-[#555555] bg-gray-50 p-3 rounded-lg">{sitter.bio}</p>
