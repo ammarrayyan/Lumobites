@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { sendPushNotification } from '@/lib/push';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const isAdmin = isAuthorizedAdmin(request);
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!isAdmin && !verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const lost_pet_id = searchParams.get('lost_pet_id') || searchParams.get('pet_id') || searchParams.get('booking_id');
     const user_email = searchParams.get('user_email');
     const owner_email = searchParams.get('owner_email');
-    const email = searchParams.get('email');
     const participant = searchParams.get('participant') || searchParams.get('sender');
 
     if (!lost_pet_id) {
@@ -23,7 +30,7 @@ export async function GET(request: NextRequest) {
       .eq('booking_id', lost_pet_id)
       .order('created_at', { ascending: true });
 
-    const cleanCurrent = (email || user_email || '').toLowerCase().trim();
+    const cleanCurrent = verifiedEmail || (user_email || '').toLowerCase().trim();
     const explicitTarget = participant ? participant.toLowerCase().trim() : '';
     const cleanUser = user_email ? user_email.toLowerCase().trim() : '';
     const cleanOwner = owner_email ? owner_email.toLowerCase().trim() : '';
@@ -70,13 +77,13 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Mark as read for the requesting user
-    if (cleanCurrent) {
+    // Mark as read for the verified user only
+    if (verifiedEmail) {
       await supabaseAdmin
         .from('messages')
         .update({ read: true })
         .eq('booking_id', lost_pet_id)
-        .eq('receiver_email', cleanCurrent)
+        .eq('receiver_email', verifiedEmail)
         .eq('read', false);
     }
 
@@ -84,21 +91,33 @@ export async function GET(request: NextRequest) {
       { messages: messages || [], participant: resolvedParticipant || '' },
       { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Lost Pets Messages GET Exception]:', error);
-    return NextResponse.json({ error: error?.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await request.json();
     const lost_pet_id = body.lost_pet_id || body.pet_id || body.booking_id;
-    const sender_email = (body.sender_email || '').toLowerCase().trim();
+    const rawSender = (body.sender_email || '').toLowerCase().trim();
+    if (rawSender && rawSender !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden: sender mismatch' }, { status: 403 });
+    }
+    const sender_email = verifiedEmail;
     let receiver_email = (body.receiver_email || '').toLowerCase().trim();
     const message = (body.message || '').trim();
 
-    if (!lost_pet_id || !sender_email || !message) {
+    if (!lost_pet_id || !message) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
@@ -210,9 +229,12 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ message: newMessage });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Lost Pets Messages POST Exception]:', error);
-    return NextResponse.json({ error: error?.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 

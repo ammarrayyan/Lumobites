@@ -253,7 +253,7 @@ export default function TwinPage() {
         console.log('[Lumo Twin Pro] Syncing status with database for email:', activeEmail);
         fetch('/api/stripe/status', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ email: activeEmail })
         })
         .then(res => res.json())

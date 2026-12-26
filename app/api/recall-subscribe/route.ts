@@ -2,24 +2,33 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { Resend } from 'resend';
 import { brandedEmail, emailStyles } from '@/lib/email-template';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
 export async function POST(request: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: 'Authentication required. Please sign in to manage recall alerts.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { email, pet_type, product_names } = body;
 
-    if (!email || !pet_type) {
-      return NextResponse.json({ error: 'Email and pet type are required' }, { status: 400 });
+    if (!pet_type) {
+      return NextResponse.json({ error: 'Pet type is required' }, { status: 400 });
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json({ error: 'Invalid email address' }, { status: 400 });
+    const requestedEmail = typeof email === 'string' ? email.toLowerCase().trim() : '';
+    if (requestedEmail && requestedEmail !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden: email mismatch' }, { status: 403 });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
+    const cleanEmail = verifiedEmail;
 
     // 1. Verify PRO Status
     if (cleanEmail !== 'premierpetnutritionllc@gmail.com' && cleanEmail !== 'reviewer@lumobites.net') {
@@ -117,26 +126,32 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true, message: 'Successfully subscribed to recall alerts!' });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Subscription error:', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const email = searchParams.get('email');
-
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
+    const { searchParams } = new URL(request.url);
+    const email = searchParams.get('email');
+    if (email && email.toLowerCase().trim() !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const { data: existingSub, error } = await supabaseAdmin
       .from('recall_subscriptions')
       .select('email')
-      .eq('email', cleanEmail)
+      .eq('email', verifiedEmail)
       .maybeSingle();
 
     if (error) {
@@ -145,22 +160,29 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({ subscribed: !!existingSub });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const email = searchParams.get('email');
-
-    if (!email) {
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    
+    const { searchParams } = new URL(request.url);
+    const email = searchParams.get('email');
+    if (email && email.toLowerCase().trim() !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const cleanEmail = verifiedEmail;
+
     // Verify PRO status
     if (cleanEmail !== 'premierpetnutritionllc@gmail.com' && cleanEmail !== 'reviewer@lumobites.net') {
       const { data: proData, error: proError } = await supabaseAdmin
@@ -185,8 +207,11 @@ export async function DELETE(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 

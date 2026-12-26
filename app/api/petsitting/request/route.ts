@@ -1,37 +1,38 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 import { sendPushNotification } from '@/lib/push';
 import { Resend } from 'resend';
 import { brandedEmail, emailStyles, formatSitterName } from '@/lib/email-template';
 import { getUserProStatusDetails } from '@/lib/aiLimiter';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
 export async function POST(request: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: 'Authentication required. Please sign in to request a sitter.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
-    
-    // Add this as first line inside POST handler
-    try {
-      await supabaseAdmin.from('push_logs').insert({
-        email: 'DEBUG_REQUEST_START',
-        success: 0,
-        failed: 0,
-        error: 'Request handler started'
-      });
-    } catch (e) {}
-
-    console.log('=== REQUEST BODY ===');
-    console.log(JSON.stringify(body, null, 2));
-
     const { sitter_id, owner_email, pet_name, pet_type, dates, special_notes, phone_number, owner_name, time_slot, pet_id, pet_details } = body;
 
-    if (!sitter_id || !owner_email || !pet_name || !pet_type || !dates) {
-      console.warn('=== MISSING REQUIRED FIELDS ===', { sitter_id, owner_email, pet_name, pet_type, dates });
+    if (!sitter_id || !pet_name || !pet_type || !dates) {
+      console.warn('=== MISSING REQUIRED FIELDS ===', { sitter_id, pet_name, pet_type, dates });
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    const cleanEmail = owner_email.toLowerCase().trim();
+    const requestedOwner = typeof owner_email === 'string' ? owner_email.toLowerCase().trim() : '';
+    if (requestedOwner && requestedOwner !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden: owner_email mismatch' }, { status: 403 });
+    }
+
+    const cleanEmail = verifiedEmail;
 
     // 1. Check Membership / Pro status using the existing system
     const proDetails = await getUserProStatusDetails(cleanEmail);
@@ -154,7 +155,7 @@ export async function POST(request: NextRequest) {
 
       const getDatesInRange = (startDate: Date, endDate: Date) => {
         const dates: string[] = [];
-        let current = new Date(startDate);
+        const current = new Date(startDate);
         while (current <= endDate) {
           dates.push(current.toISOString().split('T')[0]);
           current.setDate(current.getDate() + 1);
@@ -197,7 +198,7 @@ export async function POST(request: NextRequest) {
           return nA === nB;
         };
 
-        const hasOverlap = (existingBookings || []).some((booking: any) => {
+        const hasOverlap = (existingBookings || []).some((booking: { dates: string; time_slot: string | null }) => {
           const parsedExisting = parseBookingDates(booking.dates);
           const existingDatesInRange = parsedExisting ? getDatesInRange(parsedExisting.start, parsedExisting.end) : [];
           const dateIntersection = requestedDatesInRange.some(d => existingDatesInRange.includes(d));
@@ -248,7 +249,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Grant or renew pet access for sitter
-    const selectedPetIds = pet_details?.pets?.map((p: any) => p.id).filter(Boolean) || (pet_id ? [pet_id] : []);
+    const selectedPetIds =
+      (pet_details?.pets as Array<{ id?: string }> | undefined)?.map((p) => p.id).filter(Boolean) ||
+      (pet_id ? [pet_id] : []);
     if (selectedPetIds.length > 0 && sitter_id) {
       (async () => {
         try {
@@ -452,14 +455,23 @@ formatting, or emojis. Keep it clean, professional and digital.`
 
     // 6. Return success
     return NextResponse.json({ success: true, booking_number });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[PetSitting Request API] Unhandled Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 export async function GET(request: NextRequest) {
   try {
+    const isAdmin = isAuthorizedAdmin(request);
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!isAdmin && !verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const id = request.nextUrl.searchParams.get('id');
     if (!id) {
       return NextResponse.json({ error: 'Request ID is required' }, { status: 400 });
@@ -480,8 +492,19 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Request not found' }, { status: 404 });
     }
 
+    if (!isAdmin && verifiedEmail) {
+      const ownerEmail = (data.owner_email || '').toLowerCase().trim();
+      const sitterObj = Array.isArray(data.sitters)
+        ? data.sitters[0]
+        : (data.sitters as { email?: string } | null);
+      const sitterEmail = (sitterObj?.email || '').toLowerCase().trim();
+      if (verifiedEmail !== ownerEmail && verifiedEmail !== sitterEmail) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+    }
+
     return NextResponse.json({ success: true, status: data.status, booking: data });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Request GET] Error:', err);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

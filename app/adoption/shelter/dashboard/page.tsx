@@ -66,7 +66,7 @@ function ShelterDashboardContent() {
     try {
       const res = await fetch('/api/adoption/messages', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ pet_id: petId, adopter_email: adopterEmail, archived: !currentArchived })
       });
       if (res.ok) {
@@ -185,7 +185,9 @@ function ShelterDashboardContent() {
     fetchShelterDetails(email);
 
     if (targetInquiryId && email) {
-      fetch(`/api/adoption/messages?pet_id=${targetInquiryId}&shelter_email=${encodeURIComponent(email)}`)
+      fetch(`/api/adoption/messages?pet_id=${targetInquiryId}&shelter_email=${encodeURIComponent(email)}`, {
+        headers: getSessionAuthHeaders(),
+      })
         .then(r => r.json())
         .then(data => {
           const msgs = data.messages || [];
@@ -286,7 +288,9 @@ function ShelterDashboardContent() {
   const fetchShelterInquiries = async (shelterId: string, email: string) => {
     setInquiriesLoading(true);
     try {
-      const res = await fetch(`/api/adoption/messages?shelter_id=${shelterId}&shelter_email=${encodeURIComponent(email)}`);
+      const res = await fetch(`/api/adoption/messages?shelter_id=${shelterId}&shelter_email=${encodeURIComponent(email)}`, {
+        headers: getSessionAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         const msgs = data.messages || [];

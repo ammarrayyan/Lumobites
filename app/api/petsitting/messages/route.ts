@@ -2,16 +2,71 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { sendPushNotification } from '@/lib/push';
 import { formatSitterName } from '@/lib/email-template';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
 
+async function isAuthorizedBookingParticipant(bookingId: string, verifiedEmail: string): Promise<boolean> {
+  const clean = verifiedEmail.toLowerCase().trim();
+  const { data: sr } = await supabaseAdmin
+    .from('sitting_requests')
+    .select('owner_email, sitter_id, sitters(email)')
+    .eq('id', bookingId)
+    .maybeSingle();
+
+  if (sr) {
+    const owner = (sr.owner_email || '').toLowerCase().trim();
+    const sitterObj = Array.isArray(sr.sitters) ? sr.sitters[0] : (sr.sitters as { email?: string } | null);
+    const sitterEmail = (sitterObj?.email || '').toLowerCase().trim();
+    return clean === owner || (!!sitterEmail && clean === sitterEmail);
+  }
+
+  const { data: vetInq } = await supabaseAdmin
+    .from('vet_inquiries')
+    .select('owner_email, vet_clinics(email)')
+    .eq('id', bookingId)
+    .maybeSingle();
+  if (vetInq) {
+    const owner = (vetInq.owner_email || '').toLowerCase().trim();
+    const clinicObj = Array.isArray(vetInq.vet_clinics) ? vetInq.vet_clinics[0] : (vetInq.vet_clinics as { email?: string } | null);
+    const clinicEmail = (clinicObj?.email || '').toLowerCase().trim();
+    return clean === owner || (!!clinicEmail && clean === clinicEmail);
+  }
+
+  const { data: dayInq } = await supabaseAdmin
+    .from('daycare_inquiries')
+    .select('owner_email, pet_daycares(email)')
+    .eq('id', bookingId)
+    .maybeSingle();
+  if (dayInq) {
+    const owner = (dayInq.owner_email || '').toLowerCase().trim();
+    const dayObj = Array.isArray(dayInq.pet_daycares) ? dayInq.pet_daycares[0] : (dayInq.pet_daycares as { email?: string } | null);
+    const dayEmail = (dayObj?.email || '').toLowerCase().trim();
+    return clean === owner || (!!dayEmail && clean === dayEmail);
+  }
+
+  return false;
+}
 
 export async function GET(request: NextRequest) {
   try {
+    const isAdmin = isAuthorizedAdmin(request);
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!isAdmin && !verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const booking_id = searchParams.get('booking_id');
-    const email = searchParams.get('email');
 
     if (!booking_id) {
       return NextResponse.json({ error: 'Missing booking_id' }, { status: 400 });
+    }
+
+    if (!isAdmin && verifiedEmail) {
+      const allowed = await isAuthorizedBookingParticipant(booking_id, verifiedEmail);
+      if (!allowed) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
     }
 
     const { data: messages, error } = await supabaseAdmin
@@ -24,13 +79,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    // Mark as read if user is provided
-    if (email) {
+    // Mark as read only for the verified caller
+    if (verifiedEmail) {
       await supabaseAdmin
         .from('messages')
         .update({ read: true })
         .eq('booking_id', booking_id)
-        .eq('receiver_email', email)
+        .eq('receiver_email', verifiedEmail)
         .eq('read', false);
     }
 
@@ -38,21 +93,37 @@ export async function GET(request: NextRequest) {
       { messages },
       { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
     );
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+  } catch (error: unknown) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await request.json();
-    console.log('[Messages API] POST called with body:', body);
-    
-    const { booking_id, sender_email, message } = body;
+    const { booking_id, message } = body;
+    const rawSender = typeof body?.sender_email === 'string' ? body.sender_email.toLowerCase().trim() : '';
+    if (rawSender && rawSender !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden: sender mismatch' }, { status: 403 });
+    }
+    const sender_email = verifiedEmail;
     let { receiver_email } = body;
 
-    if (!booking_id || !sender_email || !message) {
+    if (!booking_id || !message) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+
+    const allowed = await isAuthorizedBookingParticipant(String(booking_id), verifiedEmail);
+    if (!allowed) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     // Fetch booking request details
@@ -150,7 +221,10 @@ export async function POST(request: NextRequest) {
 
 
     return NextResponse.json({ message: newMessage });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+  } catch (error: unknown) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }

@@ -9,6 +9,7 @@ import BookingProgressStepper from './BookingProgressStepper';
 import { useScrollLock } from '@/lib/useScrollLock';
 import { hapticSuccess } from '@/lib/haptics';
 import { extractAdoptionMeta } from '@/lib/adoptionMetaHelper';
+import { getSessionAuthHeaders } from '@/lib/authHelper';
 
 const PartnerReviewModal = dynamic(() => import('./PartnerReviewModal'), { ssr: false });
 
@@ -271,7 +272,10 @@ export default function ChatModal({
         endpoint = `/api/lost-pets/messages?lost_pet_id=${bookingId}&email=${encodeURIComponent(currentUserEmail)}${participantParam ? `&participant=${encodeURIComponent(participantParam)}` : ''}&t=${Date.now()}`;
       }
 
-      const res = await fetch(endpoint, { cache: 'no-store' });
+      const res = await fetch(endpoint, {
+        cache: 'no-store',
+        headers: getSessionAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setMessages(data.messages || []);
@@ -366,7 +370,7 @@ export default function ChatModal({
 
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body),
       });
       if (res.ok) {

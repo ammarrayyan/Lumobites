@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
       .single();
 
     return NextResponse.json({ reviews, sitter });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[PetSitting Reviews GET] Error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
@@ -35,15 +36,28 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: 'Authentication required. Please sign in to leave a review.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { sitter_id, rating, review_text, owner_name, owner_email } = body;
 
     // Validate required fields
-    if (!sitter_id || !rating || !review_text || !owner_name || !owner_email) {
+    if (!sitter_id || !rating || !review_text || !owner_name) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    const cleanEmail = owner_email.toLowerCase().trim();
+    const rawOwner = typeof owner_email === 'string' ? owner_email.toLowerCase().trim() : '';
+    if (rawOwner && rawOwner !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden: owner_email mismatch' }, { status: 403 });
+    }
+
+    const cleanEmail = verifiedEmail;
 
     // Validate rating
     const ratingNum = parseInt(rating, 10);
@@ -119,7 +133,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true, message: 'Thank you for your review! 🐾' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[PetSitting Reviews POST] Error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

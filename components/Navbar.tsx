@@ -143,7 +143,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
 
     fetch('/api/stripe/status', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ email: verifiedEmail }),
     })
       .then((res) => res.json())
@@ -401,7 +401,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
       // Force status re-check
       const statusRes = await fetch('/api/stripe/status', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ email: cleanEmail })
       });
       const data = await statusRes.json();

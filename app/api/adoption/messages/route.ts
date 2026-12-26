@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { sendPushNotification } from '@/lib/push';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { isAuthorizedAdmin } from '@/lib/adminAuth';
 
 export async function GET(request: NextRequest) {
   try {
+    const isAdmin = isAuthorizedAdmin(request);
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!isAdmin && !verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const pet_id = searchParams.get('pet_id');
     const user_email = searchParams.get('user_email');
@@ -14,28 +22,55 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required query parameter (pet_id, shelter_id, or shelter_email)' }, { status: 400 });
     }
 
-    let query = supabaseAdmin.from('adoption_messages').select('*, adoption_pets(name, photo_urls, species, status)');
-
     const cleanUser = user_email ? user_email.toLowerCase().trim() : '';
     const cleanShelter = shelter_email ? shelter_email.toLowerCase().trim() : '';
 
-    if (pet_id && cleanUser && cleanShelter) {
+    // Verify shelter dashboard or adopter participant access
+    if (!isAdmin && verifiedEmail) {
+      if (!pet_id) {
+        let resolvedShelterEmail = cleanShelter;
+        if (shelter_id) {
+          const { data: sRow } = await supabaseAdmin
+            .from('shelters')
+            .select('email')
+            .eq('id', shelter_id)
+            .maybeSingle();
+          resolvedShelterEmail = (sRow?.email || '').toLowerCase().trim();
+        }
+        if (
+          resolvedShelterEmail !== verifiedEmail &&
+          cleanUser !== verifiedEmail
+        ) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+      }
+    }
+
+    let query = supabaseAdmin.from('adoption_messages').select('*, adoption_pets(name, photo_urls, species, status)');
+
+    if (!isAdmin && verifiedEmail) {
+      if (pet_id) {
+        query = query
+          .eq('pet_id', pet_id)
+          .or(`sender_email.eq.${verifiedEmail},receiver_email.eq.${verifiedEmail}`);
+        if (cleanUser && cleanUser !== verifiedEmail && cleanShelter === verifiedEmail) {
+          query = query.or(
+            `and(sender_email.eq.${cleanUser},receiver_email.eq.${verifiedEmail}),and(sender_email.eq.${verifiedEmail},receiver_email.eq.${cleanUser})`
+          );
+        }
+      } else {
+        if (shelter_id) query = query.eq('shelter_id', shelter_id);
+        query = query.or(`receiver_email.eq.${verifiedEmail},sender_email.eq.${verifiedEmail}`);
+      }
+    } else if (pet_id && cleanUser && cleanShelter) {
       query = query
         .eq('pet_id', pet_id)
         .or(`and(sender_email.eq.${cleanUser},receiver_email.eq.${cleanShelter}),and(sender_email.eq.${cleanShelter},receiver_email.eq.${cleanUser})`);
     } else {
-      if (pet_id) {
-        query = query.eq('pet_id', pet_id);
-      }
-      if (shelter_id) {
-        query = query.eq('shelter_id', shelter_id);
-      } else if (cleanShelter) {
-        query = query.or(`receiver_email.eq.${cleanShelter},sender_email.eq.${cleanShelter}`);
-      }
-
-      if (cleanUser) {
-        query = query.or(`sender_email.eq.${cleanUser},receiver_email.eq.${cleanUser}`);
-      }
+      if (pet_id) query = query.eq('pet_id', pet_id);
+      if (shelter_id) query = query.eq('shelter_id', shelter_id);
+      else if (cleanShelter) query = query.or(`receiver_email.eq.${cleanShelter},sender_email.eq.${cleanShelter}`);
+      if (cleanUser) query = query.or(`sender_email.eq.${cleanUser},receiver_email.eq.${cleanUser}`);
     }
 
     // Sort ascending for thread view (pet_id present), descending for inbox list
@@ -48,29 +83,19 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ messages: [] }, { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } });
     }
 
-    // Mark unread messages as read for both conversation participants when viewing thread
-    if (pet_id) {
-      if (cleanShelter) {
-        await supabaseAdmin
-          .from('adoption_messages')
-          .update({ read: true })
-          .eq('pet_id', pet_id)
-          .eq('receiver_email', cleanShelter)
-          .eq('read', false);
-      }
-      if (cleanUser) {
-        await supabaseAdmin
-          .from('adoption_messages')
-          .update({ read: true })
-          .eq('pet_id', pet_id)
-          .eq('receiver_email', cleanUser)
-          .eq('read', false);
-      }
+    // Mark unread messages as read for the verified caller only
+    if (pet_id && verifiedEmail) {
+      await supabaseAdmin
+        .from('adoption_messages')
+        .update({ read: true })
+        .eq('pet_id', pet_id)
+        .eq('receiver_email', verifiedEmail)
+        .eq('read', false);
     }
 
     // Filter out internal review records from chat messages
     const chatMessages = (messages || []).filter(
-      (m: any) => !m.message?.startsWith('<!-- LUMO_SHELTER_REVIEW:')
+      (m: { message?: string }) => !m.message?.startsWith('<!-- LUMO_SHELTER_REVIEW:')
     );
 
     let petData = null;
@@ -87,21 +112,33 @@ export async function GET(request: NextRequest) {
       { messages: chatMessages, pet: petData },
       { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
     );
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { pet_id, shelter_id, sender_email, receiver_email, message } = body;
 
-    const cleanSender = (sender_email || '').toLowerCase().trim();
+    const rawSender = (sender_email || '').toLowerCase().trim();
+    if (rawSender && rawSender !== verifiedEmail) {
+      return NextResponse.json({ error: 'Forbidden: sender mismatch' }, { status: 403 });
+    }
+    const cleanSender = verifiedEmail;
     const cleanMessage = (message || '').trim();
 
-    if (!pet_id || !cleanSender || !cleanMessage) {
-      return NextResponse.json({ error: 'Missing required fields (pet_id, sender_email, message)' }, { status: 400 });
+    if (!pet_id || !cleanMessage) {
+      return NextResponse.json({ error: 'Missing required fields (pet_id, message)' }, { status: 400 });
     }
 
     // 1. Check pet status — if adopted, reject posting new messages
@@ -116,15 +153,18 @@ export async function POST(request: NextRequest) {
     }
 
     let targetReceiver = receiver_email;
-    if (!targetReceiver && pet && pet.shelters) {
-      const shelterEmail = (pet.shelters as any).email;
-      if (cleanSender === shelterEmail.toLowerCase().trim()) {
+    const petShelterObj = pet?.shelters
+      ? (Array.isArray(pet.shelters) ? pet.shelters[0] : (pet.shelters as { email?: string }))
+      : null;
+    const shelterEmailStr = (petShelterObj?.email || '').toLowerCase().trim();
+    if (!targetReceiver && shelterEmailStr) {
+      if (cleanSender === shelterEmailStr) {
         // Sender is shelter, receiver is user — find latest message sender
         const { data: lastMsg } = await supabaseAdmin
           .from('adoption_messages')
           .select('sender_email')
           .eq('pet_id', pet_id)
-          .neq('sender_email', shelterEmail)
+          .neq('sender_email', shelterEmailStr)
           .order('created_at', { ascending: false })
           .limit(1)
           .single();
@@ -132,14 +172,14 @@ export async function POST(request: NextRequest) {
         targetReceiver = lastMsg ? lastMsg.sender_email : '';
       } else {
         // Sender is user, receiver is shelter
-        targetReceiver = shelterEmail;
+        targetReceiver = shelterEmailStr;
       }
     }
 
     const cleanReceiver = (targetReceiver || '').toLowerCase().trim();
 
     // 2. Prevent self-inquiries (owner cannot message their own shelter listing)
-    const shelterEmail = pet?.shelters ? ((pet.shelters as any).email || '').toLowerCase().trim() : '';
+    const shelterEmail = shelterEmailStr;
     if (cleanSender && ((shelterEmail && cleanSender === shelterEmail && (!cleanReceiver || cleanReceiver === shelterEmail)) || (cleanReceiver && cleanSender === cleanReceiver))) {
       return NextResponse.json({ error: 'You cannot send an inquiry to your own shelter listing.' }, { status: 400 });
     }
@@ -218,14 +258,23 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ message: newMsg });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 // ─── PATCH /api/adoption/messages — Archive or restore inquiry thread ──────────
 export async function PATCH(request: NextRequest) {
   try {
+    const isAdmin = isAuthorizedAdmin(request);
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!isAdmin && !verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { pet_id, adopter_email, archived } = body;
 
@@ -234,6 +283,21 @@ export async function PATCH(request: NextRequest) {
     }
 
     const cleanAdopter = adopter_email.trim().toLowerCase();
+
+    if (!isAdmin && verifiedEmail && verifiedEmail !== cleanAdopter) {
+      const { data: pet } = await supabaseAdmin
+        .from('adoption_pets')
+        .select('shelters(email)')
+        .eq('id', pet_id)
+        .maybeSingle();
+      const sObj = Array.isArray(pet?.shelters)
+        ? pet?.shelters[0]
+        : (pet?.shelters as { email?: string } | null);
+      const shelterEmail = (sObj?.email || '').toLowerCase().trim();
+      if (!shelterEmail || shelterEmail !== verifiedEmail) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+    }
 
     // Update all messages in this thread with archived state
     const { data: updated, error } = await supabaseAdmin
@@ -248,8 +312,11 @@ export async function PATCH(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true, count: updated?.length || 0 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 

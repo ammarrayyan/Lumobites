@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { Footprints, AlertTriangle } from 'lucide-react';
 import { useSwipeBack } from '@/lib/useSwipeBack';
+import { getSessionAuthHeaders, getSignedInUserEmail } from '@/lib/authHelper';
 
 export function formatSitterName(fullName: string | null | undefined): string {
   if (!fullName) return 'Sitter';
@@ -55,7 +56,10 @@ export default function SitterReviewPage() {
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [reviewText, setReviewText] = useState('');
   const [reviewerName, setReviewerName] = useState('');
-  const [reviewerEmail, setReviewerEmail] = useState(tokenEmail);
+  const [reviewerEmail, setReviewerEmail] = useState(() => {
+    if (tokenEmail) return tokenEmail;
+    return typeof window !== 'undefined' ? getSignedInUserEmail() || '' : '';
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
@@ -105,9 +109,9 @@ export default function SitterReviewPage() {
     try {
       const res = await fetch('/api/petsitting/reviews', {
         method: 'POST',
-        headers: {
+        headers: getSessionAuthHeaders({
           'Content-Type': 'application/json',
-        },
+        }),
         body: JSON.stringify({
           sitter_id: sitterId,
           rating,

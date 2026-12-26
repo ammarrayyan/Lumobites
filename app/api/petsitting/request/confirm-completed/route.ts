@@ -3,16 +3,25 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { sendPushNotification } from '@/lib/push';
 import { Resend } from 'resend';
 import { brandedEmail, emailStyles, formatSitterName } from '@/lib/email-template';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { id, email } = body;
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: 'Authentication required. Please sign in to confirm completion.' },
+        { status: 401 }
+      );
+    }
 
-    if (!id || !email) {
-      return NextResponse.json({ error: 'Missing booking ID or email' }, { status: 400 });
+    const body = await request.json();
+    const { id } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: 'Missing booking ID' }, { status: 400 });
     }
 
     // 1. Fetch current request status and details
@@ -26,8 +35,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Request not found' }, { status: 404 });
     }
 
-    // Authorization check
-    if (reqRow.owner_email.toLowerCase().trim() !== email.toLowerCase().trim()) {
+    // Authorization check against verified session
+    if (reqRow.owner_email.toLowerCase().trim() !== verifiedEmail) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -129,8 +138,11 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Confirm Completed] Error:', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }

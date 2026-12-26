@@ -791,7 +791,7 @@ export function PetSittingContent() {
         // Owner session validation check
         fetch('/api/stripe/status', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ email })
         })
         .then(res => res.json())
@@ -1680,7 +1680,9 @@ export function PetSittingContent() {
     if (!id) return;
     setLoadingSitterRequests(true);
     try {
-      const res = await fetch(`/api/petsitting/request/sitter?sitter_id=${id}&t=${Date.now()}`);
+      const res = await fetch(`/api/petsitting/request/sitter?sitter_id=${id}&t=${Date.now()}`, {
+        headers: getSessionAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok && data.requests) {
         setSitterRequests(data.requests);
@@ -1697,7 +1699,9 @@ export function PetSittingContent() {
     if (!email) return;
     setLoadingOwnerRequests(true);
     try {
-      const res = await fetch(`/api/petsitting/request/owner?email=${encodeURIComponent(email)}&t=${Date.now()}`);
+      const res = await fetch(`/api/petsitting/request/owner?email=${encodeURIComponent(email)}&t=${Date.now()}`, {
+        headers: getSessionAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok && data.requests) {
         setOwnerRequests(data.requests);
@@ -2186,7 +2190,7 @@ export function PetSittingContent() {
     try {
       const res = await fetch('/api/petsitting/request/complete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id, sitter_id: sitterId })
       });
       if (res.ok) {
@@ -2211,7 +2215,7 @@ export function PetSittingContent() {
     try {
       const res = await fetch('/api/petsitting/request/cancel', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id, by: 'owner', email: reqEmail })
       });
       if (res.ok) {
@@ -2233,7 +2237,7 @@ export function PetSittingContent() {
     try {
       const res = await fetch('/api/petsitting/request/confirm-completed', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id: req.id, email: reqEmail })
       });
       if (res.ok) {
@@ -2255,7 +2259,7 @@ export function PetSittingContent() {
     try {
       const res = await fetch('/api/petsitting/request/report-no-show', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id: req.id, email: reqEmail })
       });
       if (res.ok) {
@@ -2277,7 +2281,7 @@ export function PetSittingContent() {
     try {
       const res = await fetch('/api/petsitting/request/cancel', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id, by: 'sitter', sitter_id: sitterId })
       });
       if (res.ok) {
@@ -3116,7 +3120,7 @@ export function PetSittingContent() {
 
       const res = await fetch('/api/petsitting/request', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           sitter_id: selectedSitter?.id,
           owner_email: reqEmail,
@@ -3309,7 +3313,9 @@ export function PetSittingContent() {
     
     // Check phone verification directly from API
     try {
-      const res = await fetch(`/api/stripe/status?email=${encodeURIComponent(email)}`);
+      const res = await fetch(`/api/stripe/status?email=${encodeURIComponent(email)}`, {
+        headers: getSessionAuthHeaders(),
+      });
       const data = await res.json();
       console.log('Phone verification status:', data.phone_verified, 'for email:', email);
       

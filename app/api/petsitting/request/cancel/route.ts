@@ -3,13 +3,22 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { sendPushNotification } from '@/lib/push';
 import { Resend } from 'resend';
 import { brandedEmail, emailStyles, formatSitterName } from '@/lib/email-template';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
 export async function POST(request: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: 'Authentication required. Please sign in to cancel a booking.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
-    const { id, by, email, sitter_id } = body;
+    const { id, by, sitter_id } = body;
 
     if (!id || !by) {
       return NextResponse.json({ error: 'Missing request ID or role initiator' }, { status: 400 });
@@ -30,22 +39,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Sitting request not found' }, { status: 404 });
     }
 
-    // 2. Validate permissions and states
+    // 2. Validate verified session matches owner or sitter
     if (by === 'owner') {
-      if (!email) {
-        return NextResponse.json({ error: 'Owner email is required' }, { status: 400 });
-      }
-      if (reqRow.owner_email.toLowerCase().trim() !== email.toLowerCase().trim()) {
+      if (reqRow.owner_email.toLowerCase().trim() !== verifiedEmail) {
         return NextResponse.json({ error: 'Unauthorized cancellation request' }, { status: 403 });
       }
       if (reqRow.status !== 'pending' && reqRow.status !== 'accepted') {
         return NextResponse.json({ error: 'Only pending or accepted requests can be cancelled' }, { status: 400 });
       }
     } else if (by === 'sitter') {
-      if (!sitter_id) {
-        return NextResponse.json({ error: 'Sitter ID is required' }, { status: 400 });
-      }
-      if (reqRow.sitter_id !== sitter_id) {
+      const sitterEmail = (reqRow.sitters?.email || '').toLowerCase().trim();
+      if (!sitterEmail || sitterEmail !== verifiedEmail || (sitter_id && reqRow.sitter_id !== sitter_id)) {
         return NextResponse.json({ error: 'Unauthorized cancellation request' }, { status: 403 });
       }
       if (reqRow.status !== 'accepted') {
@@ -173,8 +177,11 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Cancel Booking] Error:', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { status: 500 }
+    );
   }
 }

@@ -9,6 +9,7 @@ import ChatModal from '@/components/ChatModal';
 import BookingProgressStepper from '@/components/BookingProgressStepper';
 import SendPetUpdateModal from '@/components/SendPetUpdateModal';
 import { useSwipeBack } from '@/lib/useSwipeBack';
+import { getSessionAuthHeaders } from '@/lib/authHelper';
 
 interface Message {
   id: string;
@@ -135,7 +136,9 @@ export default function SitterOwnerChatPage({ params }: { params: Promise<{ id: 
         ).toLowerCase().trim();
 
         // 1. Check if this ID is a real Pet Sitting booking
-        const res = await fetch(`/api/petsitting/request?id=${bookingId}`);
+        const res = await fetch(`/api/petsitting/request?id=${bookingId}`, {
+          headers: getSessionAuthHeaders(),
+        });
         if (res.ok) {
           const data = await res.json();
           if (data.booking && isMounted) {
@@ -202,7 +205,8 @@ export default function SitterOwnerChatPage({ params }: { params: Promise<{ id: 
     try {
       const emailQuery = currentUserEmail ? `&email=${encodeURIComponent(currentUserEmail)}` : '';
       const res = await fetch(
-        `/api/petsitting/messages?booking_id=${bookingId}${emailQuery}&t=${Date.now()}`
+        `/api/petsitting/messages?booking_id=${bookingId}${emailQuery}&t=${Date.now()}`,
+        { headers: getSessionAuthHeaders(), cache: 'no-store' }
       );
       if (res.ok) {
         const data = await res.json();
@@ -261,7 +265,7 @@ export default function SitterOwnerChatPage({ params }: { params: Promise<{ id: 
     try {
       const res = await fetch('/api/petsitting/messages', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           booking_id: bookingId,
           sender_email: currentUserEmail,
@@ -300,7 +304,7 @@ export default function SitterOwnerChatPage({ params }: { params: Promise<{ id: 
     try {
       const res = await fetch('/api/petsitting/messages', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           booking_id: bookingId,
           sender_email: currentUserEmail,
