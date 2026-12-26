@@ -1,0 +1,280 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { checkAndTrackAiUsage, type AiFeatureKey } from '@/lib/aiLimiter';
+import type { ActiveLayerFilter, UnifiedMapFiltersState } from '@/lib/unifiedMapFilters';
+
+export const dynamic = 'force-dynamic';
+
+interface SafeItemSummary {
+  id: string;
+  layer: string;
+  title: string;
+  subtitle: string;
+  species?: string;
+  petType?: string;
+  age?: string;
+  size?: string;
+  sex?: string;
+  city: string;
+  distance: number | null;
+  shelterName?: string;
+  serviceTypes?: string[];
+  ratePerNight?: number | null;
+  avgRating?: number | null;
+  isIdChecked?: boolean;
+}
+
+function detectFeatureKey(query: string): AiFeatureKey {
+  const q = query.toLowerCase();
+  if (/\b(sitter|sitting|boarding|walker|walking|drop[- ]?in|overnight|pet care|dog walker)\b/.test(q)) {
+    return 'sitter_search';
+  }
+  if (/\b(adopt|adoption|shelter|rescue|rehome|forever home)\b/.test(q)) {
+    return 'adoption_matcher';
+  }
+  return 'pet_search';
+}
+
+function heuristicParse(query: string): {
+  layer: ActiveLayerFilter;
+  locationQuery: string | null;
+  filterPatch: Partial<UnifiedMapFiltersState>;
+  summary: string;
+} {
+  const q = query.toLowerCase();
+  let layer: ActiveLayerFilter = 'all';
+  if (/\b(lost|missing|found|stray|sighted)\b/.test(q)) {
+    layer = 'lost';
+  } else if (/\b(adopt|adoption|shelter|rescue|forever home)\b/.test(q)) {
+    layer = 'adopt';
+  } else if (/\b(sitter|sitting|boarding|walking|walker|drop[- ]?in|overnight)\b/.test(q)) {
+    layer = 'sitter';
+  }
+
+  const filterPatch: Partial<UnifiedMapFiltersState> = {};
+  const wantsDog = /\b(dog|dogs|puppy|puppies|lab|retriever|shepherd|terrier|beagle|hound|bulldog|poodle)\b/.test(q);
+  const wantsCat = /\b(cat|cats|kitten|kittens|tabby|siamese|feline)\b/.test(q);
+
+  if (layer === 'lost' || layer === 'all') {
+    if (wantsDog && !wantsCat) filterPatch.lostSpecies = 'dog';
+    if (wantsCat && !wantsDog) filterPatch.lostSpecies = 'cat';
+    if (/\bfound\b/.test(q) && !/\blost\b/.test(q)) filterPatch.lostType = 'found';
+    if (/\blost\b/.test(q) && !/\bfound\b/.test(q)) filterPatch.lostType = 'lost';
+  }
+  if (layer === 'adopt' || layer === 'all') {
+    if (wantsDog && !wantsCat) filterPatch.adoptSpecies = 'dog';
+    if (wantsCat && !wantsDog) filterPatch.adoptSpecies = 'cat';
+    if (/\b(puppy|kitten|baby)\b/.test(q)) filterPatch.adoptAge = 'baby';
+    else if (/\byoung\b/.test(q)) filterPatch.adoptAge = 'young';
+    else if (/\bsenior\b/.test(q)) filterPatch.adoptAge = 'senior';
+    else if (/\badult\b/.test(q)) filterPatch.adoptAge = 'adult';
+    if (/\bsmall\b/.test(q)) filterPatch.adoptSize = 'small';
+    else if (/\bmedium\b/.test(q)) filterPatch.adoptSize = 'medium';
+    else if (/\blarge\b/.test(q)) filterPatch.adoptSize = 'large';
+    if (/\bfemale\b/.test(q)) filterPatch.adoptSex = 'female';
+    else if (/\bmale\b/.test(q)) filterPatch.adoptSex = 'male';
+  }
+  if (layer === 'sitter') {
+    if (/\bwalking\b/.test(q)) filterPatch.sitterService = 'Dog Walking';
+    else if (/\bdrop[- ]?in\b/.test(q)) filterPatch.sitterService = 'Drop-In Visits';
+    else if (/\b(overnight|boarding)\b/.test(q)) filterPatch.sitterService = 'Overnight Sitting';
+  }
+
+  let locationQuery: string | null = null;
+  const zipMatch = query.match(/\b(\d{5})\b/);
+  if (zipMatch) {
+    locationQuery = zipMatch[1];
+  } else {
+    const cityMatch = query.match(/\b(?:near|in|around)\s+([A-Za-z][A-Za-z\s.'-]{1,35}(?:,\s*[A-Za-z]{2})?)\b/i);
+    if (cityMatch && cityMatch[1]) {
+      locationQuery = cityMatch[1].trim().replace(/[?.!]+$/, '');
+    }
+  }
+
+  return {
+    layer,
+    locationQuery,
+    filterPatch,
+    summary: 'Filtered real map listings to match your search.',
+  };
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: 'Please sign in to use AI map search.', requireAuth: true },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const rawQuery = typeof body.query === 'string' ? body.query.trim().slice(0, 400) : '';
+    if (!rawQuery) {
+      return NextResponse.json({ error: 'Search query is required.' }, { status: 400 });
+    }
+
+    const feature = detectFeatureKey(rawQuery);
+    const limitCheck = await checkAndTrackAiUsage({
+      feature,
+      userEmail: verifiedEmail,
+      verifiedEmail,
+      request,
+    });
+
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: limitCheck.reason || 'AI search limit reached.',
+          isPro: limitCheck.isPro,
+          used: limitCheck.used,
+          limit: limitCheck.limit,
+        },
+        { status: 429 }
+      );
+    }
+
+    // Sanitize client-supplied items strictly to public display fields (zero email, phone, zip, exact coords)
+    const rawItems = Array.isArray(body.items) ? body.items.slice(0, 40) : [];
+    const safeItems: SafeItemSummary[] = rawItems
+      .filter((item: unknown): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map((item: Record<string, unknown>) => ({
+        id: String(item.id || ''),
+        layer: String(item.layer || ''),
+        title: String(item.title || '').slice(0, 80),
+        subtitle: String(item.subtitle || '').slice(0, 100),
+        species: typeof item.species === 'string' ? item.species : undefined,
+        petType: typeof item.petType === 'string' ? item.petType : undefined,
+        age: typeof item.age === 'string' ? item.age : undefined,
+        size: typeof item.size === 'string' ? item.size : undefined,
+        sex: typeof item.sex === 'string' ? item.sex : undefined,
+        city: String(item.city || '').slice(0, 60),
+        distance: typeof item.distance === 'number' ? item.distance : null,
+        shelterName: typeof item.shelterName === 'string' ? item.shelterName.slice(0, 80) : undefined,
+        serviceTypes: Array.isArray(item.serviceTypes) ? item.serviceTypes.map(String).slice(0, 6) : undefined,
+        ratePerNight: typeof item.ratePerNight === 'number' ? item.ratePerNight : null,
+        avgRating: typeof item.avgRating === 'number' ? item.avgRating : null,
+        isIdChecked: typeof item.isIdChecked === 'boolean' ? item.isIdChecked : undefined,
+      }))
+      .filter((i: SafeItemSummary) => i.id.length > 0);
+
+    const validIds = new Set(safeItems.map((i) => i.id));
+    const fallback = heuristicParse(rawQuery);
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+
+    if (!apiKey) {
+      return NextResponse.json({
+        layer: fallback.layer,
+        locationQuery: fallback.locationQuery,
+        filterPatch: fallback.filterPatch,
+        matchedIds: [],
+        summary: fallback.summary,
+        featureUsed: feature,
+      });
+    }
+
+    const prompt = `You are a pet search filter & ranking assistant for LumoBites.
+Parse the user's plain-language query into map filters and rank ONLY the real public listings provided below.
+NEVER invent listings, people, or shelters. Use honest, plain language. Never claim to "find pets faster".
+
+User query: "${rawQuery}"
+Current map location label: "${typeof body.currentLocation === 'string' ? body.currentLocation.slice(0, 60) : 'Not set'}"
+
+Real public listings currently loaded (${safeItems.length}):
+${JSON.stringify(safeItems)}
+
+Return ONLY valid JSON with these exact keys:
+{
+  "layer": "all" | "lost" | "adopt" | "sitter",
+  "locationQuery": string | null,
+  "filterPatch": {
+    "lostSpecies"?: "all" | "dog" | "cat" | "other",
+    "lostType"?: "all" | "lost" | "found",
+    "adoptSpecies"?: "all" | "dog" | "cat" | "other",
+    "adoptAge"?: "all" | "baby" | "young" | "adult" | "senior",
+    "adoptSize"?: "all" | "small" | "medium" | "large",
+    "adoptSex"?: "all" | "male" | "female",
+    "sitterService"?: "all" | "Pet Sitting" | "Dog Walking" | "Drop-In Visits" | "Overnight Sitting"
+  },
+  "matchedIds": string[],
+  "summary": string
+}`;
+
+    const aiRes = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 512,
+        temperature: 0.1,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+
+    if (!aiRes.ok) {
+      return NextResponse.json({
+        layer: fallback.layer,
+        locationQuery: fallback.locationQuery,
+        filterPatch: fallback.filterPatch,
+        matchedIds: [],
+        summary: fallback.summary,
+        featureUsed: feature,
+      });
+    }
+
+    const aiJson = await aiRes.json();
+    let rawText = String(aiJson?.content?.[0]?.text || '').trim();
+    const objStart = rawText.indexOf('{');
+    const objEnd = rawText.lastIndexOf('}');
+    if (objStart !== -1 && objEnd !== -1) {
+      rawText = rawText.slice(objStart, objEnd + 1);
+    }
+
+    try {
+      const parsed = JSON.parse(rawText);
+      const allowedLayers = new Set<ActiveLayerFilter>(['all', 'lost', 'adopt', 'sitter']);
+      const layer: ActiveLayerFilter = allowedLayers.has(parsed.layer) ? parsed.layer : fallback.layer;
+      const locationQuery =
+        typeof parsed.locationQuery === 'string' && parsed.locationQuery.trim()
+          ? parsed.locationQuery.trim().slice(0, 60)
+          : fallback.locationQuery;
+      const matchedIds = Array.isArray(parsed.matchedIds)
+        ? parsed.matchedIds.map(String).filter((id: string) => validIds.has(id)).slice(0, 10)
+        : [];
+      const filterPatch =
+        parsed.filterPatch && typeof parsed.filterPatch === 'object'
+          ? parsed.filterPatch
+          : fallback.filterPatch;
+      const summary =
+        typeof parsed.summary === 'string' && parsed.summary.trim()
+          ? parsed.summary.trim().slice(0, 160)
+          : fallback.summary;
+
+      return NextResponse.json({
+        layer,
+        locationQuery,
+        filterPatch,
+        matchedIds,
+        summary,
+        featureUsed: feature,
+      });
+    } catch {
+      return NextResponse.json({
+        layer: fallback.layer,
+        locationQuery: fallback.locationQuery,
+        filterPatch: fallback.filterPatch,
+        matchedIds: [],
+        summary: fallback.summary,
+        featureUsed: feature,
+      });
+    }
+  } catch (err) {
+    console.error('[Map AI Search] Error:', err);
+    return NextResponse.json({ error: 'Failed to process AI map search.' }, { status: 500 });
+  }
+}

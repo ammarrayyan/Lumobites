@@ -1140,4 +1140,123 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await expect(page.getByTestId('unified-map-card-rg-cycle-3')).toBeVisible();
     await expect(page.getByTestId('rescuegroups-attribution')).toBeVisible();
   });
+
+  test('Unified AI search bar: signed-out prompt, zero-PII payload, layer/filter/location routing, Photo link, and 429 limit modal', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+
+    let aiCalls = 0;
+    let lastAiBody: Record<string, unknown> | null = null;
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585, city: 'Louisville', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const includeRg = url.searchParams.get('include_rg') === '1';
+      const items = includeRg
+        ? [
+            MOCK_ITEMS[0],
+            MOCK_ITEMS[2],
+            {
+              id: 'rg-senior-cat',
+              layer: 'adopt',
+              title: 'Whiskers',
+              subtitle: 'Domestic Short Hair',
+              species: 'cat',
+              age: 'senior',
+              size: 'small',
+              sex: 'female',
+              status: 'available',
+              city: 'Louisville, KY',
+              lat: 38.251,
+              lng: -85.761,
+              distance: 1.4,
+              photo: '',
+              href: 'https://www.rescuegroups.org',
+              externalHref: true,
+              actionLabel: 'Meet this pet',
+              updatedAt: new Date().toISOString(),
+              isApproximateLocation: true,
+              shelterName: 'Bluegrass Rescue',
+              source: 'rescuegroups',
+            },
+          ]
+        : [MOCK_ITEMS[0], MOCK_ITEMS[2]];
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: 25,
+          widenedFrom: null,
+          items,
+          counts: { lost: 1, adopt: includeRg ? 1 : 0, sitter: 1, total: items.length },
+        }),
+      });
+    });
+
+    await page.route('**/api/map/ai-search', async (route) => {
+      aiCalls += 1;
+      lastAiBody = route.request().postDataJSON() as Record<string, unknown>;
+      if (aiCalls === 2) {
+        await route.fulfill({
+          status: 429,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: 'You have used your 2 free AI checks this month. Upgrade to Membership for 5 checks a day.',
+            isPro: false,
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          layer: 'adopt',
+          locationQuery: 'Louisville, KY',
+          filterPatch: { adoptSpecies: 'cat', adoptAge: 'senior' },
+          matchedIds: ['rg-senior-cat'],
+          summary: 'Showing senior cats available for adoption near Louisville, KY.',
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    // Photo button routes to /lost-pets?tab=ai
+    await expect(page.getByTestId('unified-ai-photo-link')).toHaveAttribute('href', '/lost-pets?tab=ai');
+
+    // 1. Signed-out user gets sign-in prompt without hitting /api/map/ai-search
+    await page.getByTestId('unified-ai-search-input').fill('calm senior cat to adopt in Louisville');
+    await page.getByTestId('unified-ai-search-btn').click();
+    await expect(page.getByText(/Please sign in/i)).toBeVisible();
+    expect(aiCalls).toBe(0);
+    await page.locator('.fixed.inset-0 button:has(svg.lucide-x)').first().click();
+
+    // 2. Signed-in AI search routes layer + filters + location, sends zero PII, highlights real match
+    await injectAuthSession(page, TEST_USER_EMAIL);
+    await page.reload();
+    await page.getByTestId('unified-ai-search-input').fill('calm senior cat to adopt near Louisville');
+    await page.getByTestId('unified-ai-search-btn').click();
+
+    await expect.poll(() => aiCalls).toBe(1);
+    expect(JSON.stringify(lastAiBody)).not.toMatch(/"(email|phone|zip|lat|lng)"\s*:/i);
+    await expect(page.getByTestId('unified-ai-summary')).toContainText('Showing senior cats available for adoption near Louisville, KY.');
+    await expect(page.getByTestId('unified-map-card-rg-senior-cat')).toBeVisible();
+
+    // 3. 429 limit reached opens AiLimitModal with clear limit message
+    await page.getByTestId('unified-ai-search-input').fill('sitter for two dogs');
+    await page.getByTestId('unified-ai-search-btn').click();
+    await expect(page.getByText(/2 free AI checks this month/i)).toBeVisible();
+  });
 });

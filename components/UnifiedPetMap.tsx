@@ -17,12 +17,17 @@ import {
   ExternalLink,
   PawPrint,
   Scan,
+  Sparkles,
+  Camera,
+  X,
 } from 'lucide-react';
 import type { MapLayerType, UnifiedMapListing } from '@/app/api/map/listings/route';
 import UnifiedMapFilterPanel from '@/components/UnifiedMapFilterPanel';
 import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
 import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
+import AiLimitModal from '@/components/AiLimitModal';
+import { getSessionAuthHeaders, getSignedInUserEmail } from '@/lib/authHelper';
 import {
   filterUnifiedMapItem,
   INITIAL_UNIFIED_MAP_FILTERS,
@@ -125,6 +130,15 @@ export default function UnifiedPetMap({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [rgLoadedKey, setRgLoadedKey] = useState<string | null>(null);
   const [showMobileBackToMap, setShowMobileBackToMap] = useState(false);
+
+  // Unified plain-language AI search state (homepage only, hidden when lockedLayer is set)
+  const [aiQuery, setAiQuery] = useState('');
+  const [isAiSearching, setIsAiSearching] = useState(false);
+  const [aiMatchedIds, setAiMatchedIds] = useState<string[]>([]);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [isAiLimitOpen, setIsAiLimitOpen] = useState(false);
+  const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
+  const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
 
   // RescueGroups items exist ONLY while the Adopt layer is active; All/Lost/Sitters see baseItems only
   const rawItems = useMemo(
@@ -528,7 +542,11 @@ export default function UnifiedPetMap({
     }
   };
 
-  const runCityOrZipSearch = async (queryText?: string, overrideRadius?: number) => {
+  const runCityOrZipSearch = async (
+    queryText?: string,
+    overrideRadius?: number,
+    overrideIncludeRg?: boolean
+  ) => {
     const raw = (queryText ?? searchInput).trim();
     if (!raw) return;
     setMapInView(true);
@@ -565,7 +583,119 @@ export default function UnifiedPetMap({
 
     setSearchCoords(lat !== null && lng !== null ? { lat, lng } : null);
     setActiveLocationLabel(label);
-    await fetchListings({ lat, lng, q: raw, radius: overrideRadius ?? requestedRadius });
+    await fetchListings({
+      lat,
+      lng,
+      q: raw,
+      radius: overrideRadius ?? requestedRadius,
+      includeRescueGroups: overrideIncludeRg,
+    });
+  };
+
+  const handleAiSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = aiQuery.trim();
+    if (!trimmed || isAiSearching) return;
+
+    const signedInEmail = getSignedInUserEmail();
+    if (!signedInEmail) {
+      setAiLimitReason('Please sign in to use AI map search.');
+      setAiLimitIsPro(undefined);
+      setIsAiLimitOpen(true);
+      return;
+    }
+
+    setIsAiSearching(true);
+    setSelectedItem(null);
+    try {
+      const safeItems = rawItems.slice(0, 40).map((item) => ({
+        id: item.id,
+        layer: item.layer,
+        title: item.title,
+        subtitle: item.subtitle,
+        species: item.species,
+        petType: item.petType,
+        age: item.age,
+        size: item.size,
+        sex: item.sex,
+        city: item.city,
+        distance: item.distance,
+        shelterName: item.shelterName,
+        serviceTypes: item.serviceTypes,
+        ratePerNight: item.ratePerNight,
+        avgRating: item.avgRating,
+        isIdChecked: item.isIdChecked,
+      }));
+
+      const res = await fetch('/api/map/ai-search', {
+        method: 'POST',
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          query: trimmed,
+          currentLocation: activeLocationLabel,
+          items: safeItems,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 401 || res.status === 429) {
+        setAiLimitReason(data.error || 'AI search limit reached.');
+        setAiLimitIsPro(typeof data.isPro === 'boolean' ? data.isPro : undefined);
+        setIsAiLimitOpen(true);
+        return;
+      }
+
+      if (!res.ok) {
+        setAiSummary(data.error || 'Could not process AI search right now.');
+        return;
+      }
+
+      const nextLayer: ActiveLayerFilter =
+        data.layer === 'lost' || data.layer === 'adopt' || data.layer === 'sitter' || data.layer === 'all'
+          ? data.layer
+          : activeLayer;
+
+      const patch = data.filterPatch && typeof data.filterPatch === 'object' ? data.filterPatch : {};
+      const nextFilters: UnifiedMapFiltersState = {
+        ...INITIAL_UNIFIED_MAP_FILTERS,
+        distanceMiles: filtersRef.current.distanceMiles,
+        ...patch,
+      };
+      filtersRef.current = nextFilters;
+      setFilters(nextFilters);
+
+      setActiveLayer(nextLayer);
+      if (nextLayer !== 'adopt') {
+        setRgItems([]);
+        setRgLoadedKey(null);
+      }
+
+      const matched = Array.isArray(data.matchedIds) ? data.matchedIds.map(String) : [];
+      setAiMatchedIds(matched);
+      setAiSummary(typeof data.summary === 'string' && data.summary ? data.summary : 'Map filters updated for your search.');
+
+      const locQuery = typeof data.locationQuery === 'string' ? data.locationQuery.trim() : '';
+      if (locQuery) {
+        setSearchInput(locQuery);
+        await runCityOrZipSearch(locQuery, undefined, nextLayer === 'adopt');
+      } else if (nextLayer === 'adopt' && hasSearched && (baseQueryRef.current ?? lastQueryRef.current)) {
+        const q = (baseQueryRef.current ?? lastQueryRef.current)!;
+        await fetchListings({
+          ...q,
+          includeRescueGroups: true,
+          adoptFilters: {
+            species: nextFilters.adoptSpecies,
+            age: nextFilters.adoptAge,
+            size: nextFilters.adoptSize,
+            sex: nextFilters.adoptSex,
+          },
+        });
+      }
+    } catch {
+      setAiSummary('Could not reach AI search right now.');
+    } finally {
+      setIsAiSearching(false);
+    }
   };
 
   const handleUseMyLocation = async () => {
@@ -688,9 +818,21 @@ export default function UnifiedPetMap({
   );
 
   const visibleItems = useMemo(() => {
-    if (activeLayer === 'all') return itemsAfterExtraFilters;
-    return itemsAfterExtraFilters.filter((i) => i.layer === activeLayer);
-  }, [itemsAfterExtraFilters, activeLayer]);
+    const base =
+      activeLayer === 'all'
+        ? itemsAfterExtraFilters
+        : itemsAfterExtraFilters.filter((i) => i.layer === activeLayer);
+    if (aiMatchedIds.length === 0) return base;
+    const rankMap = new Map(aiMatchedIds.map((id, idx) => [id, idx]));
+    return [...base].sort((a, b) => {
+      const ra = rankMap.get(a.id);
+      const rb = rankMap.get(b.id);
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return 0;
+    });
+  }, [itemsAfterExtraFilters, activeLayer, aiMatchedIds]);
 
   const petCount = counts.lost + counts.adopt;
   const sitterCount = counts.sitter;
@@ -763,6 +905,77 @@ export default function UnifiedPetMap({
       </button>
       {toolbarExtra}
     </>
+  );
+
+  const aiSearchBarJsx = lockedLayer ? null : (
+    <div className="space-y-1.5">
+      <form
+        onSubmit={handleAiSearch}
+        data-testid="unified-ai-search-form"
+        className="flex items-center gap-1.5"
+      >
+        <div className="relative flex-1 min-w-0">
+          <Sparkles className="w-3.5 h-3.5 text-[#C4622A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={aiQuery}
+            onChange={(e) => setAiQuery(e.target.value)}
+            placeholder={
+              isMobileLayout
+                ? 'Ask AI: e.g. calm senior cat or sitter…'
+                : 'AI Search: e.g. "black lab lost near Louisville", "sitter for two dogs", "calm senior cat to adopt"'
+            }
+            aria-label="AI search across lost pets, adoption, and sitters"
+            data-testid="unified-ai-search-input"
+            className={`w-full bg-[#FAF6F0] border border-[#E8DDD4] rounded-full pl-9 pr-20 ${
+              isMobileLayout ? 'py-1.5 text-xs' : 'py-2 text-xs sm:text-sm'
+            } text-[#3C2415] placeholder:text-[#6B5646] focus:outline-none focus:border-[#C4622A]`}
+          />
+          <button
+            type="submit"
+            disabled={isAiSearching}
+            data-testid="unified-ai-search-btn"
+            className="absolute right-1 top-1/2 -translate-y-1/2 bg-[#C4622A] hover:bg-[#A85020] text-white text-[11px] font-bold px-3 py-1 rounded-full transition-colors cursor-pointer border-none disabled:opacity-60"
+          >
+            {isAiSearching ? 'Thinking…' : 'Ask AI'}
+          </button>
+        </div>
+        <Link
+          href="/lost-pets?tab=ai"
+          data-testid="unified-ai-photo-link"
+          title="Search by pet photo"
+          className={`inline-flex items-center gap-1 bg-white hover:bg-[#FAF3EC] border border-[#E8DDD4] text-[#3C2415] font-bold rounded-full no-underline shrink-0 transition-colors ${
+            isMobileLayout ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'
+          }`}
+        >
+          <Camera className="w-3.5 h-3.5 text-[#C4622A]" />
+          <span>Photo</span>
+        </Link>
+      </form>
+      {aiSummary && (
+        <div
+          data-testid="unified-ai-summary"
+          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8DDD4] text-[11px] text-[#3C2415]"
+        >
+          <span className="truncate font-medium">
+            <Sparkles className="w-3 h-3 inline mr-1 text-[#C4622A]" />
+            {aiSummary}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setAiSummary(null);
+              setAiMatchedIds([]);
+              setAiQuery('');
+            }}
+            aria-label="Clear AI search"
+            className="text-[#6B5646] hover:text-[#3C2415] bg-transparent border-none cursor-pointer p-0.5 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
   );
 
   const layerTabsJsx = lockedLayer ? null : (
@@ -1232,6 +1445,14 @@ export default function UnifiedPetMap({
                       <ShieldCheck className="w-3 h-3" /> ID-checked
                     </span>
                   )}
+                  {aiMatchedIds.includes(item.id) && (
+                    <span
+                      data-testid={`ai-match-badge-${item.id}`}
+                      className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#C4622A] bg-[#FAF3EC] border border-[#E8DDD4] px-2 py-0.5 rounded-full"
+                    >
+                      <Sparkles className="w-2.5 h-2.5" /> AI Match
+                    </span>
+                  )}
                   {item.distance !== null && (
                     <span className="text-[11px] font-bold text-[#6B5646]">
                       ~{item.distance.toFixed(1)} mi
@@ -1295,9 +1516,10 @@ export default function UnifiedPetMap({
     <div ref={containerRef} className={isMobileLayout ? 'w-full space-y-2.5' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
       {isMobileLayout ? (
         <>
-          {/* Mobile: Search above buttons & map */}
+          {/* Mobile: Search + compact 1-line AI search above buttons & map */}
           <div className="bg-white border border-[#E8DDD4] rounded-[18px] p-2.5 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2">
             {searchAndLocateJsx}
+            {aiSearchBarJsx}
           </div>
 
           {mobileActions}
@@ -1360,6 +1582,7 @@ export default function UnifiedPetMap({
                 </>
               )}
             </div>
+            {aiSearchBarJsx}
             {filterPanelJsx}
             {statusLineJsx}
           </div>
@@ -1399,6 +1622,12 @@ export default function UnifiedPetMap({
           <ScrollToTopButton threshold={320} desktopOnlyClass="hidden xl:flex right-24 bottom-8" />
         </>
       )}
+      <AiLimitModal
+        isOpen={isAiLimitOpen}
+        onClose={() => setIsAiLimitOpen(false)}
+        reason={aiLimitReason}
+        isPro={aiLimitIsPro}
+      />
     </div>
   );
 }
