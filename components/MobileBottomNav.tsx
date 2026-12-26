@@ -20,7 +20,7 @@ export default function MobileBottomNav() {
   const router = useRouter();
 
   const isFoodActive = pathname === '/scan' || pathname === '/supplies';
-  const isShelterActive = pathname.startsWith('/adoption');
+  const isShelterActive = pathname.startsWith('/adoption/shelter');
 
   const tabs: BottomNavTab[] = [
     {
@@ -102,7 +102,7 @@ export default function MobileBottomNav() {
     router.push(href);
   };
 
-  const activeIndex = tappedIndex !== null ? tappedIndex : (currentActiveIndex >= 0 ? currentActiveIndex : 2);
+  const activeIndex = tappedIndex !== null ? tappedIndex : currentActiveIndex;
   const isRaisedActive = activeIndex >= 0 && tabs[activeIndex]?.isRaised;
 
   return (

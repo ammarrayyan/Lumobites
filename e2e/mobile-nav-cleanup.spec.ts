@@ -93,5 +93,30 @@ test.describe('Phone & Mobile Navigation Cleanup', () => {
     await expect(page.locator('a[href="/chat"]')).toHaveCount(0);
     await expect(page.locator('a:has-text("Scan Label")[href="/scan"]')).toBeVisible();
     await expect(page.locator('a:has-text("Pet Supplies")[href="/supplies"]')).toBeVisible();
+
+    // 5. Bottom nav highlights NOTHING on /adoption, and highlights Partner Shelter only on /adoption/shelter
+    await page.goto('/adoption');
+    await page.waitForLoadState('domcontentloaded');
+    const adoptionNavState = await page.evaluate(() => {
+      const nav = document.querySelector('[data-testid="mobile-bottom-nav"]');
+      if (!nav) return null;
+      const shelterLink = nav.querySelector('a[aria-label="Partner Shelter"] span');
+      const homeLink = nav.querySelector('a[aria-label="Home"] span');
+      return {
+        shelterColor: shelterLink ? getComputedStyle(shelterLink).color : null,
+        homeColor: homeLink ? getComputedStyle(homeLink).color : null,
+      };
+    });
+    expect(adoptionNavState?.shelterColor).toBe('rgb(102, 102, 102)');
+    expect(adoptionNavState?.homeColor).toBe('rgb(102, 102, 102)');
+
+    await page.goto('/adoption/shelter');
+    await page.waitForLoadState('domcontentloaded');
+    const shelterActiveColor = await page.evaluate(() => {
+      const nav = document.querySelector('[data-testid="mobile-bottom-nav"]');
+      const shelterLink = nav?.querySelector('a[aria-label="Partner Shelter"] span');
+      return shelterLink ? getComputedStyle(shelterLink).color : null;
+    });
+    expect(shelterActiveColor).toBe('rgb(25, 25, 25)');
   });
 });
