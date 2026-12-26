@@ -3,7 +3,13 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { Resend } from 'resend';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 export const dynamic = 'force-dynamic';
 
@@ -507,33 +513,28 @@ Combine the facial features analysis (60% weight) and these personality quiz ans
 
     let response;
     try {
-      response = await fetch(`https://api.anthropic.com/v1/messages?requestId=${uniqueId}`, {
-        method: 'POST',
+      response = await callAnthropicMessages({
+        apiKey,
+        model: AI_MODELS.sonnet,
+        maxTokens: 2048,
         cache: 'no-store',
-        headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
-        },
+        queryString: `requestId=${uniqueId}`,
         signal: controller.signal,
-        body: JSON.stringify({
-          model: AI_MODELS.sonnet,
-          max_tokens: 1024,
-          messages: [
-            {
-              role: 'user',
-              content: [
-                {
-                  type: 'image',
-                  source: {
-                    type: 'base64',
-                    media_type: mediaType,
-                    data: base64Image
-                  }
-                },
-                {
-                  type: 'text',
-                  text: `Look at this person's photo. [Request ID: ${uniqueId}] Which dog or cat breed do they most resemble in terms of facial features, expression, and energy? Consider face shape, eye size, expression, and overall vibe. Pick ONE breed from this list: [${ALL_BREEDS.join(', ')}].
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'image',
+                source: {
+                  type: 'base64',
+                  media_type: mediaType,
+                  data: base64Image
+                }
+              },
+              {
+                type: 'text',
+                text: `Look at this person's photo. [Request ID: ${uniqueId}] Which dog or cat breed do they most resemble in terms of facial features, expression, and energy? Consider face shape, eye size, expression, and overall vibe. Pick ONE breed from this list: [${ALL_BREEDS.join(', ')}].
   
   ${quizAnswersText}
   
@@ -568,11 +569,10 @@ Combine the facial features analysis (60% weight) and these personality quiz ans
     compatibility: string (e.g. "Golden Retriever and Husky owners"),
     celebrityMatch: string (e.g. "Keanu Reeves (calm, loyal, and quietly mysterious)")
   }`
-                }
-              ]
-            }
-          ]
-        })
+              }
+            ]
+          }
+        ]
       });
     } catch (err: any) {
       if (err.name === 'AbortError') {
@@ -592,11 +592,11 @@ Combine the facial features analysis (60% weight) and these personality quiz ans
       return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
-    const textContent = data.content?.find((c: any) => c.type === 'text')?.text || '';
+    const textContent = extractAnthropicText(data);
     console.log(`[Twin API] Claude response completed successfully for ID ${uniqueId}. Output:`, textContent);
     
     // Parse the JSON safely
-    const cleanText = textContent.replace(/```json|```/g, '').trim();
+    const cleanText = stripMarkdownJsonFences(textContent);
     const result = JSON.parse(cleanText);
 
     // Retrieve custom pre-defined images to match requirements exactly

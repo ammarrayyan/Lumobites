@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 export async function POST(req: NextRequest) {
   let usageLogId: string | null | undefined = null;
@@ -39,37 +45,30 @@ export async function POST(req: NextRequest) {
     const base64Image = buffer.toString('base64');
     const mediaType = image.type || 'image/jpeg';
 
-    // Call Anthropic Messages API directly
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.sonnet,
-        max_tokens: 1024,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: mediaType,
-                  data: base64Image
-                }
-              },
-              {
-                type: 'text',
-                text: 'Look at this photo. 1) Is this a cat, dog, or human/something else? 2) What specific breed of pet is it? If a human is detected instead of a pet, set petType to "none" and breed to "N/A - This is a human". 3) Confidence level: High, Medium, or Low. Respond in JSON only: {petType: "cat" | "dog" | "none", breed: string, confidence: "High" | "Medium" | "Low", breedDescription: string}'
+    // Call Anthropic Messages API via shared helper
+    const response = await callAnthropicMessages({
+      apiKey,
+      model: AI_MODELS.sonnet,
+      maxTokens: 1024,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: mediaType,
+                data: base64Image
               }
-            ]
-          }
-        ]
-      })
+            },
+            {
+              type: 'text',
+              text: 'Look at this photo. 1) Is this a cat, dog, or human/something else? 2) What specific breed of pet is it? If a human is detected instead of a pet, set petType to "none" and breed to "N/A - This is a human". 3) Confidence level: High, Medium, or Low. Respond in JSON only: {petType: "cat" | "dog" | "none", breed: string, confidence: "High" | "Medium" | "Low", breedDescription: string}'
+            }
+          ]
+        }
+      ]
     });
 
     const data = await response.json().catch(() => null);
@@ -80,10 +79,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
-    const textContent = data.content?.find((c: { type?: string; text?: string }) => c.type === 'text')?.text || '';
+    const textContent = extractAnthropicText(data);
 
     // Parse the JSON safely
-    const cleanText = textContent.replace(/```json|```/g, '').trim();
+    const cleanText = stripMarkdownJsonFences(textContent);
     const result = JSON.parse(cleanText);
 
     return NextResponse.json({

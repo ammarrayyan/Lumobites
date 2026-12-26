@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import admin from '@/lib/firebase-admin';
 
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
-import { AI_MODELS } from '@/lib/aiModels';
+import { AI_MODELS, callAnthropicMessages } from '@/lib/aiModels';
 
 function checkAuth(req: NextRequest) {
   return isAuthorizedAdmin(req);
@@ -126,18 +126,11 @@ async function checkAnthropic() {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return { configured: false, status: 'Not Configured', error: null as string | null };
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.sonnet,
-        max_tokens: 1,
-        messages: [{ role: 'user', content: 'ping' }],
-      }),
+    const res = await callAnthropicMessages({
+      apiKey: key,
+      model: AI_MODELS.sonnet,
+      maxTokens: 1,
+      messages: [{ role: 'user', content: 'ping' }],
       signal: AbortSignal.timeout(TIMEOUT),
     });
     const data = await res.json();

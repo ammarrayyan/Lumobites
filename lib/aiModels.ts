@@ -5,6 +5,14 @@ export const AI_MODELS = {
 export const FRIENDLY_SCAN_UNAVAILABLE_MESSAGE =
   'Scanning is temporarily unavailable, try again soon';
 
+export const UNSUPPORTED_SONNET_5_5_PARAMS = [
+  'temperature',
+  'top_p',
+  'top_k',
+  'response_format',
+  'thinking',
+] as const;
+
 export interface AnthropicMessagesOptions {
   apiKey: string;
   messages: Array<{
@@ -12,8 +20,8 @@ export interface AnthropicMessagesOptions {
     content: unknown;
   }>;
   maxTokens?: number;
-  temperature?: number;
   model?: string;
+  system?: string;
   queryString?: string;
   signal?: AbortSignal;
   cache?: RequestCache;
@@ -35,26 +43,131 @@ export interface IngredientScanError {
 }
 
 /**
+ * Builds an Anthropic Messages API request body containing ONLY parameters
+ * accepted by `claude-sonnet-5-5` (explicitly excluding `temperature`, `top_p`,
+ * `top_k`, `response_format`, and `thinking`).
+ */
+export function buildAnthropicMessagesPayload(
+  opts: Pick<AnthropicMessagesOptions, 'messages' | 'maxTokens' | 'model' | 'system'>
+): {
+  model: string;
+  max_tokens: number;
+  messages: Array<{ role: 'user' | 'assistant'; content: unknown }>;
+  system?: string;
+} {
+  const payload: {
+    model: string;
+    max_tokens: number;
+    messages: Array<{ role: 'user' | 'assistant'; content: unknown }>;
+    system?: string;
+  } = {
+    model: opts.model || AI_MODELS.sonnet,
+    max_tokens: opts.maxTokens ?? 1024,
+    messages: opts.messages,
+  };
+  if (typeof opts.system === 'string' && opts.system.trim()) {
+    payload.system = opts.system;
+  }
+  return payload;
+}
+
+/**
+ * Extracts concatenated text blocks from an Anthropic Messages response payload.
+ */
+export function extractAnthropicText(data: unknown): string {
+  const blocks = (data as { content?: Array<{ type?: string; text?: string }> } | null)?.content;
+  if (!Array.isArray(blocks)) return '';
+  const textBlock = blocks.find((c) => c?.type === 'text' && typeof c.text === 'string');
+  if (textBlock?.text) return textBlock.text;
+  return typeof blocks[0]?.text === 'string' ? blocks[0].text : '';
+}
+
+/**
+ * Strips ```json / ``` markdown fences and trims text for JSON parsing.
+ */
+export function stripMarkdownJsonFences(raw: string): string {
+  return raw.replace(/```json|```/gi, '').trim();
+}
+
+/**
+ * Recovers complete JSON objects from a partially truncated JSON array string
+ * (e.g. if an AI list hits max_tokens mid-item).
+ */
+export function parseJsonArrayWithRecovery<T = unknown>(rawText: string): T[] {
+  const cleaned = stripMarkdownJsonFences(rawText);
+  const start = cleaned.indexOf('[');
+  if (start === -1) {
+    return [];
+  }
+  const end = cleaned.lastIndexOf(']');
+  if (end > start) {
+    try {
+      const parsed = JSON.parse(cleaned.slice(start, end + 1));
+      if (Array.isArray(parsed)) return parsed as T[];
+    } catch {
+      // Fall through to object-by-object recovery
+    }
+  }
+
+  const recovered: T[] = [];
+  let inString = false;
+  let escape = false;
+  let depth = 0;
+  let objStart = -1;
+
+  for (let i = start + 1; i < cleaned.length; i += 1) {
+    const ch = cleaned[i];
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escape = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === '{') {
+      if (depth === 0) objStart = i;
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0 && objStart !== -1) {
+        try {
+          recovered.push(JSON.parse(cleaned.slice(objStart, i + 1)) as T);
+        } catch {
+          // Skip malformed fragment
+        }
+        objStart = -1;
+      }
+    }
+  }
+  return recovered;
+}
+
+/**
  * Shared Anthropic Messages API helper pinned to AI_MODELS.sonnet (`claude-sonnet-5-5`).
+ * Sends identical parameter shape across every route (`/api/scan`, search, matching, vision, etc.).
  */
 export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Promise<Response> {
   const fetcher = opts.fetchImpl || fetch;
   const baseUrl = 'https://api.anthropic.com/v1/messages';
   const url = opts.queryString ? `${baseUrl}?${opts.queryString}` : baseUrl;
 
-  const payload: Record<string, unknown> = {
-    model: opts.model || AI_MODELS.sonnet,
-    max_tokens: opts.maxTokens ?? 1024,
+  const payload = buildAnthropicMessagesPayload({
+    model: opts.model,
+    maxTokens: opts.maxTokens,
     messages: opts.messages,
-  };
-  if (typeof opts.temperature === 'number') {
-    payload.temperature = opts.temperature;
-  }
+    system: opts.system,
+  });
 
   return fetcher(url, {
     method: 'POST',
     ...(opts.cache ? { cache: opts.cache } : {}),
-    ...(opts.signal ? { signal: opts.signal } : {}),
+    signal: opts.signal ?? AbortSignal.timeout(25000),
     headers: {
       'x-api-key': opts.apiKey,
       'anthropic-version': '2023-06-01',
@@ -112,9 +225,8 @@ export async function analyzeIngredientsWithModel({
       return { ok: false, error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE };
     }
 
-    const textContent =
-      data.content?.find((c: { type?: string; text?: string }) => c.type === 'text')?.text || '';
-    const cleanText = textContent.replace(/```json|```/g, '').trim();
+    const textContent = extractAnthropicText(data);
+    const cleanText = stripMarkdownJsonFences(textContent);
     const result = JSON.parse(cleanText);
 
     return {

@@ -3,7 +3,13 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { formatPublicCity } from '@/lib/formatCity';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+  parseJsonArrayWithRecovery,
+} from '@/lib/aiModels';
 
 export const dynamic = 'force-dynamic';
 
@@ -136,7 +142,7 @@ Evaluate all care providers based on how well they match the user's specific req
 - If user requests in-home overnight sitting, drop-in visits, walking, personalized home care -> prioritize Pet Sitters.
 - If user query is general (e.g. "pet care while I'm away for 4 days"), rank all relevant options according to quality and fit.
 
-Rank the providers from best to worst match.
+Rank up to the top 15 matching providers from best to worst match (keep each reason to one concise sentence).
 Return ONLY a valid JSON array of ranked items with id, type ('sitter' | 'vet' | 'daycare'), match score (0-100), and a concise one-sentence reason explaining why they match the query:
 [
   {"id": "provider_id", "type": "sitter", "score": 95, "reason": "Experienced pet sitter with 5 years vet-tech background"}
@@ -144,21 +150,14 @@ Return ONLY a valid JSON array of ranked items with id, type ('sitter' | 'vet' |
 
 Do not include any intro, outro, markdown block, or conversational text. Return ONLY the raw JSON array.`;
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.sonnet,
-        max_tokens: 1200,
-        messages: [{
-          role: 'user',
-          content: prompt
-        }]
-      })
+    const response = await callAnthropicMessages({
+      apiKey,
+      model: AI_MODELS.sonnet,
+      maxTokens: 3072,
+      messages: [{
+        role: 'user',
+        content: prompt
+      }]
     });
 
     if (!response.ok) {
@@ -169,16 +168,11 @@ Do not include any intro, outro, markdown block, or conversational text. Return 
     }
 
     const apiData = await response.json();
-    let text = apiData.content[0].text.trim();
-
-    // Clean JSON markdown tags if present
-    const jsonStart = text.indexOf('[');
-    const jsonEnd = text.lastIndexOf(']');
-    if (jsonStart !== -1 && jsonEnd !== -1) {
-      text = text.substring(jsonStart, jsonEnd + 1);
+    const text = extractAnthropicText(apiData);
+    const rankings = parseJsonArrayWithRecovery<{ id?: string; type?: string; score?: number; reason?: string }>(text);
+    if (rankings.length === 0 && text.trim().length > 0 && !text.includes('[]')) {
+      throw new Error(`Invalid or empty AI ranking JSON (length ${text.length})`);
     }
-
-    const rankings = JSON.parse(text);
 
     const cleanOwnerEmail = ownerEmail ? ownerEmail.toLowerCase().trim() : '';
     const isSignedIn = !!cleanOwnerEmail;

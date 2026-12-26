@@ -1,5 +1,10 @@
 import type { NextRequest } from 'next/server';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+} from '@/lib/aiModels';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import type { ActiveLayerFilter, UnifiedMapFiltersState } from '@/lib/unifiedMapFilters';
 
@@ -304,23 +309,15 @@ Return ONLY valid JSON with these exact keys:
   "summary": string // Very short & specific summary of the active filters and location, e.g. "Showing senior cats near 40202"
 }`;
 
-    const fetcher = fetchImpl || fetch;
     let aiRes: Response;
     try {
-      aiRes = await fetcher('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
+      aiRes = await callAnthropicMessages({
+        apiKey,
+        model: AI_MODELS.sonnet,
+        maxTokens: 1024,
         signal: AbortSignal.timeout(15000),
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.sonnet,
-          max_tokens: 512,
-          temperature: 0.1,
-          messages: [{ role: 'user', content: prompt }],
-        }),
+        fetchImpl,
+        messages: [{ role: 'user', content: prompt }],
       });
     } catch (fetchErr) {
       console.error('[Map AI Search] Anthropic fetch error:', fetchErr);
@@ -340,7 +337,8 @@ Return ONLY valid JSON with these exact keys:
     }
 
     if (!aiRes.ok) {
-      console.error('[Map AI Search] Anthropic API error:', aiRes.status);
+      const errBody = await aiRes.text().catch(() => '');
+      console.error('[Map AI Search] Anthropic API error:', aiRes.status, errBody.slice(0, 400));
       await refundUsageFn(usageLogId);
       return {
         status: 200,
@@ -357,7 +355,7 @@ Return ONLY valid JSON with these exact keys:
     }
 
     const aiJson = await aiRes.json();
-    let rawText = String(aiJson?.content?.[0]?.text || '').trim();
+    let rawText = extractAnthropicText(aiJson).trim();
     const objStart = rawText.indexOf('{');
     const objEnd = rawText.lastIndexOf('}');
     if (objStart !== -1 && objEnd !== -1) {

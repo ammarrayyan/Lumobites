@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 export async function POST(request: NextRequest) {
   let usageLogId: string | null | undefined = null;
@@ -115,19 +121,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Call Anthropic API to rank candidate pets
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.sonnet,
-        max_tokens: 1000,
-        messages: [{
-          role: 'user',
-          content: `You are an AI Pet Adoption Matcher. Match user lifestyle and search query against candidate pets.
+    const res = await callAnthropicMessages({
+      apiKey,
+      model: AI_MODELS.sonnet,
+      maxTokens: 1536,
+      messages: [{
+        role: 'user',
+        content: `You are an AI Pet Adoption Matcher. Match user lifestyle and search query against candidate pets.
 User query: "${prompt}"
 
 Candidate Pets:
@@ -148,8 +148,7 @@ JSON Format MUST be:
     { "index": 0, "score": 95, "reason": "Orange cat matching your criteria, located in Lexington, KY." }
   ]
 }`
-        }]
-      })
+      }]
     });
 
     if (!res.ok) {
@@ -159,8 +158,8 @@ JSON Format MUST be:
     }
 
     const data = await res.json();
-    const responseText = data.content?.[0]?.text || '';
-    const cleanJsonStr = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+    const responseText = extractAnthropicText(data);
+    const cleanJsonStr = stripMarkdownJsonFences(responseText);
 
     try {
       const parsed = JSON.parse(cleanJsonStr);

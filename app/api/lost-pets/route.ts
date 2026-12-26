@@ -6,7 +6,12 @@ import { formatPublicCity } from '@/lib/formatCity';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
 import { coarsenCoordinates, roundPrivacyDistanceMiles, sanitizePublicCity } from '@/lib/mapPrivacy';
-import { AI_MODELS } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -292,19 +297,13 @@ export async function POST(request: NextRequest) {
     if (process.env.ANTHROPIC_API_KEY) {
       try {
         console.log('[AI Features] Starting feature extraction for pet ID:', data.id);
-        const featuresResponse = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': process.env.ANTHROPIC_API_KEY,
-            'anthropic-version': '2023-06-01'
-          },
-          body: JSON.stringify({
-            model: AI_MODELS.sonnet,
-            max_tokens: 500,
-            messages: [{
-              role: 'user',
-              content: `Extract pet features from this description. Return ONLY JSON, no other text:
+        const featuresResponse = await callAnthropicMessages({
+          apiKey: process.env.ANTHROPIC_API_KEY,
+          model: AI_MODELS.sonnet,
+          maxTokens: 700,
+          messages: [{
+            role: 'user',
+            content: `Extract pet features from this description. Return ONLY JSON, no other text:
 Description: "${description}"
 Type: "${type}"
 
@@ -317,8 +316,7 @@ Type: "${type}"
   "gender": "male or female or unknown",
   "age": "puppy/kitten or young or adult or senior or unknown"
 }`
-            }]
-          })
+          }]
         });
         
         if (!featuresResponse.ok) {
@@ -326,8 +324,8 @@ Type: "${type}"
         }
         
         const featuresData = await featuresResponse.json();
-        const textContent = featuresData.content?.[0]?.text || '';
-        const cleanText = textContent.replace(/```json|```/g, '').trim();
+        const textContent = extractAnthropicText(featuresData);
+        const cleanText = stripMarkdownJsonFences(textContent);
         const features = JSON.parse(cleanText);
         
         console.log('[AI Features] Extracted features successfully:', features);

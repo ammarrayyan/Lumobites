@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
-import { AI_MODELS } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 export async function GET(request: NextRequest) {
   try {
@@ -42,19 +47,13 @@ export async function GET(request: NextRequest) {
       
       try {
         console.log(`[Backfill API] Calling Claude for post ${post.id}...`);
-        const response = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01'
-          },
-          body: JSON.stringify({
-            model: AI_MODELS.sonnet,
-            max_tokens: 500,
-            messages: [{
-              role: 'user',
-              content: `Extract pet features from this description. Return ONLY JSON, no other text:
+        const response = await callAnthropicMessages({
+          apiKey,
+          model: AI_MODELS.sonnet,
+          maxTokens: 700,
+          messages: [{
+            role: 'user',
+            content: `Extract pet features from this description. Return ONLY JSON, no other text:
 Description: "${cleanDesc}"
 Type: "${post.pet_type || 'unknown'}"
 
@@ -67,8 +66,7 @@ Type: "${post.pet_type || 'unknown'}"
   "gender": "male or female or unknown",
   "age": "puppy/kitten or young or adult or senior or unknown"
 }`
-            }]
-          })
+          }]
         });
         
         if (!response.ok) {
@@ -76,8 +74,8 @@ Type: "${post.pet_type || 'unknown'}"
         }
         
         const featuresData = await response.json();
-        const textContent = featuresData.content?.[0]?.text || '';
-        const cleanText = textContent.replace(/```json|```/g, '').trim();
+        const textContent = extractAnthropicText(featuresData);
+        const cleanText = stripMarkdownJsonFences(textContent);
         const features = JSON.parse(cleanText);
         
         const { error: updateError } = await supabaseAdmin

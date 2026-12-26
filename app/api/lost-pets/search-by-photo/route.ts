@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 // Helper function for Haversine distance
 const getDistanceInMiles = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -46,6 +52,7 @@ const fetchImageAsBase64 = async (url: string) => {
 };
 
 export async function POST(request: NextRequest) {
+  let usageLogId: string | null | undefined = null;
   try {
     const body = await request.json();
     const {
@@ -86,7 +93,7 @@ export async function POST(request: NextRequest) {
     if (!limitCheck.allowed) {
       return NextResponse.json({ error: limitCheck.reason, isPro: limitCheck.isPro }, { status: 429 });
     }
-    const usageLogId = limitCheck.usageLogId;
+    usageLogId = limitCheck.usageLogId;
 
     let extractedFeatures: any = null;
 
@@ -107,30 +114,24 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01'
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.sonnet,
-          max_tokens: 500,
-          messages: [{
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: mediaType,
-                  data: base64Data
-                }
-              },
-              {
-                type: 'text',
-                text: `Analyze this pet photo and extract features. Return ONLY JSON:
+      const response = await callAnthropicMessages({
+        apiKey,
+        model: AI_MODELS.sonnet,
+        maxTokens: 700,
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: mediaType,
+                data: base64Data
+              }
+            },
+            {
+              type: 'text',
+              text: `Analyze this pet photo and extract features. Return ONLY JSON:
 {
   "species": "dog or cat or other",
   "breed": "breed name or mixed or unknown",
@@ -140,10 +141,9 @@ export async function POST(request: NextRequest) {
   "gender": "male or female or unknown",
   "age": "puppy/kitten or young or adult or senior or unknown"
 }`
-              }
-            ]
-          }]
-        })
+            }
+          ]
+        }]
       });
 
       if (!response.ok) {
@@ -154,26 +154,20 @@ export async function POST(request: NextRequest) {
       }
 
       const data = await response.json();
-      const textContent = data.content?.find((c: any) => c.type === 'text')?.text || '';
-      const cleanText = textContent.replace(/```json|```/g, '').trim();
+      const textContent = extractAnthropicText(data);
+      const cleanText = stripMarkdownJsonFences(textContent);
       extractedFeatures = JSON.parse(cleanText);
     } else if (description) {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01'
-        },
-        body: JSON.stringify({
-          model: AI_MODELS.sonnet,
-          max_tokens: 500,
-          messages: [{
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: `Analyze this pet description and extract features. Return ONLY JSON:
+      const response = await callAnthropicMessages({
+        apiKey,
+        model: AI_MODELS.sonnet,
+        maxTokens: 700,
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: `Analyze this pet description and extract features. Return ONLY JSON:
 {
   "species": "dog or cat or other",
   "breed": "breed name or mixed or unknown",
@@ -185,10 +179,9 @@ export async function POST(request: NextRequest) {
 }
 
 Description: "${description}"`
-              }
-            ]
-          }]
-        })
+            }
+          ]
+        }]
       });
 
       if (!response.ok) {
@@ -199,8 +192,8 @@ Description: "${description}"`
       }
 
       const data = await response.json();
-      const textContent = data.content?.find((c: any) => c.type === 'text')?.text || '';
-      const cleanText = textContent.replace(/```json|```/g, '').trim();
+      const textContent = extractAnthropicText(data);
+      const cleanText = stripMarkdownJsonFences(textContent);
       extractedFeatures = JSON.parse(cleanText);
     }
 
@@ -450,21 +443,14 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
       });
     }
 
-    const scoringResponse = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.sonnet,
-        max_tokens: 1000,
-        messages: [{
-          role: 'user',
-          content: messageContent
-        }]
-      })
+    const scoringResponse = await callAnthropicMessages({
+      apiKey,
+      model: AI_MODELS.sonnet,
+      maxTokens: 1536,
+      messages: [{
+        role: 'user',
+        content: messageContent
+      }]
     });
 
     if (!scoringResponse.ok) {
@@ -476,9 +462,9 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
 
     const scoringData = await scoringResponse.json();
     console.log('Claude raw response:', JSON.stringify(scoringData));
-    const scoringTextContent = scoringData.content?.find((c: any) => c.type === 'text')?.text || '';
+    const scoringTextContent = extractAnthropicText(scoringData);
     console.log('[AI Match API] Raw Claude scoring response:', scoringTextContent);
-    const cleanScoringText = scoringTextContent.replace(/```json|```/g, '').trim();
+    const cleanScoringText = stripMarkdownJsonFences(scoringTextContent);
     const scoredList: any[] = JSON.parse(cleanScoringText);
 
     // Map scores back to filtered pets list
@@ -506,6 +492,7 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
 
   } catch (err) {
     console.error('[AI Match API Error]', err);
+    await refundAiUsage(usageLogId);
     return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 }

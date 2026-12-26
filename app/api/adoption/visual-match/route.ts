@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 export async function POST(request: NextRequest) {
   let usageLogId: string | null | undefined = null;
@@ -95,30 +101,24 @@ export async function POST(request: NextRequest) {
       base64Data = matches[2];
     }
 
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.sonnet,
-        max_tokens: 800,
-        messages: [{
-          role: 'user',
-          content: [
-            {
-              type: 'image',
-              source: {
-                type: 'base64',
-                media_type: mediaType,
-                data: base64Data
-              }
-            },
-            {
-              type: 'text',
-              text: `Analyze this pet image (species, breed traits, coat color, ear type, snout shape). Rank the following candidate local shelter pets by visual similarity:
+    const res = await callAnthropicMessages({
+      apiKey,
+      model: AI_MODELS.sonnet,
+      maxTokens: 1536,
+      messages: [{
+        role: 'user',
+        content: [
+          {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: mediaType,
+              data: base64Data
+            }
+          },
+          {
+            type: 'text',
+            text: `Analyze this pet image (species, breed traits, coat color, ear type, snout shape). Rank the following candidate local shelter pets by visual similarity:
 Candidates: ${JSON.stringify(candidates.map((c, i) => ({ index: i, name: c.name, species: c.species, breed: c.breed })), null, 2)}
 
 Return a JSON object:
@@ -127,10 +127,9 @@ Return a JSON object:
     { "index": 0, "similarityScore": 92, "reason": "Matching coat coloring and face structure." }
   ]
 }`
-            }
-          ]
-        }]
-      })
+          }
+        ]
+      }]
     });
 
     if (!res.ok) {
@@ -145,8 +144,8 @@ Return a JSON object:
     }
 
     const data = await res.json();
-    const responseText = data.content?.[0]?.text || '';
-    const cleanJsonStr = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+    const responseText = extractAnthropicText(data);
+    const cleanJsonStr = stripMarkdownJsonFences(responseText);
 
     try {
       const parsed = JSON.parse(cleanJsonStr);

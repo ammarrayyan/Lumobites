@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
+import {
+  AI_MODELS,
+  FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels';
 
 export async function POST(req: NextRequest) {
   let usageLogId: string | null | undefined = null;
@@ -39,32 +45,26 @@ export async function POST(req: NextRequest) {
     const base64Image = buffer.toString('base64');
     const mediaType = image.type || 'image/jpeg';
 
-    // Call Anthropic Messages API directly
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: AI_MODELS.sonnet,
-        max_tokens: 1500,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'image',
-                source: {
-                  type: 'base64',
-                  media_type: mediaType,
-                  data: base64Image
-                }
-              },
-              {
-                type: 'text',
-                text: `Analyze this pet photo and suggest the best pet food options.
+    // Call Anthropic Messages API via shared helper
+    const response = await callAnthropicMessages({
+      apiKey,
+      model: AI_MODELS.sonnet,
+      maxTokens: 1500,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: mediaType,
+                data: base64Image
+              }
+            },
+            {
+              type: 'text',
+              text: `Analyze this pet photo and suggest the best pet food options.
 Identify: species, breed, approximate age, size/weight.
 Then recommend 3-5 specific pet food types that would be ideal for this pet.
 Consider: age-appropriate nutrition, breed-specific needs, size-appropriate portions.
@@ -79,11 +79,10 @@ JSON structure example:
   "analysis": "Markdown text here",
   "recommendations": ["Query 1", "Query 2", "Query 3"]
 }`
-              }
-            ]
-          }
-        ]
-      })
+            }
+          ]
+        }
+      ]
     });
 
     const data = await response.json().catch(() => null);
@@ -94,8 +93,8 @@ JSON structure example:
       return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
-    const textContent = data.content?.find((c: { type?: string; text?: string }) => c.type === 'text')?.text || '';
-    const cleanText = textContent.replace(/```json|```/g, '').trim();
+    const textContent = extractAnthropicText(data);
+    const cleanText = stripMarkdownJsonFences(textContent);
     const result = JSON.parse(cleanText);
 
     return NextResponse.json({

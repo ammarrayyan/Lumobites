@@ -6,7 +6,7 @@ import { brandedEmail, emailStyles, formatSitterName } from '@/lib/email-templat
 import { getUserProStatusDetails } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
-import { AI_MODELS } from '@/lib/aiModels';
+import { AI_MODELS, callAnthropicMessages, extractAnthropicText } from '@/lib/aiModels';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
@@ -296,19 +296,13 @@ export async function POST(request: NextRequest) {
             }
 
             if (pets && pets.length > 0) {
-              const careplanResponse = await fetch('https://api.anthropic.com/v1/messages', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-api-key': process.env.ANTHROPIC_API_KEY!,
-                  'anthropic-version': '2023-06-01'
-                },
-                body: JSON.stringify({
-                  model: AI_MODELS.sonnet,
-                  max_tokens: 1000,
-                  messages: [{
-                    role: 'user',
-                    content: `Create a professional pet care plan for a pet sitter based on this pet profile data:
+              const careplanResponse = await callAnthropicMessages({
+                apiKey: process.env.ANTHROPIC_API_KEY!,
+                model: AI_MODELS.sonnet,
+                maxTokens: 1500,
+                messages: [{
+                  role: 'user',
+                  content: `Create a professional pet care plan for a pet sitter based on this pet profile data:
 
 Current Date: ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
 
@@ -334,8 +328,7 @@ Be concise and practical.
 Important: This is a digital care plan for a mobile app. 
 Do NOT include signature lines, date fields, physical document 
 formatting, or emojis. Keep it clean, professional and digital.`
-                  }]
-                })
+                }]
               });
 
               if (!careplanResponse.ok) {
@@ -344,7 +337,7 @@ formatting, or emojis. Keep it clean, professional and digital.`
               }
 
               const careplanData = await careplanResponse.json();
-              const carePlan = careplanData.content[0].text;
+              const carePlan = extractAnthropicText(careplanData);
 
               const { error: updateErr } = await supabaseAdmin
                 .from('sitting_requests')

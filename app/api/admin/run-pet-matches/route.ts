@@ -3,7 +3,12 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { Resend } from 'resend'
 import twilio from 'twilio'
 import { isAuthorizedAdmin } from '@/lib/adminAuth'
-import { AI_MODELS } from '@/lib/aiModels'
+import {
+  AI_MODELS,
+  callAnthropicMessages,
+  extractAnthropicText,
+  stripMarkdownJsonFences,
+} from '@/lib/aiModels'
 
 // Admin triggers this manually first for testing
 // Later will be scheduled via Vercel Cron
@@ -163,26 +168,19 @@ Return ONLY JSON object containing the match percentage score:
 
         let score = 0;
         try {
-          const matchResponse = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-api-key': process.env.ANTHROPIC_API_KEY!,
-              'anthropic-version': '2023-06-01'
-            },
-            body: JSON.stringify({
-              model: AI_MODELS.sonnet,
-              max_tokens: 200,
-              messages: [{
-                role: 'user',
-                content: promptText
-              }]
-            })
+          const matchResponse = await callAnthropicMessages({
+            apiKey: process.env.ANTHROPIC_API_KEY!,
+            model: AI_MODELS.sonnet,
+            maxTokens: 300,
+            messages: [{
+              role: 'user',
+              content: promptText
+            }]
           });
 
           if (matchResponse.ok) {
             const matchData = await matchResponse.json();
-            const scoreText = matchData.content?.[0]?.text?.replace(/```json|```/g, '').trim() || '';
+            const scoreText = stripMarkdownJsonFences(extractAnthropicText(matchData));
             try {
               const parsed = JSON.parse(scoreText);
               score = typeof parsed.score === 'number' ? parsed.score : (parseInt(scoreText) || 0);
