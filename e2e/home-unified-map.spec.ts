@@ -1422,10 +1422,44 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.getByTestId('home-sitter-request-btn').click();
     await expect(page.locator('.modal-overlay h2:has-text("Sign In")')).toBeVisible();
     await page.locator('.modal-overlay button:has(svg)').first().click();
+    // Monthly booking limit -> opens BookingLimitModal with Membership (/account) Stripe upgrade link
+    await page.route('**/api/petsitting/pets**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          pets: [{ id: 'pet-1', pet_name: 'Bella', pet_type: 'dog' }],
+        }),
+      });
+    });
+    await page.route('**/api/petsitting/request', async (route) => {
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: 'monthly_limit_reached',
+          message: "You've reached your free limit of 3 sitter inquiries this month. Upgrade to Membership ($4.99/mo) for unlimited bookings!",
+          limit: 3,
+          used: 3,
+          is_pro: false,
+        }),
+      });
+    });
+
     await page.evaluate((email) => {
       localStorage.setItem('lumo_pro_email', email);
       window.dispatchEvent(new Event('lumo-pro-update'));
     }, TEST_USER_EMAIL);
     await expect(page.getByTestId('home-sitter-booking-form')).toBeVisible({ timeout: 8000 });
+
+    const bookingForm = page.getByTestId('home-sitter-booking-form');
+    await bookingForm.locator('input[placeholder="Jane Doe"]').fill('Jane Tester');
+    await bookingForm.locator('select').first().selectOption({ index: 1 });
+    await bookingForm.locator('input[type="date"]').first().fill('2026-12-30');
+    await expect(bookingForm.getByText('Bella')).toBeVisible();
+    await bookingForm.locator('input[type="checkbox"]').first().check();
+    await bookingForm.getByRole('button', { name: 'Send Booking Request' }).click();
+    await expect(page.getByText('Monthly Booking Limit Reached')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('a[href="/account"]:has-text("Upgrade to Membership")')).toBeVisible();
   });
 });

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import {
   CheckCircle,
   Footprints,
@@ -19,6 +21,10 @@ import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 import { formatPublicCity } from '@/lib/formatCity';
 import { getSessionAuthHeaders, getSignedInUserEmail } from '@/lib/authHelper';
 import { useScrollLock } from '@/lib/useScrollLock';
+
+const LazyBookingLimitModal = dynamic(() => import('@/components/BookingLimitModal'), {
+  ssr: false,
+});
 
 interface HomeSitterModalProps {
   item: UnifiedMapListing;
@@ -119,6 +125,7 @@ export default function HomeSitterModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [bookingLimitInfo, setBookingLimitInfo] = useState<{ used: number; limit: number } | null>(null);
 
   useEffect(() => {
     const syncAuth = () => setSignedInEmail(getSignedInUserEmail());
@@ -308,8 +315,17 @@ export default function HomeSitterModal({
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setBookingSuccess(true);
+      } else if (res.status === 403 && data.error === 'monthly_limit_reached') {
+        setBookingLimitInfo({
+          used: typeof data.used === 'number' ? data.used : 3,
+          limit: typeof data.limit === 'number' ? data.limit : 3,
+        });
+        setErrorMsg(
+          data.message ||
+            "You've reached your free monthly sitter inquiry limit. Upgrade to Membership for unlimited bookings."
+        );
       } else {
-        setErrorMsg(data.error || 'Could not submit booking request.');
+        setErrorMsg(data.message || data.error || 'Could not submit booking request.');
       }
     } catch {
       setErrorMsg('Network error submitting request. Please try again.');
@@ -534,13 +550,23 @@ export default function HomeSitterModal({
                   <p className="text-sm text-[#5E4B3C]">
                     Your request has been sent to {displayName}. Track replies anytime in your Owner Dashboard.
                   </p>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold px-6 py-2.5 rounded-full cursor-pointer border-none"
-                  >
-                    Done
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <Link
+                      href="/petsitting?tab=owner"
+                      onClick={onClose}
+                      data-testid="home-sitter-view-messages-link"
+                      className="bg-[#FAF6F4] hover:bg-[#E8DDD4] text-[#4A3E3D] font-bold px-5 py-2.5 rounded-full no-underline border border-[#E8DDD4] text-sm transition-colors"
+                    >
+                      View Bookings &amp; Messages &rarr;
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold px-6 py-2.5 rounded-full cursor-pointer border-none text-sm"
+                    >
+                      Done
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <form onSubmit={handleBookingSubmit} className="space-y-4 text-left" data-testid="home-sitter-booking-form">
@@ -727,6 +753,14 @@ export default function HomeSitterModal({
           </>
         )}
       </div>
+      {bookingLimitInfo && (
+        <LazyBookingLimitModal
+          isOpen={true}
+          onClose={() => setBookingLimitInfo(null)}
+          used={bookingLimitInfo.used}
+          limit={bookingLimitInfo.limit}
+        />
+      )}
     </div>,
     document.body
   );
