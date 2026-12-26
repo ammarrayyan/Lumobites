@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { AI_MODELS } from '@/lib/aiModels';
 
 export async function GET(request: NextRequest) {
   try {
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
             'anthropic-version': '2023-06-01'
           },
           body: JSON.stringify({
-            model: 'claude-sonnet-4-6',
+            model: AI_MODELS.sonnet,
             max_tokens: 500,
             messages: [{
               role: 'user',

@@ -1,20 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { formatPublicCity } from '@/lib/formatCity';
-import { checkAndTrackAiUsage } from '@/lib/aiLimiter';
+import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
+  let usageLogId: string | null | undefined = null;
   try {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: 'Anthropic API key not configured.' }, { status: 500 });
+      console.error('[AI Care Search] ANTHROPIC_API_KEY not configured');
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     const body = await request.json();
     const { query: searchQuery, email: ownerEmail, sitterIds, clinicIds, daycareIds } = body;
+
+    if (!searchQuery || !searchQuery.trim()) {
+      return NextResponse.json({ error: 'Search query is required' }, { status: 400 });
+    }
 
     const verifiedEmail = await getVerifiedSessionEmail(request);
     const limitCheck = await checkAndTrackAiUsage({
@@ -27,10 +34,7 @@ export async function POST(request: NextRequest) {
     if (!limitCheck.allowed) {
       return NextResponse.json({ error: limitCheck.reason, isPro: limitCheck.isPro }, { status: 429 });
     }
-
-    if (!searchQuery || !searchQuery.trim()) {
-      return NextResponse.json({ error: 'Search query is required' }, { status: 400 });
-    }
+    usageLogId = limitCheck.usageLogId;
 
     // 1. Fetch active approved Sitters, Vet Clinics, and Pet Daycares in parallel
     const [sittersRes, vetsRes, daycaresRes] = await Promise.all([
@@ -75,6 +79,7 @@ export async function POST(request: NextRequest) {
 
     const totalCandidates = candidateSitters.length + candidateVets.length + candidateDaycares.length;
     if (totalCandidates === 0) {
+      await refundAiUsage(usageLogId);
       return NextResponse.json({ results: [], sitters: [] });
     }
 
@@ -147,7 +152,7 @@ Do not include any intro, outro, markdown block, or conversational text. Return 
         'anthropic-version': '2023-06-01'
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
+        model: AI_MODELS.sonnet,
         max_tokens: 1200,
         messages: [{
           role: 'user',
@@ -158,8 +163,9 @@ Do not include any intro, outro, markdown block, or conversational text. Return 
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('[AI Care Search] Anthropic API Error:', errorText);
-      throw new Error(`Anthropic API returned status ${response.status}`);
+      console.error('[AI Care Search] Anthropic API Error:', response.status, errorText);
+      await refundAiUsage(usageLogId);
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     const apiData = await response.json();
@@ -250,9 +256,10 @@ Do not include any intro, outro, markdown block, or conversational text. Return 
       .map((res: any) => res.raw);
 
     return NextResponse.json({ results: unifiedResults, sitters: rankedSitters, isSignedIn });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[AI Care Search API] Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    await refundAiUsage(usageLogId);
+    return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 }
 

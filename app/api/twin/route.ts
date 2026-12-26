@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { Resend } from 'resend';
-import { checkAndTrackAiUsage } from '@/lib/aiLimiter';
+import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
 
 export const dynamic = 'force-dynamic';
 
@@ -443,11 +444,22 @@ const CAT_BREEDS = Object.keys(BREED_DATA).slice(45).map(b => b.split(' ').map(w
 const ALL_BREEDS = [...DOG_BREEDS, ...CAT_BREEDS];
 
 export async function POST(req: NextRequest) {
+  let usageLogId: string | null | undefined = null;
   try {
     const formData = await req.formData();
     const image = formData.get('image') as File | null;
     const userEmail = (formData.get('email') as string | null) || (formData.get('userEmail') as string | null);
     const verifiedEmail = await getVerifiedSessionEmail(req);
+
+    if (!image) {
+      return NextResponse.json({ error: 'No image provided' }, { status: 400 });
+    }
+
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) {
+      console.error('[Twin API] ANTHROPIC_API_KEY is not configured');
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
+    }
 
     const limitCheck = await checkAndTrackAiUsage({
       feature: 'pet_twin',
@@ -459,6 +471,7 @@ export async function POST(req: NextRequest) {
     if (!limitCheck.allowed) {
       return NextResponse.json({ error: limitCheck.reason, isPro: limitCheck.isPro }, { status: 429 });
     }
+    usageLogId = limitCheck.usageLogId;
     const quizAnswersStr = formData.get('quizAnswers') as string | null;
     let quizAnswersText = "";
     if (quizAnswersStr) {
@@ -475,15 +488,6 @@ Combine the facial features analysis (60% weight) and these personality quiz ans
       } catch (e) {
         console.error('Failed to parse quizAnswers:', e);
       }
-    }
-
-    if (!image) {
-      return NextResponse.json({ error: 'No image provided' }, { status: 400 });
-    }
-
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: 'Anthropic API key not configured properly.' }, { status: 500 });
     }
 
     // Convert file to base64
@@ -513,7 +517,7 @@ Combine the facial features analysis (60% weight) and these personality quiz ans
         },
         signal: controller.signal,
         body: JSON.stringify({
-          model: 'claude-sonnet-4-5',
+          model: AI_MODELS.sonnet,
           max_tokens: 1024,
           messages: [
             {
@@ -572,18 +576,20 @@ Combine the facial features analysis (60% weight) and these personality quiz ans
       });
     } catch (err: any) {
       if (err.name === 'AbortError') {
-        return NextResponse.json({ error: 'The analysis timed out. Please try again.' }, { status: 504 });
+        await refundAiUsage(usageLogId);
+        return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 504 });
       }
       throw err;
     } finally {
       clearTimeout(timeoutId);
     }
 
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
 
-    if (!response.ok) {
-      console.error(`[Twin API] Claude API Error for ID ${uniqueId}:`, data);
-      return NextResponse.json({ error: data.error?.message || 'Failed to analyze image' }, { status: response.status });
+    if (!response.ok || !data) {
+      console.error(`[Twin API] Claude API Error (${response.status}) for ID ${uniqueId}:`, data);
+      await refundAiUsage(usageLogId);
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     const textContent = data.content?.find((c: any) => c.type === 'text')?.text || '';
@@ -717,8 +723,9 @@ const DOG_BREED_SLUGS: Record<string, string> = {
       celebrityMatch: result.celebrityMatch || "A well-known figure with a matching vibe"
     });
 
-  } catch (error: any) {
-    console.error('Twin API Error:', error);
-    return NextResponse.json({ error: error.message || 'Failed to process image' }, { status: 500 });
+  } catch (error) {
+    console.error('[Twin API] Unexpected error:', error);
+    await refundAiUsage(usageLogId);
+    return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 }

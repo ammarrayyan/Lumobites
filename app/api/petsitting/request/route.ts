@@ -6,6 +6,7 @@ import { brandedEmail, emailStyles, formatSitterName } from '@/lib/email-templat
 import { getUserProStatusDetails } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { AI_MODELS } from '@/lib/aiModels';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy');
 
@@ -303,7 +304,7 @@ export async function POST(request: NextRequest) {
                   'anthropic-version': '2023-06-01'
                 },
                 body: JSON.stringify({
-                  model: 'claude-sonnet-4-6',
+                  model: AI_MODELS.sonnet,
                   max_tokens: 1000,
                   messages: [{
                     role: 'user',

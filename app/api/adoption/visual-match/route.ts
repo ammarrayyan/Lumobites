@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { checkAndTrackAiUsage } from '@/lib/aiLimiter';
+import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
 
 export async function POST(request: NextRequest) {
+  let usageLogId: string | null | undefined = null;
   try {
     const body = await request.json();
     const { photo, email } = body;
@@ -23,6 +25,7 @@ export async function POST(request: NextRequest) {
     if (!limitCheck.allowed) {
       return NextResponse.json({ error: limitCheck.reason, isPro: limitCheck.isPro }, { status: 429 });
     }
+    usageLogId = limitCheck.usageLogId;
 
     // Fetch active Lumo Bites shelter listings only
     const { data: rawLocalPets } = await supabaseAdmin
@@ -42,6 +45,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!localPets || localPets.length === 0) {
+      await refundAiUsage(usageLogId);
       return NextResponse.json({
         matches: [],
         empty: true,
@@ -51,6 +55,7 @@ export async function POST(request: NextRequest) {
 
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) {
+      await refundAiUsage(usageLogId);
       // Return local pets with visual similarity fallback
       const matches = localPets.slice(0, 4).map((p: any) => ({
         pet: {
@@ -98,7 +103,7 @@ export async function POST(request: NextRequest) {
         'anthropic-version': '2023-06-01'
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
+        model: AI_MODELS.sonnet,
         max_tokens: 800,
         messages: [{
           role: 'user',
@@ -129,6 +134,8 @@ Return a JSON object:
     });
 
     if (!res.ok) {
+      console.error('[AI Visual Matcher] Anthropic error:', res.status, res.statusText);
+      await refundAiUsage(usageLogId);
       const fallbackMatches = candidates.slice(0, 4).map((c: any) => ({
         pet: c,
         similarityScore: 80,
@@ -151,6 +158,7 @@ Return a JSON object:
 
       return NextResponse.json({ matches: rankedMatches, empty: false });
     } catch {
+      await refundAiUsage(usageLogId);
       const fallbackMatches = candidates.slice(0, 4).map((c: any) => ({
         pet: c,
         similarityScore: 78,
@@ -158,7 +166,9 @@ Return a JSON object:
       }));
       return NextResponse.json({ matches: fallbackMatches, empty: false });
     }
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err) {
+    console.error('[AI Visual Matcher] Error:', err);
+    await refundAiUsage(usageLogId);
+    return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 }

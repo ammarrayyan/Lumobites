@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { checkAndTrackAiUsage } from '@/lib/aiLimiter';
+import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
 
 // Helper function for Haversine distance
 const getDistanceInMiles = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -63,6 +64,16 @@ export async function POST(request: NextRequest) {
     console.log('Description:', description);
     console.log('Filters:', { species, radius, timeframe, minMatchScore });
 
+    if (!photo && !description) {
+      return NextResponse.json({ error: 'Either a photo or a description must be provided.' }, { status: 400 });
+    }
+
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) {
+      console.error('[AI Match API] ANTHROPIC_API_KEY is not configured');
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
+    }
+
     const userEmail = body.email || body.userEmail;
     const verifiedEmail = await getVerifiedSessionEmail(request);
     const limitCheck = await checkAndTrackAiUsage({
@@ -75,15 +86,7 @@ export async function POST(request: NextRequest) {
     if (!limitCheck.allowed) {
       return NextResponse.json({ error: limitCheck.reason, isPro: limitCheck.isPro }, { status: 429 });
     }
-
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json({ error: 'Anthropic API key not configured.' }, { status: 500 });
-    }
-
-    if (!photo && !description) {
-      return NextResponse.json({ error: 'Either a photo or a description must be provided.' }, { status: 400 });
-    }
+    const usageLogId = limitCheck.usageLogId;
 
     let extractedFeatures: any = null;
 
@@ -112,7 +115,7 @@ export async function POST(request: NextRequest) {
           'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
+          model: AI_MODELS.sonnet,
           max_tokens: 500,
           messages: [{
             role: 'user',
@@ -146,7 +149,8 @@ export async function POST(request: NextRequest) {
       if (!response.ok) {
         const errText = await response.text();
         console.error('Claude API feature extraction error:', errText);
-        return NextResponse.json({ error: 'Failed to extract features from photo' }, { status: 502 });
+        await refundAiUsage(usageLogId);
+        return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
       }
 
       const data = await response.json();
@@ -162,7 +166,7 @@ export async function POST(request: NextRequest) {
           'anthropic-version': '2023-06-01'
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
+          model: AI_MODELS.sonnet,
           max_tokens: 500,
           messages: [{
             role: 'user',
@@ -190,7 +194,8 @@ Description: "${description}"`
       if (!response.ok) {
         const errText = await response.text();
         console.error('Claude API text feature extraction error:', errText);
-        return NextResponse.json({ error: 'Failed to extract features from description' }, { status: 502 });
+        await refundAiUsage(usageLogId);
+        return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
       }
 
       const data = await response.json();
@@ -453,7 +458,7 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
         'anthropic-version': '2023-06-01'
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
+        model: AI_MODELS.sonnet,
         max_tokens: 1000,
         messages: [{
           role: 'user',
@@ -465,7 +470,8 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
     if (!scoringResponse.ok) {
       const errText = await scoringResponse.text();
       console.error('Claude API scoring error:', errText);
-      return NextResponse.json({ error: 'Failed to score matched pets' }, { status: 502 });
+      await refundAiUsage(usageLogId);
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     const scoringData = await scoringResponse.json();
@@ -498,8 +504,8 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
       matches: matchedPets
     });
 
-  } catch (err: any) {
+  } catch (err) {
     console.error('[AI Match API Error]', err);
-    return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 }

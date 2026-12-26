@@ -6,6 +6,7 @@ import { formatPublicCity } from '@/lib/formatCity';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
 import { coarsenCoordinates, roundPrivacyDistanceMiles, sanitizePublicCity } from '@/lib/mapPrivacy';
+import { AI_MODELS } from '@/lib/aiModels';
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -299,7 +300,7 @@ export async function POST(request: NextRequest) {
             'anthropic-version': '2023-06-01'
           },
           body: JSON.stringify({
-            model: 'claude-sonnet-4-6',
+            model: AI_MODELS.sonnet,
             max_tokens: 500,
             messages: [{
               role: 'user',

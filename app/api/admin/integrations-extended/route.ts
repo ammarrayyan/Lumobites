@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import admin from '@/lib/firebase-admin';
 
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { AI_MODELS } from '@/lib/aiModels';
 
 function checkAuth(req: NextRequest) {
   return isAuthorizedAdmin(req);
@@ -133,7 +134,7 @@ async function checkAnthropic() {
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'claude-haiku-4-5',
+        model: AI_MODELS.sonnet,
         max_tokens: 1,
         messages: [{ role: 'user', content: 'ping' }],
       }),
@@ -141,7 +142,7 @@ async function checkAnthropic() {
     });
     const data = await res.json();
     if (res.status === 429) {
-      return { configured: true, status: 'Error' as const, model: 'claude-haiku-4-5', error: 'Rate limited / quota exceeded' };
+      return { configured: true, status: 'Error' as const, model: AI_MODELS.sonnet, error: 'Rate limited / quota exceeded' };
     }
     if (res.status === 401) {
       return { configured: true, status: 'Error' as const, error: 'Invalid API key (401)' };
@@ -152,7 +153,7 @@ async function checkAnthropic() {
     return {
       configured: true,
       status: 'Connected' as const,
-      model: data.model || 'claude-haiku-4-5',
+      model: data.model || AI_MODELS.sonnet,
       stopReason: data.stop_reason,
       error: null as string | null,
     };

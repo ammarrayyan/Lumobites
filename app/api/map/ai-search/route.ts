@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
-import { checkAndTrackAiUsage, type AiFeatureKey } from '@/lib/aiLimiter';
+import { checkAndTrackAiUsage, refundAiUsage, type AiFeatureKey } from '@/lib/aiLimiter';
 import type { ActiveLayerFilter, UnifiedMapFiltersState } from '@/lib/unifiedMapFilters';
+import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
 
 export const dynamic = 'force-dynamic';
 
@@ -135,6 +136,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const usageLogId = limitCheck.usageLogId;
+
     // Sanitize client-supplied items strictly to public display fields (zero email, phone, zip, exact coords)
     const rawItems = Array.isArray(body.items) ? body.items.slice(0, 40) : [];
     const safeItems: SafeItemSummary[] = rawItems
@@ -164,6 +167,7 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.ANTHROPIC_API_KEY;
 
     if (!apiKey) {
+      await refundAiUsage(usageLogId);
       return NextResponse.json({
         layer: fallback.layer,
         locationQuery: fallback.locationQuery,
@@ -209,7 +213,7 @@ Return ONLY valid JSON with these exact keys:
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
+        model: AI_MODELS.sonnet,
         max_tokens: 512,
         temperature: 0.1,
         messages: [{ role: 'user', content: prompt }],
@@ -217,6 +221,8 @@ Return ONLY valid JSON with these exact keys:
     });
 
     if (!aiRes.ok) {
+      console.error('[Map AI Search] Anthropic API error:', aiRes.status);
+      await refundAiUsage(usageLogId);
       return NextResponse.json({
         layer: fallback.layer,
         locationQuery: fallback.locationQuery,
@@ -264,6 +270,7 @@ Return ONLY valid JSON with these exact keys:
         featureUsed: feature,
       });
     } catch {
+      await refundAiUsage(usageLogId);
       return NextResponse.json({
         layer: fallback.layer,
         locationQuery: fallback.locationQuery,
@@ -275,6 +282,6 @@ Return ONLY valid JSON with these exact keys:
     }
   } catch (err) {
     console.error('[Map AI Search] Error:', err);
-    return NextResponse.json({ error: 'Failed to process AI map search.' }, { status: 500 });
+    return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 }

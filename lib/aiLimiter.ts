@@ -12,14 +12,14 @@ export type AiFeatureKey =
 export const SHARED_MONTHLY_GLOBAL_CAP = 100; // USD total per month across all 6 features combined
 
 export const AI_LIMIT_CONFIG: Record<AiFeatureKey, {
-  estimatedCostPerCall: number; // in USD
+  estimatedCostPerCall: number; // in USD (based on claude-sonnet-5-5: $2/MTok in, $10/MTok out)
 }> = {
-  ingredient_scanner: { estimatedCostPerCall: 0.003 },
-  vision_scanner:     { estimatedCostPerCall: 0.010 },
-  pet_twin:           { estimatedCostPerCall: 0.010 },
-  pet_search:         { estimatedCostPerCall: 0.005 },
-  sitter_search:      { estimatedCostPerCall: 0.003 },
-  adoption_matcher:   { estimatedCostPerCall: 0.003 },
+  ingredient_scanner: { estimatedCostPerCall: 0.002 },
+  vision_scanner:     { estimatedCostPerCall: 0.007 },
+  pet_twin:           { estimatedCostPerCall: 0.007 },
+  pet_search:         { estimatedCostPerCall: 0.003 },
+  sitter_search:      { estimatedCostPerCall: 0.002 },
+  adoption_matcher:   { estimatedCostPerCall: 0.002 },
 };
 
 const UNLIMITED_EMAILS = [
@@ -259,7 +259,7 @@ export async function checkAndTrackAiUsage({
    *  can unlock Pro/unlimited status — userEmail alone is a client-supplied, spoofable claim. */
   verifiedEmail?: string | null;
   request?: Request;
-}): Promise<{ allowed: boolean; reason?: string; isUnlimited?: boolean; isPro?: boolean }> {
+}): Promise<{ allowed: boolean; reason?: string; isUnlimited?: boolean; isPro?: boolean; usageLogId?: string | null }> {
   const normalizedVerifiedEmail = normalizeEmail(verifiedEmail);
   if (!normalizedVerifiedEmail) {
     return {
@@ -283,6 +283,8 @@ export async function checkAndTrackAiUsage({
   const now = new Date();
   const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+
+  let insertedUsageId: string | null = null;
 
   try {
     if (proDetails.isPro) {
@@ -320,7 +322,7 @@ export async function checkAndTrackAiUsage({
       .gte('created_at', startOfMonth);
 
     if (!globalErr && monthLogs) {
-      const totalMonthCost = monthLogs.reduce((sum, log) => sum + (Number(log.estimated_cost) || 0.005), 0);
+      const totalMonthCost = monthLogs.reduce((sum, log) => sum + (Number(log.estimated_cost) || 0.003), 0);
       if (totalMonthCost >= SHARED_MONTHLY_GLOBAL_CAP) {
         return {
           allowed: false,
@@ -329,18 +331,43 @@ export async function checkAndTrackAiUsage({
       }
     }
 
-    const { error: insertErr } = await supabaseAdmin.from('ai_usage_logs').insert({
-      feature,
-      user_identifier: userIdentifier,
-      estimated_cost: config.estimatedCostPerCall,
-      created_at: now.toISOString(),
-    });
+    const { data: insertedRow, error: insertErr } = await supabaseAdmin
+      .from('ai_usage_logs')
+      .insert({
+        feature,
+        user_identifier: userIdentifier,
+        estimated_cost: config.estimatedCostPerCall,
+        created_at: now.toISOString(),
+      })
+      .select('id')
+      .single();
     if (insertErr) {
       console.error('[AI Limiter] Failed to record usage log:', insertErr);
+    } else {
+      insertedUsageId = insertedRow?.id ?? null;
     }
   } catch (err) {
     console.error(`[AI Limiter] Error checking usage for ${feature}:`, err);
   }
 
-  return { allowed: true, isPro: proDetails.isPro };
+  return { allowed: true, isPro: proDetails.isPro, usageLogId: insertedUsageId };
+}
+
+/**
+ * Refunds an ai_usage_logs entry when the upstream AI model call fails or errors,
+ * so failed requests do not count against the user's AI allowance.
+ */
+export async function refundAiUsage(usageLogId?: string | null): Promise<void> {
+  if (!usageLogId) return;
+  try {
+    const { error } = await supabaseAdmin
+      .from('ai_usage_logs')
+      .delete()
+      .eq('id', usageLogId);
+    if (error) {
+      console.error('[AI Limiter] Failed to refund usage log:', error);
+    }
+  } catch (err) {
+    console.error('[AI Limiter] Exception refunding usage log:', err);
+  }
 }

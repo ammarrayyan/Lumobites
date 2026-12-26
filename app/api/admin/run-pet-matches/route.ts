@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { Resend } from 'resend'
 import twilio from 'twilio'
 import { isAuthorizedAdmin } from '@/lib/adminAuth'
+import { AI_MODELS } from '@/lib/aiModels'
 
 // Admin triggers this manually first for testing
 // Later will be scheduled via Vercel Cron
@@ -170,7 +171,7 @@ Return ONLY JSON object containing the match percentage score:
               'anthropic-version': '2023-06-01'
             },
             body: JSON.stringify({
-              model: 'claude-sonnet-4-6',
+              model: AI_MODELS.sonnet,
               max_tokens: 200,
               messages: [{
                 role: 'user',

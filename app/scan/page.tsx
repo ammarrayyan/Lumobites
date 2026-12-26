@@ -326,6 +326,20 @@ function ScanPageContent() {
     }
   };
 
+  // Roll back local scan usage if the AI call fails
+  const rollbackScanUsage = () => {
+    if (isPro) return;
+    try {
+      const countStr = localStorage.getItem('lumo_scan_count');
+      const count = countStr ? parseInt(countStr, 10) : 0;
+      if (count > 0) {
+        localStorage.setItem('lumo_scan_count', String(count - 1));
+      }
+    } catch (err) {
+      console.error('[Lumo Scan Limit] Error rolling back scan limit:', err);
+    }
+  };
+
   // Dedicated, bulletproof camera cleanup when the component unmounts completely
   useEffect(() => {
     return () => {
@@ -732,13 +746,14 @@ function ScanPageContent() {
       });
       const data = await res.json();
       if (!res.ok) {
+        rollbackScanUsage();
         if (res.status === 429 || data.error?.toLowerCase().includes('limit') || data.error?.toLowerCase().includes('sign in') || data.error?.toLowerCase().includes('checks')) {
           setAiLimitReason(data.error || 'Limit reached');
           if (typeof data.isPro === 'boolean') setAiLimitIsPro(data.isPro);
           setShowUpgradeModal(true);
           return;
         }
-        throw new Error(data.error || 'Failed to analyze ingredients');
+        throw new Error(data.error || 'Scanning is temporarily unavailable, try again soon');
       }
       
       let finalGrade = data.grade || 'C';
@@ -754,8 +769,9 @@ function ScanPageContent() {
         summary: data.summary || ''
       });
     } catch (err: any) {
+      rollbackScanUsage();
       console.error(err);
-      setError(err.message || 'Error analyzing ingredients with Claude AI.');
+      setError(err.message || 'Scanning is temporarily unavailable, try again soon');
     } finally {
       setLoading(false);
     }

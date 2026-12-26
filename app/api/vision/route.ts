@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checkAndTrackAiUsage } from '@/lib/aiLimiter';
+import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { AI_MODELS, FRIENDLY_SCAN_UNAVAILABLE_MESSAGE } from '@/lib/aiModels';
 
 export async function POST(req: NextRequest) {
+  let usageLogId: string | null | undefined = null;
   try {
     const formData = await req.formData();
     const image = formData.get('image') as File | null;
@@ -23,10 +25,13 @@ export async function POST(req: NextRequest) {
     if (!limitCheck.allowed) {
       return NextResponse.json({ error: limitCheck.reason }, { status: 429 });
     }
+    usageLogId = limitCheck.usageLogId;
 
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: 'Anthropic API key not configured properly.' }, { status: 500 });
+      console.error('[Vision API] ANTHROPIC_API_KEY is not configured');
+      await refundAiUsage(usageLogId);
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     // Convert file to base64
@@ -43,7 +48,7 @@ export async function POST(req: NextRequest) {
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5',
+        model: AI_MODELS.sonnet,
         max_tokens: 1024,
         messages: [
           {
@@ -67,15 +72,16 @@ export async function POST(req: NextRequest) {
       })
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
 
-    if (!response.ok) {
-      console.error('Claude API Error:', data);
-      return NextResponse.json({ error: data.error?.message || 'Failed to analyze image' }, { status: response.status });
+    if (!response.ok || !data) {
+      console.error('[Vision API] Claude API Error:', response.status, data);
+      await refundAiUsage(usageLogId);
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
-    const textContent = data.content?.find((c: any) => c.type === 'text')?.text || '';
-    
+    const textContent = data.content?.find((c: { type?: string; text?: string }) => c.type === 'text')?.text || '';
+
     // Parse the JSON safely
     const cleanText = textContent.replace(/```json|```/g, '').trim();
     const result = JSON.parse(cleanText);
@@ -88,8 +94,9 @@ export async function POST(req: NextRequest) {
       breedDescription: result.breedDescription || ''
     });
 
-  } catch (error: any) {
-    console.error('Vision API Error:', error);
-    return NextResponse.json({ error: error.message || 'Failed to process image' }, { status: 500 });
+  } catch (error) {
+    console.error('[Vision API] Unexpected error:', error);
+    await refundAiUsage(usageLogId);
+    return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
   }
 }
