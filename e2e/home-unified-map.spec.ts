@@ -767,4 +767,201 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     expect(at1024.mapPos).not.toBe('sticky');
     await expect(topBtn).toBeHidden();
   });
+
+  test('Adopt Dogs filter shows dogs even when nearest listings are cats, passes server filters, and avoids "0" while loading', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+
+    const catFlood = Array.from({ length: 10 }, (_, idx) => ({
+      id: `rg-cat-${idx + 1}`,
+      layer: 'adopt' as const,
+      title: `Nearest Cat ${idx + 1}`,
+      subtitle: 'Domestic Short Hair • Cat Haven',
+      species: 'cat',
+      status: 'available',
+      city: 'Louisville, KY',
+      lat: 38.252 + idx * 0.001,
+      lng: -85.758 + idx * 0.001,
+      distance: Number((0.4 + idx * 0.1).toFixed(1)),
+      photo: '',
+      href: `https://www.rescuegroups.org/animals/${9000 + idx}`,
+      externalHref: true,
+      actionLabel: 'Meet this pet',
+      updatedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      isApproximateLocation: true,
+      shelterName: 'Cat Haven',
+      source: 'rescuegroups' as const,
+      age: 'Adult',
+      size: 'Small',
+      sex: 'Female',
+    }));
+
+    const dogs = [
+      {
+        id: 'rg-dog-adult-med-male',
+        layer: 'adopt' as const,
+        title: 'Barnaby',
+        subtitle: 'Beagle Mix • Derby City Rescue',
+        species: 'dog',
+        status: 'available',
+        city: 'Louisville, KY',
+        lat: 38.261,
+        lng: -85.764,
+        distance: 4.8,
+        photo: '',
+        href: 'https://www.rescuegroups.org/animals/9901',
+        externalHref: true,
+        actionLabel: 'Meet this pet',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        isApproximateLocation: true,
+        shelterName: 'Derby City Rescue',
+        source: 'rescuegroups' as const,
+        age: 'Adult',
+        size: 'Medium',
+        sex: 'Male',
+      },
+      {
+        id: 'rg-dog-young-small-female',
+        layer: 'adopt' as const,
+        title: 'Daisy',
+        subtitle: 'Terrier Mix • Derby City Rescue',
+        species: 'dog',
+        status: 'available',
+        city: 'Louisville, KY',
+        lat: 38.263,
+        lng: -85.767,
+        distance: 5.4,
+        photo: '',
+        href: 'https://www.rescuegroups.org/animals/9902',
+        externalHref: true,
+        actionLabel: 'Meet this pet',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        isApproximateLocation: true,
+        shelterName: 'Derby City Rescue',
+        source: 'rescuegroups' as const,
+        age: 'Young',
+        size: 'Small',
+        sex: 'Female',
+      },
+    ];
+
+    const rgRequests: Array<{
+      includeRg: string | null;
+      species: string | null;
+      age: string | null;
+      size: string | null;
+      sex: string | null;
+    }> = [];
+
+    let releaseFirstAdoptFetch: (() => void) | null = null;
+    let firstAdoptFetch = true;
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585, city: 'Louisville', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const includeRg = url.searchParams.get('include_rg');
+      const species = url.searchParams.get('species');
+      const age = url.searchParams.get('age');
+      const size = url.searchParams.get('size');
+      const sex = url.searchParams.get('sex');
+
+      rgRequests.push({ includeRg, species, age, size, sex });
+
+      if (includeRg === '1' && firstAdoptFetch) {
+        firstAdoptFetch = false;
+        await new Promise<void>((resolve) => {
+          releaseFirstAdoptFetch = resolve;
+        });
+      }
+
+      const base = MOCK_ITEMS.filter((i) => i.layer !== 'adopt');
+      let adoptItems: typeof catFlood | typeof dogs = [];
+      if (includeRg === '1') {
+        const pool = [...catFlood, ...dogs];
+        adoptItems = pool.filter((item) => {
+          if (species && species !== 'all' && item.species !== species) return false;
+          if (age && age !== 'all' && item.age.toLowerCase() !== age) return false;
+          if (size && size !== 'all' && item.size.toLowerCase() !== size) return false;
+          if (sex && sex !== 'all' && item.sex.toLowerCase() !== sex) return false;
+          return true;
+        });
+      }
+
+      const items = [...base, ...adoptItems];
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: 25,
+          widenedFrom: null,
+          maxRadiusCap: 100,
+          rescueGroupsLoaded: includeRg === '1',
+          items,
+          counts: {
+            lost: items.filter((i) => i.layer === 'lost').length,
+            adopt: items.filter((i) => i.layer === 'adopt').length,
+            sitter: items.filter((i) => i.layer === 'sitter').length,
+            total: items.length,
+          },
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+
+    // Initial search on All layer does NOT call RescueGroups
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
+    await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
+
+    // Switch to Adopt: while RescueGroups is loading, chip shows loading state (not "0") and no empty state flashes
+    await page.getByTestId('unified-map-layer-adopt').click();
+    await expect(page.getByTestId('adopt-count-loading')).toBeVisible();
+    await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(0)');
+    await expect(page.getByTestId('unified-map-empty-state')).toHaveCount(0);
+
+    // Release RescueGroups response (nearest 10 are cats, plus 2 farther dogs)
+    expect(releaseFirstAdoptFetch).not.toBeNull();
+    releaseFirstAdoptFetch!();
+
+    await expect(page.getByTestId('adopt-count-loading')).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-card-rg-cat-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-dog-adult-med-male')).toBeVisible();
+
+    // Selecting Dogs filter passes species=dog to /api/map/listings and keeps dogs visible
+    await page.getByTestId('filter-adopt-species').selectOption('dog');
+    await expect(page.getByTestId('unified-map-card-rg-dog-adult-med-male')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-dog-young-small-female')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-cat-1')).toHaveCount(0);
+
+    // Applying age, size, and sex filters passes all params server-side and filters accurately
+    await page.getByTestId('filter-adopt-age').selectOption('adult');
+    await page.getByTestId('filter-adopt-size').selectOption('medium');
+    await page.getByTestId('filter-adopt-sex').selectOption('male');
+    await expect(page.getByTestId('unified-map-card-rg-dog-adult-med-male')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-rg-dog-young-small-female')).toHaveCount(0);
+
+    const lastReq = rgRequests[rgRequests.length - 1];
+    expect(lastReq).toEqual({
+      includeRg: '1',
+      species: 'dog',
+      age: 'adult',
+      size: 'medium',
+      sex: 'male',
+    });
+  });
 });

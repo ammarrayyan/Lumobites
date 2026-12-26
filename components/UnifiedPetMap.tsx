@@ -82,6 +82,7 @@ export default function UnifiedPetMap({
   const [locationDeclined, setLocationDeclined] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingRg, setIsLoadingRg] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
 
   const [requestedRadius, setRequestedRadius] = useState<number>(Math.min(100, initialRadius));
@@ -92,6 +93,11 @@ export default function UnifiedPetMap({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [rgLoadedKey, setRgLoadedKey] = useState<string | null>(null);
   const [showMobileBackToMap, setShowMobileBackToMap] = useState(false);
+
+  const filtersRef = useRef<UnifiedMapFiltersState>(filters);
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
 
   const lastQueryRef = useRef<{
     lat: number | null;
@@ -104,12 +110,32 @@ export default function UnifiedPetMap({
   const requestSeqRef = useRef(0);
 
   const buildQueryKey = useCallback(
-    (opts: { lat?: number | null; lng?: number | null; q?: string; radius?: number }) => {
+    (opts: {
+      lat?: number | null;
+      lng?: number | null;
+      q?: string;
+      radius?: number;
+      adoptFilters?: {
+        species?: string;
+        age?: string;
+        size?: string;
+        sex?: string;
+      };
+    }) => {
       const r = Math.min(100, Math.max(5, opts.radius ?? requestedRadius));
       const latPart = opts.lat != null ? opts.lat.toFixed(3) : 'none';
       const lngPart = opts.lng != null ? opts.lng.toFixed(3) : 'none';
       const qPart = (opts.q || '').trim().toLowerCase();
-      return `${latPart}|${lngPart}|${qPart}|${r}`;
+      const af = opts.adoptFilters ?? {
+        species: filtersRef.current.adoptSpecies,
+        age: filtersRef.current.adoptAge,
+        size: filtersRef.current.adoptSize,
+        sex: filtersRef.current.adoptSex,
+      };
+      const fPart = [af.species || 'all', af.age || 'all', af.size || 'all', af.sex || 'all']
+        .map((v) => v.toLowerCase())
+        .join('|');
+      return `${latPart}|${lngPart}|${qPart}|${r}|${fPart}`;
     },
     [requestedRadius]
   );
@@ -197,6 +223,12 @@ export default function UnifiedPetMap({
       radius?: number;
       autoWiden?: boolean;
       includeRescueGroups?: boolean;
+      adoptFilters?: {
+        species?: string;
+        age?: string;
+        size?: string;
+        sex?: string;
+      };
     }) => {
       const r = Math.min(100, Math.max(5, opts.radius ?? requestedRadius));
       const qTrim = (opts.q || '').trim();
@@ -208,6 +240,12 @@ export default function UnifiedPetMap({
       }
 
       const wantRg = opts.includeRescueGroups ?? activeLayer === 'adopt';
+      const af = opts.adoptFilters ?? {
+        species: filtersRef.current.adoptSpecies,
+        age: filtersRef.current.adoptAge,
+        size: filtersRef.current.adoptSize,
+        sex: filtersRef.current.adoptSex,
+      };
       const queryObj = {
         lat: opts.lat ?? null,
         lng: opts.lng ?? null,
@@ -219,6 +257,7 @@ export default function UnifiedPetMap({
 
       const reqId = ++requestSeqRef.current;
       setIsLoading(true);
+      setIsLoadingRg(wantRg);
       try {
         const params = new URLSearchParams();
         if (opts.lat != null && opts.lng != null) {
@@ -232,6 +271,10 @@ export default function UnifiedPetMap({
         params.set('auto_widen', opts.autoWiden === false ? '0' : '1');
         if (wantRg) {
           params.set('include_rg', '1');
+          if (af.species && af.species !== 'all') params.set('species', af.species);
+          if (af.age && af.age !== 'all') params.set('age', af.age);
+          if (af.size && af.size !== 'all') params.set('size', af.size);
+          if (af.sex && af.sex !== 'all') params.set('sex', af.sex);
         }
 
         const res = await fetch(`/api/map/listings?${params.toString()}`);
@@ -245,6 +288,7 @@ export default function UnifiedPetMap({
             lng: queryObj.lng,
             q: queryObj.q,
             radius: fetchedRadius,
+            adoptFilters: af,
           });
           lastQueryRef.current = { ...queryObj, radius: fetchedRadius };
 
@@ -277,6 +321,7 @@ export default function UnifiedPetMap({
       } finally {
         if (reqId === requestSeqRef.current) {
           setIsLoading(false);
+          setIsLoadingRg(false);
         }
       }
     },
@@ -590,7 +635,8 @@ export default function UnifiedPetMap({
         ] as const
       ).map((tab) => {
         const isSelected = activeLayer === tab.key;
-        const isEmpty = hasSearched && tab.key !== 'all' && tab.count === 0;
+        const isAdoptChipLoading = tab.key === 'adopt' && isLoadingRg;
+        const isEmpty = hasSearched && tab.key !== 'all' && tab.count === 0 && !isAdoptChipLoading;
         return (
           <button
             key={tab.key}
@@ -600,14 +646,20 @@ export default function UnifiedPetMap({
               setSelectedItem(null);
               if (tab.key === 'adopt' && hasSearched && lastQueryRef.current) {
                 const q = lastQueryRef.current;
-                const key = buildQueryKey(q);
+                const af = {
+                  species: filtersRef.current.adoptSpecies,
+                  age: filtersRef.current.adoptAge,
+                  size: filtersRef.current.adoptSize,
+                  sex: filtersRef.current.adoptSex,
+                };
+                const key = buildQueryKey({ ...q, adoptFilters: af });
                 if (rgLoadedKey !== key) {
                   const cachedRg = rgCacheRef.current.get(key);
                   if (cachedRg) {
                     setRawItems((prev) => [...prev.filter((i) => i.source !== 'rescuegroups'), ...cachedRg]);
                     setRgLoadedKey(key);
                   } else {
-                    fetchListings({ ...q, includeRescueGroups: true });
+                    fetchListings({ ...q, includeRescueGroups: true, adoptFilters: af });
                   }
                 }
               }
@@ -624,8 +676,18 @@ export default function UnifiedPetMap({
             {tab.dot && <span className={`w-2 h-2 rounded-full ${tab.dot}`} />}
             <span>{tab.label}</span>
             {hasSearched && (
-              <span className={`text-[11px] ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}>
-                ({tab.count})
+              <span
+                data-testid={isAdoptChipLoading ? 'adopt-count-loading' : undefined}
+                className={`text-[11px] inline-flex items-center gap-0.5 ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}
+              >
+                {isAdoptChipLoading ? (
+                  <>
+                    <RefreshCw className="w-2.5 h-2.5 animate-spin" aria-hidden="true" />
+                    <span>…</span>
+                  </>
+                ) : (
+                  `(${tab.count})`
+                )}
               </span>
             )}
           </button>
@@ -642,8 +704,22 @@ export default function UnifiedPetMap({
           filters={filters}
           availableShelters={availableShelters}
           onChange={(patch, newRadius) => {
-            setFilters((prev) => ({ ...prev, ...patch }));
+            const nextFilters = { ...filtersRef.current, ...patch };
+            filtersRef.current = nextFilters;
+            setFilters(nextFilters);
             setSelectedItem(null);
+            const nextAdoptFilters = {
+              species: nextFilters.adoptSpecies,
+              age: nextFilters.adoptAge,
+              size: nextFilters.adoptSize,
+              sex: nextFilters.adoptSex,
+            };
+            const adoptServerFilterChanged =
+              patch.adoptSpecies !== undefined ||
+              patch.adoptAge !== undefined ||
+              patch.adoptSize !== undefined ||
+              patch.adoptSex !== undefined;
+
             if (newRadius !== undefined) {
               const clamped = Math.min(100, Math.max(5, newRadius));
               setRequestedRadius(clamped);
@@ -654,12 +730,35 @@ export default function UnifiedPetMap({
                   q: searchInput,
                   radius: clamped,
                   autoWiden: false,
+                  includeRescueGroups: activeLayer === 'adopt',
+                  adoptFilters: nextAdoptFilters,
                 });
+              }
+            } else if (adoptServerFilterChanged && activeLayer === 'adopt' && hasSearched && lastQueryRef.current) {
+              const q = lastQueryRef.current;
+              const key = buildQueryKey({ ...q, adoptFilters: nextAdoptFilters });
+              if (rgLoadedKey !== key) {
+                const cachedRg = rgCacheRef.current.get(key);
+                if (cachedRg) {
+                  setRawItems((prev) => [...prev.filter((i) => i.source !== 'rescuegroups'), ...cachedRg]);
+                  setRgLoadedKey(key);
+                } else {
+                  fetchListings({
+                    ...q,
+                    includeRescueGroups: true,
+                    adoptFilters: nextAdoptFilters,
+                  });
+                }
               }
             }
           }}
           onReset={() => {
-            setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: Math.min(100, initialRadius) });
+            const resetFilters: UnifiedMapFiltersState = {
+              ...INITIAL_UNIFIED_MAP_FILTERS,
+              distanceMiles: Math.min(100, initialRadius),
+            };
+            filtersRef.current = resetFilters;
+            setFilters(resetFilters);
             setRequestedRadius(Math.min(100, initialRadius));
             setSelectedItem(null);
             if (hasSearched) {
@@ -669,6 +768,13 @@ export default function UnifiedPetMap({
                 q: searchInput,
                 radius: Math.min(100, initialRadius),
                 autoWiden: true,
+                includeRescueGroups: activeLayer === 'adopt',
+                adoptFilters: {
+                  species: resetFilters.adoptSpecies,
+                  age: resetFilters.adoptAge,
+                  size: resetFilters.adoptSize,
+                  sex: resetFilters.adoptSex,
+                },
               });
             }
           }}
@@ -687,7 +793,9 @@ export default function UnifiedPetMap({
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-bold text-[#3C2415]" data-testid="unified-map-count-line">
-          {summaryLine}
+          {activeLayer === 'adopt' && isLoadingRg
+            ? `Loading adoptable pets${activeLocationLabel ? ` near ${activeLocationLabel}` : ''}...`
+            : summaryLine}
         </span>
         {visibleItems.some((item) => item.source === 'rescuegroups') && (
           <span className="text-[11px] font-medium text-[#6B5646]" data-testid="rescuegroups-attribution">
@@ -758,7 +866,7 @@ export default function UnifiedPetMap({
       {isLoading && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-white/95 border border-[#E8DDD4] px-4 py-1.5 rounded-full shadow-sm text-xs font-bold text-[#3C2415] flex items-center gap-2">
           <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C4622A]" />
-          <span>Updating map...</span>
+          <span>{isLoadingRg ? 'Loading adoptable pets...' : 'Updating map...'}</span>
         </div>
       )}
 
@@ -781,7 +889,7 @@ export default function UnifiedPetMap({
         </div>
       )}
 
-      {hasSearched && !isLoading && visibleItems.length === 0 && (
+      {hasSearched && !isLoading && !isLoadingRg && visibleItems.length === 0 && (
         <div
           className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 z-20"
           data-testid="unified-map-empty-state"

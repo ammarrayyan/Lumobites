@@ -123,11 +123,190 @@ function normalizeSentenceCase(text: string): string {
   return text;
 }
 
+interface RescueGroupsFilterParams {
+  species?: string;
+  age?: string;
+  size?: string;
+  sex?: string;
+}
+
+interface RescueGroupsFilterItem {
+  fieldName: string;
+  operation: string;
+  criteria: string;
+}
+
+function buildRescueGroupsAttributeFilters(filters: RescueGroupsFilterParams): RescueGroupsFilterItem[] {
+  const result: RescueGroupsFilterItem[] = [];
+  const age = (filters.age || 'all').toLowerCase();
+  if (age && age !== 'all') {
+    const ageMap: Record<string, string> = {
+      puppy: 'Baby',
+      baby: 'Baby',
+      kitten: 'Baby',
+      young: 'Young',
+      adult: 'Adult',
+      senior: 'Senior',
+    };
+    const criteriaAge = ageMap[age] || normalizeSentenceCase(age);
+    result.push({ fieldName: 'animals.ageGroup', operation: 'equals', criteria: criteriaAge });
+  }
+
+  const size = (filters.size || 'all').toLowerCase();
+  if (size && size !== 'all') {
+    result.push({
+      fieldName: 'animals.sizeGroup',
+      operation: 'equals',
+      criteria: normalizeSentenceCase(size),
+    });
+  }
+
+  const sex = (filters.sex || 'all').toLowerCase();
+  if (sex === 'male' || sex === 'female') {
+    result.push({
+      fieldName: 'animals.sex',
+      operation: 'equals',
+      criteria: normalizeSentenceCase(sex),
+    });
+  }
+
+  return result;
+}
+
+async function queryRescueGroupsSpeciesBatch(args: {
+  apiKey: string;
+  filterRadius: { miles: number; lat?: number; lon?: number; postalcode?: string };
+  limit: number;
+  forcedSpecies: 'dog' | 'cat' | 'other';
+  speciesFilters: RescueGroupsFilterItem[];
+  attributeFilters: RescueGroupsFilterItem[];
+  lat: number | null;
+  lng: number | null;
+}): Promise<UnifiedMapListing[]> {
+  const { apiKey, filterRadius, limit, forcedSpecies, speciesFilters, attributeFilters, lat, lng } = args;
+  const allFilters: RescueGroupsFilterItem[] = [
+    { fieldName: 'statuses.name', operation: 'equals', criteria: 'Available' },
+    ...speciesFilters,
+    ...attributeFilters,
+  ];
+  const filterProcessing = allFilters.map((_, idx) => String(idx + 1)).join(' AND ');
+
+  const res = await fetch(
+    `https://api.rescuegroups.org/v5/public/animals/search?limit=${limit}&sort=animals.distance`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/vnd.api+json',
+        Authorization: apiKey,
+      },
+      body: JSON.stringify({
+        data: {
+          filters: allFilters,
+          filterProcessing,
+          filterRadius,
+        },
+      }),
+    }
+  );
+
+  if (!res.ok) return [];
+  const json = await res.json();
+  const animals = json.data || [];
+  const included = (json.included || []) as Array<{
+    type?: string;
+    id?: string;
+    attributes?: Record<string, unknown>;
+  }>;
+  const staleCutoff = new Date();
+  staleCutoff.setDate(staleCutoff.getDate() - 180);
+
+  const results: UnifiedMapListing[] = [];
+
+  for (const animal of animals) {
+    const attrs = animal.attributes || {};
+    if (!attrs.updatedDate) continue;
+    const updatedDate = new Date(attrs.updatedDate);
+    if (Number.isNaN(updatedDate.getTime()) || updatedDate < staleCutoff) continue;
+
+    const orgId = animal.relationships?.orgs?.data?.[0]?.id;
+    const pictureId = animal.relationships?.pictures?.data?.[0]?.id;
+    const speciesId = animal.relationships?.species?.data?.[0]?.id;
+    const org = included.find((inc) => inc.type === 'orgs' && inc.id === orgId);
+    const pic = included.find((inc) => inc.type === 'pictures' && inc.id === pictureId);
+    const speciesInc = included.find((inc) => inc.type === 'species' && inc.id === speciesId);
+
+    const rawOrgLat = org?.attributes?.lat ? Number(org.attributes.lat) : null;
+    const rawOrgLng = org?.attributes?.lon ? Number(org.attributes.lon) : null;
+    const rgReportedDist =
+      attrs.distance !== undefined && attrs.distance !== null && Number.isFinite(Number(attrs.distance))
+        ? Number(attrs.distance)
+        : null;
+    let dist: number | null = rgReportedDist;
+    if (lat !== null && lng !== null && rawOrgLat !== null && rawOrgLng !== null) {
+      dist = haversineMiles(lat, lng, rawOrgLat, rawOrgLng);
+    }
+    if (dist !== null && dist > MAX_AUTO_WIDEN_MILES) continue;
+
+    const orgName = org?.attributes?.name || 'Local Rescue Partner';
+    const cityRaw = [org?.attributes?.city, org?.attributes?.state].filter(Boolean).join(', ');
+    const cleanCity = sanitizePublicCity(cityRaw) || 'Local Area';
+    const petName = normalizeSentenceCase(attrs.name || 'Adoptable Pet');
+    const finalUrl =
+      attrs.animalUrl ||
+      attrs.url ||
+      `https://www.google.com/search?q=${encodeURIComponent(`"${attrs.name || ''}" adopt "${orgName}" ${cityRaw || cleanCity}`)}`;
+
+    const includedSingular =
+      typeof speciesInc?.attributes?.singular === 'string'
+        ? speciesInc.attributes.singular.toLowerCase()
+        : '';
+    let species =
+      forcedSpecies === 'dog' || forcedSpecies === 'cat'
+        ? forcedSpecies
+        : (attrs.speciesString || includedSingular || 'other').toLowerCase();
+    if (forcedSpecies === 'other' && (species === 'dog' || species === 'cat')) {
+      species = 'other';
+    }
+
+    const coarse = coarsenCoordinates(`rg-${animal.id}`, rawOrgLat, rawOrgLng);
+
+    results.push({
+      id: `rg-${animal.id}`,
+      layer: 'adopt',
+      title: petName,
+      subtitle: decodeHtml(attrs.breedPrimary || attrs.breedString || 'Adoptable Pet'),
+      species,
+      status: 'available',
+      city: cleanCity,
+      lat: coarse?.lat ?? null,
+      lng: coarse?.lng ?? null,
+      distance: roundPrivacyDistanceMiles(dist),
+      photo: pic?.attributes?.original?.url || '',
+      href: finalUrl,
+      externalHref: true,
+      actionLabel: 'Meet this pet',
+      updatedAt: attrs.updatedDate,
+      createdAt: attrs.createdDate || attrs.updatedDate,
+      isApproximateLocation: true,
+      shelterName: orgName,
+      shelterId: orgId ? String(orgId) : undefined,
+      source: 'rescuegroups',
+      trackerImageUrl: typeof attrs.trackerimageUrl === 'string' ? attrs.trackerimageUrl : undefined,
+      age: attrs.ageGroup || attrs.ageString || '',
+      size: attrs.sizeGroup || '',
+      sex: attrs.sex || '',
+    });
+  }
+
+  return results;
+}
+
 async function fetchRescueGroupsWithinRadius(
   lat: number | null,
   lng: number | null,
   q: string,
-  radiusMiles: number
+  radiusMiles: number,
+  filters: RescueGroupsFilterParams = {}
 ): Promise<UnifiedMapListing[]> {
   const apiKey = process.env.RESCUEGROUPS_API_KEY;
   if (!apiKey) return [];
@@ -144,115 +323,102 @@ async function fetchRescueGroupsWithinRadius(
     return [];
   }
 
-  const cacheKey = `${lat !== null ? lat.toFixed(2) : 'none'},${lng !== null ? lng.toFixed(2) : 'none'},${isZip ? q.trim() : ''},${clampedRadius}`;
+  const normSpecies = (filters.species || 'all').toLowerCase();
+  const normAge = (filters.age || 'all').toLowerCase();
+  const normSize = (filters.size || 'all').toLowerCase();
+  const normSex = (filters.sex || 'all').toLowerCase();
+
+  const cacheKey = `${lat !== null ? lat.toFixed(2) : 'none'},${lng !== null ? lng.toFixed(2) : 'none'},${isZip ? q.trim() : ''},${clampedRadius},${normSpecies},${normAge},${normSize},${normSex}`;
   const cached = rescueGroupsCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < RG_CACHE_TTL_MS) {
     return cached.items;
   }
 
   try {
-    // Sort by distance ascending so nearest active rescue pets come first (avoids 2022 oldest-first cutoff)
-    const res = await fetch(
-      'https://api.rescuegroups.org/v5/public/animals/search?limit=250&sort=animals.distance',
-      {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/vnd.api+json',
-        Authorization: apiKey,
-      },
-      body: JSON.stringify({
-        data: {
-          filters: [
-            { fieldName: 'statuses.name', operation: 'equals', criteria: 'Available' },
-          ],
-          filterProcessing: '1',
-          filterRadius,
+    const attributeFilters = buildRescueGroupsAttributeFilters({
+      age: normAge,
+      size: normSize,
+      sex: normSex,
+    });
+
+    const batches: Array<{
+      forcedSpecies: 'dog' | 'cat' | 'other';
+      limit: number;
+      speciesFilters: RescueGroupsFilterItem[];
+    }> = [];
+
+    if (normSpecies === 'dog') {
+      batches.push({
+        forcedSpecies: 'dog',
+        limit: 120,
+        speciesFilters: [{ fieldName: 'species.singular', operation: 'equals', criteria: 'Dog' }],
+      });
+    } else if (normSpecies === 'cat') {
+      batches.push({
+        forcedSpecies: 'cat',
+        limit: 120,
+        speciesFilters: [{ fieldName: 'species.singular', operation: 'equals', criteria: 'Cat' }],
+      });
+    } else if (normSpecies === 'other') {
+      batches.push({
+        forcedSpecies: 'other',
+        limit: 40,
+        speciesFilters: [
+          { fieldName: 'species.singular', operation: 'notequals', criteria: 'Dog' },
+          { fieldName: 'species.singular', operation: 'notequals', criteria: 'Cat' },
+        ],
+      });
+    } else {
+      // Query dogs and cats separately so dense cat shelters cannot crowd out dogs, plus a smaller "other" batch
+      batches.push(
+        {
+          forcedSpecies: 'dog',
+          limit: 120,
+          speciesFilters: [{ fieldName: 'species.singular', operation: 'equals', criteria: 'Dog' }],
         },
-      }),
+        {
+          forcedSpecies: 'cat',
+          limit: 120,
+          speciesFilters: [{ fieldName: 'species.singular', operation: 'equals', criteria: 'Cat' }],
+        },
+        {
+          forcedSpecies: 'other',
+          limit: 30,
+          speciesFilters: [
+            { fieldName: 'species.singular', operation: 'notequals', criteria: 'Dog' },
+            { fieldName: 'species.singular', operation: 'notequals', criteria: 'Cat' },
+          ],
+        }
+      );
     }
+
+    const batchResults = await Promise.all(
+      batches.map((b) =>
+        queryRescueGroupsSpeciesBatch({
+          apiKey,
+          filterRadius: filterRadius!,
+          limit: b.limit,
+          forcedSpecies: b.forcedSpecies,
+          speciesFilters: b.speciesFilters,
+          attributeFilters,
+          lat,
+          lng,
+        })
+      )
     );
 
-    if (!res.ok) return [];
-    const json = await res.json();
-    const animals = json.data || [];
-    const included = (json.included || []) as Array<{
-      type?: string;
-      id?: string;
-      attributes?: Record<string, unknown>;
-    }>;
-    const staleCutoff = new Date();
-    staleCutoff.setDate(staleCutoff.getDate() - 180);
-
-    const results: UnifiedMapListing[] = [];
-
-    for (const animal of animals) {
-      const attrs = animal.attributes || {};
-      if (!attrs.updatedDate) continue;
-      const updatedDate = new Date(attrs.updatedDate);
-      if (Number.isNaN(updatedDate.getTime()) || updatedDate < staleCutoff) continue;
-
-      const orgId = animal.relationships?.orgs?.data?.[0]?.id;
-      const pictureId = animal.relationships?.pictures?.data?.[0]?.id;
-      const org = included.find((inc) => inc.type === 'orgs' && inc.id === orgId);
-      const pic = included.find((inc) => inc.type === 'pictures' && inc.id === pictureId);
-
-      const rawOrgLat = org?.attributes?.lat ? Number(org.attributes.lat) : null;
-      const rawOrgLng = org?.attributes?.lon ? Number(org.attributes.lon) : null;
-      const rgReportedDist =
-        attrs.distance !== undefined && attrs.distance !== null && Number.isFinite(Number(attrs.distance))
-          ? Number(attrs.distance)
-          : null;
-      let dist: number | null = rgReportedDist;
-      if (lat !== null && lng !== null && rawOrgLat !== null && rawOrgLng !== null) {
-        dist = haversineMiles(lat, lng, rawOrgLat, rawOrgLng);
+    const deduped = new Map<string, UnifiedMapListing>();
+    for (const list of batchResults) {
+      for (const item of list) {
+        if (!deduped.has(item.id)) {
+          deduped.set(item.id, item);
+        }
       }
-      if (dist !== null && dist > MAX_AUTO_WIDEN_MILES) continue;
-
-      const orgName = org?.attributes?.name || 'Local Rescue Partner';
-      const cityRaw = [org?.attributes?.city, org?.attributes?.state].filter(Boolean).join(', ');
-      const cleanCity = sanitizePublicCity(cityRaw) || 'Local Area';
-      const petName = normalizeSentenceCase(attrs.name || 'Adoptable Pet');
-      const finalUrl =
-        attrs.animalUrl ||
-        attrs.url ||
-        `https://www.google.com/search?q=${encodeURIComponent(`"${attrs.name || ''}" adopt "${orgName}" ${cleanCity}`)}`;
-
-      let species = (attrs.speciesString || 'other').toLowerCase();
-      if (!['dog', 'cat'].includes(species)) {
-        const searchStr = (attrs.searchString || '').toLowerCase();
-        if (searchStr.includes('dog')) species = 'dog';
-        else if (searchStr.includes('cat')) species = 'cat';
-      }
-
-      const coarse = coarsenCoordinates(`rg-${animal.id}`, rawOrgLat, rawOrgLng);
-
-      results.push({
-        id: `rg-${animal.id}`,
-        layer: 'adopt',
-        title: petName,
-        subtitle: decodeHtml(attrs.breedPrimary || attrs.breedString || 'Adoptable Pet'),
-        species,
-        status: 'available',
-        city: cleanCity,
-        lat: coarse?.lat ?? null,
-        lng: coarse?.lng ?? null,
-        distance: roundPrivacyDistanceMiles(dist),
-        photo: pic?.attributes?.original?.url || '',
-        href: finalUrl,
-        externalHref: true,
-        actionLabel: 'Meet this pet',
-        updatedAt: attrs.updatedDate,
-        createdAt: attrs.createdDate || attrs.updatedDate,
-        isApproximateLocation: true,
-        shelterName: orgName,
-        shelterId: orgId ? String(orgId) : undefined,
-        source: 'rescuegroups',
-        trackerImageUrl: typeof attrs.trackerimageUrl === 'string' ? attrs.trackerimageUrl : undefined,
-        age: attrs.ageGroup || attrs.ageString || '',
-        size: attrs.sizeGroup || '',
-        sex: attrs.sex || '',
-      });
     }
+
+    const results = Array.from(deduped.values()).sort(
+      (a, b) => (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY)
+    );
 
     if (rescueGroupsCache.size >= 100) {
       const oldestKey = rescueGroupsCache.keys().next().value;
@@ -279,6 +445,12 @@ export async function GET(request: NextRequest) {
       : 25;
     const autoWiden = searchParams.get('auto_widen') !== '0';
     const includeRescueGroups = searchParams.get('include_rg') === '1';
+    const rgFilters: RescueGroupsFilterParams = {
+      species: (searchParams.get('species') || 'all').trim().toLowerCase(),
+      age: (searchParams.get('age') || 'all').trim().toLowerCase(),
+      size: (searchParams.get('size') || 'all').trim().toLowerCase(),
+      sex: (searchParams.get('sex') || 'all').trim().toLowerCase(),
+    };
 
     const lat = latRaw && Number.isFinite(parseFloat(latRaw)) ? parseFloat(latRaw) : null;
     const lng = lngRaw && Number.isFinite(parseFloat(lngRaw)) ? parseFloat(lngRaw) : null;
@@ -478,13 +650,32 @@ export async function GET(request: NextRequest) {
     if (lat !== null && lng !== null) {
       // Only query external RescueGroups API when the Adopt layer requests it
       const rgPets = includeRescueGroups
-        ? await fetchRescueGroupsWithinRadius(lat, lng, q, autoWiden ? MAX_AUTO_WIDEN_MILES : requestedRadius)
+        ? await fetchRescueGroupsWithinRadius(
+            lat,
+            lng,
+            q,
+            autoWiden ? MAX_AUTO_WIDEN_MILES : requestedRadius,
+            rgFilters
+          )
         : [];
       const rgCandidates = rgPets.map((item) => ({
         ...item,
         _rawDist: item.distance,
       }));
       const combined = [...allCandidates, ...rgCandidates];
+
+      const hasMatchingAdoptForWiden = (item: UnifiedMapListing) => {
+        if (item.layer !== 'adopt') return false;
+        if (rgFilters.species && rgFilters.species !== 'all') {
+          const sp = (item.species || 'other').toLowerCase();
+          if (rgFilters.species === 'other') {
+            if (sp === 'dog' || sp === 'cat') return false;
+          } else if (!sp.includes(rgFilters.species)) {
+            return false;
+          }
+        }
+        return true;
+      };
 
       for (let i = 0; i < radiusSteps.length; i += 1) {
         const step = radiusSteps[i];
@@ -499,12 +690,15 @@ export async function GET(request: NextRequest) {
           delete (copy as { _rawDist?: number | null })._rawDist;
           return copy;
         });
-        if (filteredItems.length > 0) break;
+        const foundMatch = includeRescueGroups
+          ? filteredItems.some(hasMatchingAdoptForWiden)
+          : filteredItems.length > 0;
+        if (foundMatch) break;
       }
     } else {
       // Text city/ZIP fallback when coordinates aren't available: fetch ZIP RescueGroups only when Adopt layer requests it
       const rgPets = includeRescueGroups
-        ? await fetchRescueGroupsWithinRadius(null, null, q, requestedRadius)
+        ? await fetchRescueGroupsWithinRadius(null, null, q, requestedRadius, rgFilters)
         : [];
       filteredItems = [...allCandidates.map((item) => {
         const copy = { ...item };
