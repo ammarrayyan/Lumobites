@@ -1,4 +1,4 @@
-import { test, expect, devices } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { TEST_USER_EMAIL, injectAuthSession } from './helpers/auth';
 
 test.use({
@@ -16,7 +16,7 @@ test.describe('Flow 7: Adoption Pet Chat on Mobile Viewport', () => {
 
     await injectAuthSession(page, TEST_USER_EMAIL);
 
-    let adoptionMessages: any[] = [];
+    const adoptionMessages: Array<Record<string, unknown>> = [];
 
     await page.route('**/api/adoption/messages**', async (route) => {
       const req = route.request();
@@ -53,6 +53,46 @@ test.describe('Flow 7: Adoption Pet Chat on Mobile Viewport', () => {
           body: JSON.stringify({ success: true, message: newMsg })
         });
       }
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: true,
+          appliedRadius: 25,
+          widenedFrom: null,
+          items: [
+            {
+              id: 'adopt-pet-adopt-1',
+              layer: 'adopt',
+              title: 'Luna',
+              subtitle: 'Golden Retriever • Happy Tails Rescue',
+              species: 'dog',
+              breed: 'Golden Retriever',
+              age: '2 years',
+              size: 'medium',
+              sex: 'Female',
+              status: 'available',
+              city: 'Louisville, KY',
+              lat: 38.252,
+              lng: -85.758,
+              distance: null,
+              photo: '/placeholder-dog.png',
+              photoUrls: ['/placeholder-dog.png'],
+              href: '/adoption/messages/pet-adopt-1',
+              actionLabel: 'Meet this pet',
+              updatedAt: new Date().toISOString(),
+              isApproximateLocation: true,
+              shelterId: 'shelter-123',
+              shelterName: 'Happy Tails Rescue',
+              source: 'lumo_bites',
+            },
+          ],
+          counts: { lost: 0, adopt: 1, sitter: 0, total: 1 },
+        }),
+      });
     });
 
     await page.route('**/api/adoption/pets**', async (route) => {

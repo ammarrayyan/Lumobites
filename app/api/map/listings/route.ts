@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { extractAdoptionMeta } from '@/lib/adoptionMetaHelper';
 import {
   coarsenCoordinates,
   roundPrivacyDistanceMiles,
@@ -37,6 +38,11 @@ export interface UnifiedMapListing {
   age?: string;
   size?: string;
   sex?: string;
+  breed?: string;
+  temperament?: string;
+  descriptionSummary?: string;
+  photoUrls?: string[];
+  shelterPhotoUrl?: string;
   ratePerNight?: number | null;
   rateDropins?: number | null;
   rateWalking?: number | null;
@@ -128,6 +134,11 @@ interface RescueGroupsFilterParams {
   age?: string;
   size?: string;
   sex?: string;
+  breed?: string;
+  temperament?: string;
+  descriptionSummary?: string;
+  photoUrls?: string[];
+  shelterPhotoUrl?: string;
 }
 
 interface RescueGroupsFilterItem {
@@ -270,18 +281,28 @@ async function queryRescueGroupsSpeciesBatch(args: {
 
     const coarse = coarsenCoordinates(`rg-${animal.id}`, rawOrgLat, rawOrgLng);
 
+    const rgBreed = decodeHtml(attrs.breedPrimary || attrs.breedString || 'Adoptable Pet');
+    const rgRawDesc = typeof attrs.descriptionText === 'string'
+      ? decodeHtml(attrs.descriptionText)
+      : typeof attrs.descriptionHtml === 'string'
+        ? decodeHtml(attrs.descriptionHtml.replace(/<[^>]+>/g, ' '))
+        : '';
+    const rgDescSummary = rgRawDesc.replace(/\s+/g, ' ').trim().slice(0, 260);
+    const rgPhotoUrl = pic?.attributes?.original?.url || '';
+
     results.push({
       id: `rg-${animal.id}`,
       layer: 'adopt',
       title: petName,
-      subtitle: decodeHtml(attrs.breedPrimary || attrs.breedString || 'Adoptable Pet'),
+      subtitle: rgBreed,
       species,
       status: 'available',
       city: cleanCity,
       lat: coarse?.lat ?? null,
       lng: coarse?.lng ?? null,
       distance: roundPrivacyDistanceMiles(dist),
-      photo: pic?.attributes?.original?.url || '',
+      photo: rgPhotoUrl,
+      photoUrls: rgPhotoUrl ? [rgPhotoUrl] : [],
       href: finalUrl,
       externalHref: true,
       actionLabel: 'Meet this pet',
@@ -295,6 +316,8 @@ async function queryRescueGroupsSpeciesBatch(args: {
       age: attrs.ageGroup || attrs.ageString || '',
       size: attrs.sizeGroup || '',
       sex: attrs.sex || '',
+      breed: rgBreed,
+      descriptionSummary: rgDescSummary || undefined,
     });
   }
 
@@ -445,6 +468,7 @@ export async function GET(request: NextRequest) {
       : 25;
     const autoWiden = searchParams.get('auto_widen') !== '0';
     const includeRescueGroups = searchParams.get('include_rg') === '1';
+    const includeLocalAdopt = searchParams.get('include_local_adopt') === '1';
     const rgFilters: RescueGroupsFilterParams = {
       species: (searchParams.get('species') || 'all').trim().toLowerCase(),
       age: (searchParams.get('age') || 'all').trim().toLowerCase(),
@@ -454,9 +478,10 @@ export async function GET(request: NextRequest) {
 
     const lat = latRaw && Number.isFinite(parseFloat(latRaw)) ? parseFloat(latRaw) : null;
     const lng = lngRaw && Number.isFinite(parseFloat(lngRaw)) ? parseFloat(lngRaw) : null;
+    const noLocationYet = lat === null && lng === null && !q;
 
     // Hard rule: never use a hardcoded default city when no location is provided.
-    if (lat === null && lng === null && !q) {
+    if (noLocationYet && !includeLocalAdopt) {
       return NextResponse.json({
         requiresLocation: true,
         appliedRadius: requestedRadius,
@@ -476,7 +501,7 @@ export async function GET(request: NextRequest) {
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('adoption_pets')
-        .select('id, shelter_id, name, species, breed, age, size, sex, description, photo_urls, status, city, state, created_at, shelters(id, org_name, city, state, lat, lng, is_paused, subscription_status, trial_end)')
+        .select('id, shelter_id, name, species, breed, age, size, sex, description, photo_urls, status, city, state, created_at, shelters(id, org_name, org_photo_url, city, state, lat, lng, is_paused, subscription_status, trial_end)')
         .eq('status', 'available')
         .order('created_at', { ascending: false }),
       supabaseAdmin
@@ -493,7 +518,8 @@ export async function GET(request: NextRequest) {
       !qLower || cityStr.toLowerCase().includes(qLower);
 
     // 1. Lost & Found Pets
-    for (const pet of lostRes.data || []) {
+    if (!noLocationYet) {
+      for (const pet of lostRes.data || []) {
       const publicCity = sanitizePublicCity(pet.city) || 'Nearby Area';
       const rawDist =
         lat !== null && lng !== null && pet.latitude && pet.longitude
@@ -525,6 +551,7 @@ export async function GET(request: NextRequest) {
         isApproximateLocation: true,
       });
     }
+    }
 
     // 2a. Local Shelter Adoption Pets (use shelter coords + created_at fallback until updated_at SQL runs)
     for (const pet of adoptRes.data || []) {
@@ -538,6 +565,7 @@ export async function GET(request: NextRequest) {
           city?: string | null;
           state?: string | null;
           org_name?: string | null;
+          org_photo_url?: string | null;
         } | null;
       }).shelters;
       if (s) {
@@ -555,10 +583,15 @@ export async function GET(request: NextRequest) {
       const rawCity = pet.city ? `${pet.city}${pet.state ? `, ${pet.state}` : ''}` : `${s?.city || ''}${s?.state ? `, ${s.state}` : ''}`;
       const publicCity = sanitizePublicCity(rawCity) || 'Local Shelter';
 
-      if (lat === null && !matchesText(`${rawCity} ${publicCity} ${s?.org_name || ''}`)) continue;
+      if (lat === null && !noLocationYet && !matchesText(`${rawCity} ${publicCity} ${s?.org_name || ''}`)) continue;
 
       const coarse = coarsenCoordinates(`adopt-${pet.id}`, rawLat, rawLng);
       const freshnessTs = (pet as { updated_at?: string | null }).updated_at || pet.created_at || null;
+      const meta = extractAdoptionMeta({ description: pet.description });
+      const cleanDesc = (meta.description || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+      const photoList = Array.isArray(pet.photo_urls)
+        ? pet.photo_urls.filter((u): u is string => typeof u === 'string' && u.trim() !== '')
+        : [];
 
       allCandidates.push({
         id: `adopt-${pet.id}`,
@@ -572,7 +605,8 @@ export async function GET(request: NextRequest) {
         lng: coarse?.lng ?? null,
         distance: roundPrivacyDistanceMiles(rawDist),
         _rawDist: rawDist,
-        photo: Array.isArray(pet.photo_urls) && pet.photo_urls[0] ? pet.photo_urls[0] : '',
+        photo: photoList[0] || '',
+        photoUrls: photoList,
         href: `/adoption/messages/${pet.id}`,
         actionLabel: 'Meet this pet',
         updatedAt: freshnessTs,
@@ -580,15 +614,20 @@ export async function GET(request: NextRequest) {
         isApproximateLocation: true,
         shelterName: s?.org_name || 'Local Rescue',
         shelterId: pet.shelter_id ? String(pet.shelter_id) : undefined,
+        shelterPhotoUrl: s?.org_photo_url || undefined,
         source: 'lumo_bites',
         age: pet.age || '',
         size: pet.size || '',
         sex: pet.sex || '',
+        breed: pet.breed || '',
+        temperament: meta.temperament || '',
+        descriptionSummary: cleanDesc || undefined,
       });
     }
 
     // 3. Pet Sitters (coarsened ~0.5 mile zone, honest "ID-checked" wording, zero PII)
-    for (const sitter of sitterRes.data || []) {
+    if (!noLocationYet) {
+      for (const sitter of sitterRes.data || []) {
       const publicCity = sanitizePublicCity(sitter.city) || 'Local Area';
       const rawDist =
         lat !== null && lng !== null && sitter.lat && sitter.lng
@@ -636,6 +675,7 @@ export async function GET(request: NextRequest) {
         availableDays: Array.isArray(sitter.available_days) ? sitter.available_days : [],
         blockedDates: Array.isArray(sitter.blocked_dates) ? sitter.blocked_dates : [],
       });
+    }
     }
 
     // Determine radius steps cleanly (stops strictly at 100 miles, never shows farther pins)
@@ -697,7 +737,7 @@ export async function GET(request: NextRequest) {
       }
     } else {
       // Text city/ZIP fallback when coordinates aren't available: fetch ZIP RescueGroups only when Adopt layer requests it
-      const rgPets = includeRescueGroups
+      const rgPets = includeRescueGroups && !noLocationYet
         ? await fetchRescueGroupsWithinRadius(null, null, q, requestedRadius, rgFilters)
         : [];
       filteredItems = [...allCandidates.map((item) => {
@@ -715,11 +755,11 @@ export async function GET(request: NextRequest) {
     };
 
     return NextResponse.json({
-      requiresLocation: false,
+      requiresLocation: noLocationYet,
       appliedRadius,
       widenedFrom,
       maxRadiusCap: MAX_AUTO_WIDEN_MILES,
-      rescueGroupsLoaded: includeRescueGroups,
+      rescueGroupsLoaded: includeRescueGroups && !noLocationYet,
       items: filteredItems,
       counts,
     });

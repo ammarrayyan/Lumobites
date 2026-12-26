@@ -15,21 +15,10 @@ import ScrollToTopButton from '@/components/ScrollToTopButton';
 import MobileFloatingAction from '@/components/MobileFloatingAction';
 import { useScrollLock } from '@/lib/useScrollLock';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
-import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
-import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
+import UnifiedPetMap from '@/components/UnifiedPetMap';
 
 const PartnerReviewsListModal = dynamic(() => import('@/components/PartnerReviewsListModal'), { ssr: false });
 const PartnerReviewModal = dynamic(() => import('@/components/PartnerReviewModal'), { ssr: false });
-
-const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-80 rounded-2xl bg-[#FAF6F4] border border-[#E8DDD4] animate-pulse flex flex-col items-center justify-center gap-2 text-[#8B5E3C]">
-      <Loader2 className="w-6 h-6 animate-spin text-[#8B5E3C]" />
-      <span className="text-xs font-semibold">Loading adoption map...</span>
-    </div>
-  ),
-});
 
 interface PetListing {
   id: string;
@@ -81,106 +70,9 @@ function AdoptionContent() {
     };
   } | null>(null);
 
-  // Filter state
-  const [species, setSpecies] = useState('all');
-  const [age, setAge] = useState('all');
-  const [size, setSize] = useState('all');
-  const [citySearch, setCitySearch] = useState('');
-  const [debouncedCitySearch, setDebouncedCitySearch] = useState('');
-
-  // Inline Map & Location Autocomplete State
+  // Inline Map & Filter State
+  const [species] = useState('all');
   const [showMap, setShowMap] = useState(true);
-  const [hasShownMap, setHasShownMap] = useState(true);
-  const [cityOptions, setCityOptions] = useState<string[]>([]);
-  const [showCityOptions, setShowCityOptions] = useState(false);
-  const [isLocating, setIsLocating] = useState(false);
-
-  // Debounce citySearch by 300ms
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedCitySearch(citySearch);
-    }, 300);
-    return () => clearTimeout(handler);
-  }, [citySearch]);
-
-  const fetchCitySuggestions = async (input: string) => {
-    if (!input || input.trim().length < 2) {
-      setCityOptions([]);
-      return;
-    }
-    try {
-      const res = await fetch(`/api/city-board/autocomplete?input=${encodeURIComponent(input)}`);
-      if (res.ok) {
-        const data = await res.json();
-        const rawOptions = data.options || [];
-        const stringOptions: string[] = rawOptions.map((opt: any) =>
-          typeof opt === 'string'
-            ? opt
-            : (opt?.clean_city || opt?.formatted_address || '')
-        ).filter((str: string) => str && str.trim() !== '');
-        setCityOptions(stringOptions);
-      }
-    } catch {
-      setCityOptions([]);
-    }
-  };
-
-  const handleGPSDetect = () => {
-    if (typeof window === 'undefined' || !navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
-      return;
-    }
-    setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const res = await fetch(`/api/petsitting/geocode?latlng=${pos.coords.latitude},${pos.coords.longitude}`);
-          if (res.ok) {
-            const data = await res.json();
-            if (data.city) {
-              setCitySearch(data.city);
-              setDebouncedCitySearch(data.city);
-              setShowCityOptions(false);
-            }
-          }
-        } catch (e) {
-          console.error('Reverse geocode error:', e);
-        } finally {
-          setIsLocating(false);
-        }
-      },
-      (err) => {
-        console.error('GPS error:', err);
-        setIsLocating(false);
-        alert('Could not detect location. Please type your city name manually.');
-      }
-    );
-  };
-
-  // Listings data
-  const [localPets, setLocalPets] = useState<PetListing[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('lumo_adoption_local_pets_cache');
-        if (cached) return JSON.parse(cached);
-      } catch (e) {}
-    }
-    return [];
-  });
-  const [rescueGroupsPets, setRescueGroupsPets] = useState<PetListing[]>([]);
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = sessionStorage.getItem('lumo_adoption_local_pets_cache');
-        if (cached && JSON.parse(cached).length > 0) return false;
-      } catch (e) {}
-    }
-    return true;
-  });
-  const [rescueGroupsFallbackMessage, setRescueGroupsFallbackMessage] = useState('');
-  // True while local + RescueGroups listings are being (re)fetched, so counts never show a premature "0"
-  const [isFetchingListings, setIsFetchingListings] = useState(true);
-  const listingsRequestSeqRef = useRef(0);
 
   // AI Matcher Modals
   const [isLifestyleModalOpen, setIsLifestyleModalOpen] = useState(false);
@@ -196,10 +88,6 @@ function AdoptionContent() {
     if (typeof window === 'undefined') return;
     try {
       const stateToSave = {
-        species,
-        age,
-        size,
-        citySearch,
         showMap,
         targetPetId: petId,
         scrollY: window.scrollY
@@ -229,10 +117,6 @@ function AdoptionContent() {
           const saved = sessionStorage.getItem('lumo_adoption_search_state');
           if (saved) {
             const parsed = JSON.parse(saved);
-            if (parsed.species !== undefined) setSpecies(parsed.species);
-            if (parsed.age !== undefined) setAge(parsed.age);
-            if (parsed.size !== undefined) setSize(parsed.size);
-            if (parsed.citySearch !== undefined) setCitySearch(parsed.citySearch);
             if (parsed.showMap !== undefined) setShowMap(parsed.showMap);
 
             const restoreScroll = () => {
@@ -261,7 +145,7 @@ function AdoptionContent() {
   // Sync adoption search state to sessionStorage
   useEffect(() => {
     saveNavigationState();
-  }, [species, age, size, citySearch, showMap]);
+  }, [showMap]);
 
   const [isVisualModalOpen, setIsVisualModalOpen] = useState(false);
   const [uploadedPhoto, setUploadedPhoto] = useState<string | null>(null);
@@ -328,24 +212,29 @@ function AdoptionContent() {
   }, []);
 
   useEffect(() => {
-    if (adopterConfirmModal?.shelterId && localPets.length > 0) {
-      const matchedPet = localPets.find((p: any) =>
-        (adopterConfirmModal.petId && String(p.id) === String(adopterConfirmModal.petId)) ||
-        (String(p.shelter_id) === String(adopterConfirmModal.shelterId))
-      );
-      if (matchedPet) {
-        const sName = matchedPet.shelter_name || (matchedPet as any).shelters?.org_name;
-        const pName = matchedPet.name;
-        if ((sName && adopterConfirmModal.shelterName === 'Rescue Partner') || (!adopterConfirmModal.petName && pName)) {
-          setAdopterConfirmModal(prev => prev ? {
-            ...prev,
-            shelterName: sName || prev.shelterName,
-            petName: prev.petName || pName
-          } : null);
+    if (!adopterConfirmModal?.petId) return;
+    fetch(`/api/adoption/pets?id=${encodeURIComponent(adopterConfirmModal.petId)}`, {
+      headers: getSessionAuthHeaders(),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const matchedPet = Array.isArray(data?.pets) ? data.pets[0] : null;
+        if (matchedPet) {
+          const sName = matchedPet.shelters?.org_name;
+          const pName = matchedPet.name;
+          setAdopterConfirmModal((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  shelterName: prev.shelterName === 'Rescue Partner' && sName ? sName : prev.shelterName,
+                  petName: prev.petName || pName,
+                }
+              : null
+          );
         }
-      }
-    }
-  }, [localPets, adopterConfirmModal?.shelterId, adopterConfirmModal?.petId]);
+      })
+      .catch(() => {});
+  }, [adopterConfirmModal?.petId]);
 
   const isOwnPet = (pet: any) => {
     if (!pet) return false;
@@ -359,7 +248,7 @@ function AdoptionContent() {
     return false;
   };
 
-  const handleInquirePet = (pet: any) => {
+  const handleInquirePet = async (pet: any) => {
     if (isOwnPet(pet)) {
       return;
     }
@@ -368,6 +257,28 @@ function AdoptionContent() {
       if (!activeEmail) {
         window.dispatchEvent(new Event('lumo-open-signin'));
         return;
+      }
+    }
+    if (pet && pet.id && !pet.shelter_email && !pet.shelters?.email) {
+      try {
+        const res = await fetch(`/api/adoption/pets?id=${encodeURIComponent(pet.id)}`, {
+          headers: getSessionAuthHeaders(),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const fullPet = Array.isArray(data.pets) ? data.pets[0] : null;
+          if (fullPet) {
+            setActiveChatPet({
+              ...pet,
+              shelter_email: fullPet.shelters?.email || '',
+              shelter_name: fullPet.shelters?.org_name || pet.shelter_name,
+              shelters: fullPet.shelters,
+            });
+            return;
+          }
+        }
+      } catch {
+        // Fallback to opening chat modal with existing pet summary
       }
     }
     setActiveChatPet(pet);
@@ -557,9 +468,6 @@ function AdoptionContent() {
     }
   };
 
-  const localPetsRef = useRef(localPets);
-  localPetsRef.current = localPets;
-
   // Real-time continuous scroll tracker
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -585,110 +493,7 @@ function AdoptionContent() {
     };
   }, []);
 
-  const fetchListings = async () => {
-    const reqId = ++listingsRequestSeqRef.current;
-    setIsFetchingListings(true);
-    if (localPetsRef.current.length === 0) {
-      setLoading(true);
-    }
-    try {
-      // 1. Fetch Lumo Bites Shelter pets
-      const localParams = new URLSearchParams();
-      if (species !== 'all') localParams.append('species', species);
-      if (age !== 'all') localParams.append('age', age);
-      if (size !== 'all') localParams.append('size', size);
-      if (debouncedCitySearch) localParams.append('city', debouncedCitySearch);
-      localParams.append('status', 'available');
-
-      const localRes = await fetch(`/api/adoption/pets?${localParams.toString()}`, {
-        headers: getSessionAuthHeaders(),
-      });
-      if (localRes.ok) {
-        const localData = await localRes.json();
-        const formatted = (localData.pets || []).map((p: any) => ({
-          id: p.id,
-          name: p.name,
-          species: p.species,
-          breed: p.breed,
-          age: p.age,
-          size: p.size,
-          sex: p.sex,
-          photo_urls: p.photo_urls || [],
-          shelter_id: p.shelter_id,
-          shelter_email: p.shelters?.email || '',
-          shelter_name: p.shelters?.org_name || 'Local Rescue Partner',
-          shelter_photo_url: p.shelters?.org_photo_url || '',
-          shelter_avg_rating: p.shelters?.avg_rating || 0,
-          shelter_review_count: p.shelters?.review_count || 0,
-          description: p.description,
-          temperament: p.temperament,
-          city: p.city,
-          latitude: p.latitude ?? p.lat ?? null,
-          longitude: p.longitude ?? p.lng ?? null,
-          updated_at: p.updated_at || p.created_at || null,
-          source: 'lumo_bites' as const,
-          status: p.status
-        }));
-        setLocalPets(formatted);
-        if (typeof window !== 'undefined') {
-          try {
-            sessionStorage.setItem('lumo_adoption_local_pets_cache', JSON.stringify(formatted));
-          } catch (e) {}
-        }
-        requestAnimationFrame(() => {
-          try {
-            const saved = sessionStorage.getItem('lumo_adoption_search_state');
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              if (parsed.targetPetId) {
-                const el = document.getElementById(`adoption-pet-${parsed.targetPetId}`);
-                if (el) {
-                  el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-                  return;
-                }
-              }
-              if (parsed.scrollY !== undefined && parsed.scrollY > 0) {
-                window.scrollTo({ top: parsed.scrollY, behavior: 'instant' });
-              }
-            }
-          } catch (e) {}
-        });
-      }
-
-      // 2. Fetch RescueGroups pets
-      const rgParams = new URLSearchParams();
-      if (species !== 'all') rgParams.append('type', species);
-      if (age !== 'all') rgParams.append('age', age);
-      if (size !== 'all') rgParams.append('size', size);
-      if (debouncedCitySearch) rgParams.append('location', debouncedCitySearch);
-
-      const rgRes = await fetch(`/api/rescuegroups?${rgParams.toString()}`);
-      if (rgRes.ok) {
-        const rgData = await rgRes.json();
-        if (rgData.message) {
-          setRescueGroupsFallbackMessage(rgData.message || '');
-        } else {
-          setRescueGroupsFallbackMessage('');
-        }
-        
-        const formattedRg = (rgData.pets || []).map((p: any) => ({
-          ...p,
-          source: 'rescuegroups' as const
-        }));
-        setRescueGroupsPets(formattedRg);
-      }
-    } catch (err) {
-      console.error('Failed to load listings:', err);
-    } finally {
-      setLoading(false);
-      if (reqId === listingsRequestSeqRef.current) {
-        setIsFetchingListings(false);
-      }
-    }
-  };
-
   useEffect(() => {
-    fetchListings();
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const isRegParam = urlParams.get('register') === 'shelter' || urlParams.get('shelter') === 'true';
@@ -731,7 +536,7 @@ function AdoptionContent() {
         router.replace('/adoption/shelter');
       }
     }
-  }, [species, age, size, debouncedCitySearch]);
+  }, [router]);
 
   // Helper to require sign-in for AI tools
   const checkAuthAndRun = (action: () => void) => {
@@ -942,377 +747,260 @@ function AdoptionContent() {
         </div>
       </section>
 
-      {/* FILTER & SEARCH BAR (in normal flow so it never covers the map title or map controls) */}
-      <section
-        id="adoption-filters"
-        data-testid="adoption-filter-bar"
-        className="relative z-20 bg-white/95 border-b border-[#E8DDD4] px-4 py-3 shadow-xs"
-      >
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 max-w-full shrink-0">
-            <span className="font-bold text-gray-500 uppercase text-[10px] tracking-wider flex items-center gap-1 shrink-0">
-              <Filter className="w-3.5 h-3.5" /> Filters:
-            </span>
-            <select
-              value={species}
-              onChange={e => setSpecies(e.target.value)}
-              className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 font-bold text-gray-800 shrink-0 shadow-2xs"
-            >
-              <option value="all">All Species</option>
-              <option value="dog">Dogs</option>
-              <option value="cat">Cats</option>
-              <option value="other">Other Pets</option>
-            </select>
-
-            <select
-              value={age}
-              onChange={e => setAge(e.target.value)}
-              className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 font-bold text-gray-800 shrink-0 shadow-2xs"
-            >
-              <option value="all">All Ages</option>
-              <option value="puppy">Puppy / Kitten</option>
-              <option value="young">Young</option>
-              <option value="adult">Adult</option>
-              <option value="senior">Senior</option>
-            </select>
-
-            <select
-              value={size}
-              onChange={e => setSize(e.target.value)}
-              className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 font-bold text-gray-800 shrink-0 shadow-2xs"
-            >
-              <option value="all">All Sizes</option>
-              <option value="small">Small</option>
-              <option value="medium">Medium</option>
-              <option value="large">Large</option>
-            </select>
-          </div>
-          <div className="relative w-full sm:w-72">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search city (e.g. Austin, TX)…"
-                value={citySearch}
-                onChange={e => {
-                  setCitySearch(e.target.value);
-                  fetchCitySuggestions(e.target.value);
-                  setShowCityOptions(true);
-                }}
-                onFocus={() => setShowCityOptions(true)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') {
-                    setShowCityOptions(false);
-                    setDebouncedCitySearch(citySearch);
-                  }
-                }}
-                className="w-full bg-white border border-gray-200 rounded-xl pl-8 pr-14 py-1.5 text-xs text-gray-800 focus:outline-none focus:border-[#8B5E3C] shadow-2xs"
-              />
-              <div className="absolute right-2 top-1.5 flex items-center gap-1">
-                {citySearch && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCitySearch('');
-                      setDebouncedCitySearch('');
-                      setCityOptions([]);
-                      setShowCityOptions(false);
-                    }}
-                    className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCityOptions(false);
-                    setDebouncedCitySearch(citySearch);
-                  }}
-                  className="bg-[#8B5E3C] hover:bg-[#70482D] text-white font-bold px-2 py-0.5 rounded-lg text-[10px] cursor-pointer transition-colors shadow-2xs"
-                >
-                  Search
-                </button>
-              </div>
-            </div>
-
-            {/* City Autocomplete Dropdown */}
-            {showCityOptions && cityOptions.length > 0 && (
-              <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-[#E8DDD4] rounded-2xl shadow-xl overflow-hidden animate-fade-in text-left">
-                {cityOptions.map((opt, i) => {
-                  const displayText = typeof opt === 'string' ? opt : ((opt as any)?.clean_city || (opt as any)?.formatted_address || '');
-                  if (!displayText) return null;
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => {
-                        setCitySearch(displayText);
-                        setDebouncedCitySearch(displayText);
-                        setShowCityOptions(false);
-                      }}
-                      className="w-full px-4 py-2.5 text-left text-xs font-semibold text-gray-700 hover:bg-[#FAF6F4] hover:text-[#8B5E3C] transition-colors border-b border-gray-50 last:border-none flex items-center gap-2 cursor-pointer"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-[#8B5E3C]" /> {displayText}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* MAIN CONTENT FEED */}
-      <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
-        {/* INLINE MAP TOGGLE BAR */}
-        <div className="flex items-center justify-between flex-wrap gap-3 pb-2 border-b border-[#E8DDD4]">
-          <div className="flex items-center gap-3">
+      {/* MAIN CONTENT FEED (UnifiedPetMap Adopt Layer + Synced Local & RescueGroups Lists) */}
+      <main className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+        <UnifiedPetMap
+          lockedLayer="adopt"
+          initialLayer="adopt"
+          includeLocalAdoptBeforeSearch={true}
+          mapVisible={showMap}
+          filterBarId="adoption-filters"
+          toolbarExtra={
             <button
-              onClick={() => {
-                const next = !showMap;
-                if (next) setHasShownMap(true);
-                setShowMap(next);
-              }}
-              className="bg-white hover:bg-[#F5EDE4] text-[#8B5E3C] border border-[#E8DDD4] font-extrabold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs"
+              type="button"
+              data-testid="adoption-toggle-map-btn"
+              onClick={() => setShowMap((prev) => !prev)}
+              className="bg-white hover:bg-[#F5EDE4] text-[#8B5E3C] border border-[#E8DDD4] font-extrabold px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs"
             >
               <MapIcon className="w-4 h-4 text-[#8B5E3C]" />
               <span>{showMap ? 'Hide Map' : 'Show Map'}</span>
               {showMap ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
-            <span className="text-xs text-gray-500 font-medium hidden sm:inline">
-              Interactive map pins match your selected filters below
-            </span>
-          </div>
+          }
+          renderResultsList={({ visibleItems, isLoading, isLoadingRg, hasSearched }) => {
+            const unifiedLocalItems = visibleItems.filter((item) => item.source !== 'rescuegroups');
+            const unifiedRgItems = visibleItems.filter((item) => item.source === 'rescuegroups');
+            const totalCount = visibleItems.length;
 
-          <div className="flex items-center gap-2 text-xs font-bold text-gray-500">
-            <span
-              data-testid="adoption-count-badge"
-              aria-live="polite"
-              className="bg-amber-100 text-amber-900 px-3 py-1 rounded-full inline-flex items-center gap-1.5"
-            >
-              {isFetchingListings ? (
-                <>
-                  <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-                  Loading adoptable pets…
-                </>
-              ) : (
-                `${localPets.length + rescueGroupsPets.length} adoptable ${localPets.length + rescueGroupsPets.length === 1 ? 'pet' : 'pets'} listed`
-              )}
-            </span>
-          </div>
-        </div>
-
-        {/* INLINE EXPANDABLE MAP SECTION */}
-        {(showMap || hasShownMap) && !loading && (
-          <section className={showMap ? 'space-y-3 bg-white p-4 rounded-3xl border border-[#E8DDD4] shadow-2xs mb-6' : 'hidden'}>
-            <div className="flex flex-col gap-2 px-1">
-              <h3
-                data-testid="adoption-map-title"
-                className="text-sm font-black text-gray-900 flex items-center gap-1.5"
-              >
-                <MapPin className="w-4 h-4 text-[#8B5E3C]" /> Pet Locations Map
-              </h3>
-              <UnifiedMapLegendChips
-                testId="adoption-map-legend"
-                items={[
-                  {
-                    label: 'Lumo Bites Local',
-                    dotColor: UNIFIED_MAP_COLORS.adoptLocal,
-                    count: localPets.length,
-                    isLoading: isFetchingListings,
-                  },
-                  {
-                    label: 'RescueGroups',
-                    dotColor: UNIFIED_MAP_COLORS.adoptRescueGroups,
-                    count: rescueGroupsPets.length,
-                    isLoading: isFetchingListings,
-                  },
-                ]}
-              />
-            </div>
-            <div
-              data-testid="adoption-map-container"
-              className="h-[440px] w-full rounded-3xl overflow-hidden border border-[#E8DDD4] shadow-xs"
-            >
-              <AdoptionUnifiedMapWrapper
-                pets={[...localPets, ...rescueGroupsPets]}
-                citySearch={debouncedCitySearch}
-              />
-            </div>
-          </section>
-        )}
-
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[#8B5E3C]" />
-            <p className="text-xs text-gray-400 font-bold">Loading adoptable pets near you…</p>
-          </div>
-        ) : (
-          <>
-            {/* SECTION 1: LOCAL RESCUES ON LUMO BITES */}
-            <section className="space-y-4 bg-amber-50/50 p-5 md:p-6 rounded-3xl border border-amber-200/80 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl md:text-2xl font-black text-gray-900 flex items-center gap-2">
-                    <Building2 className="w-6 h-6 text-[#8B5E3C]" /> Local Rescues on Lumo Bites
-                  </h2>
-                  <p className="text-xs text-gray-600">Direct shelter partner listings — message shelter in-app</p>
+            return (
+              <div className="space-y-6">
+                <div className="flex items-center justify-between flex-wrap gap-3 pb-2 border-b border-[#E8DDD4]">
+                  <span className="text-xs text-gray-500 font-medium">
+                    Interactive map pins and listings stay in sync with your selected filters
+                  </span>
+                  <span
+                    data-testid="adoption-count-badge"
+                    aria-live="polite"
+                    className="bg-amber-100 text-amber-900 text-xs font-bold px-3 py-1 rounded-full inline-flex items-center gap-1.5"
+                  >
+                    {isLoading || isLoadingRg ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                        Loading adoptable pets…
+                      </>
+                    ) : (
+                      `${totalCount} adoptable ${totalCount === 1 ? 'pet' : 'pets'} listed`
+                    )}
+                  </span>
                 </div>
-                <span className="bg-[#8B5E3C] text-white text-xs font-bold px-3 py-1 rounded-full shadow-2xs">
-                  {localPets.length} local pets
-                </span>
-              </div>
 
-              {localPets.length === 0 ? (
-                <div className="bg-white p-8 rounded-3xl border border-[#E8DDD4] text-center space-y-2">
-                  <PawPrint className="w-8 h-8 text-gray-300 mx-auto" />
-                  <p className="font-bold text-sm text-gray-700">No local shelter listings matching your filter</p>
-                  <p className="text-xs text-gray-400">Check back soon as local shelters add new pets, or browse RescueGroups listings below.</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {localPets.map(pet => (
-                    <div key={pet.id} className="bg-white rounded-3xl border border-amber-200 hover:border-[#8B5E3C] overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
-                      <div className="p-4 space-y-3">
-                        <div className="relative">
-                          <PetPhotoCarousel photoUrls={pet.photo_urls || []} petType={pet.species} className="w-full h-48 rounded-2xl" />
-                          <span className="absolute top-2 left-2 bg-[#8B5E3C] text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md flex items-center gap-1.5 z-10">
-                            <Home className="w-3 h-3" />
-                            <span>Lumo Bites Shelter</span>
-                          </span>
-                        </div>
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <h3 className="font-extrabold text-base text-gray-900 truncate">{pet.name}</h3>
-                            <span className="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full capitalize">{pet.age}</span>
-                          </div>
-                          <p className="text-sm text-gray-500 font-medium">{pet.breed} &bull; {pet.size} &bull; {pet.sex}</p>
-                          <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
-                            <div className="text-[11px] text-[#8B5E3C] font-bold flex items-center gap-1.5 min-w-0">
-                              {(pet as any).shelter_photo_url ? (
-                                <img src={(pet as any).shelter_photo_url} alt={pet.shelter_name} className="w-4 h-4 rounded-full object-cover shrink-0 border border-amber-200" />
-                              ) : (
-                                <Building2 className="w-3.5 h-3.5 shrink-0 text-[#8B5E3C]" />
-                              )}
-                              <span className="truncate">{pet.shelter_name}</span>
+                {/* SECTION 1: LOCAL RESCUES ON LUMO BITES */}
+                <section className="space-y-4 bg-amber-50/50 p-5 md:p-6 rounded-3xl border border-amber-200/80 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-xl md:text-2xl font-black text-gray-900 flex items-center gap-2">
+                        <Building2 className="w-6 h-6 text-[#8B5E3C]" /> Local Rescues on Lumo Bites
+                      </h2>
+                      <p className="text-xs text-gray-600">Direct shelter partner listings — message shelter in-app</p>
+                    </div>
+                    <span className="bg-[#8B5E3C] text-white text-xs font-bold px-3 py-1 rounded-full shadow-2xs">
+                      {unifiedLocalItems.length} local pets
+                    </span>
+                  </div>
+
+                  {unifiedLocalItems.length === 0 ? (
+                    <div className="bg-white p-8 rounded-3xl border border-[#E8DDD4] text-center space-y-2">
+                      <PawPrint className="w-8 h-8 text-gray-300 mx-auto" />
+                      <p className="font-bold text-sm text-gray-700">No local shelter listings matching your filter</p>
+                      <p className="text-xs text-gray-400">Check back soon as local shelters add new pets, or browse RescueGroups listings below.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                      {unifiedLocalItems.map((item) => {
+                        const rawId = item.id.replace(/^adopt-/, '');
+                        const petObj: PetListing = {
+                          id: rawId,
+                          name: item.title,
+                          species: item.species || 'other',
+                          breed: item.breed || item.subtitle.split('•')[0]?.trim() || 'Mixed',
+                          age: item.age || '',
+                          size: item.size || '',
+                          sex: item.sex || '',
+                          photo: item.photo,
+                          photo_urls: item.photoUrls && item.photoUrls.length > 0 ? item.photoUrls : item.photo ? [item.photo] : [],
+                          shelter_id: item.shelterId,
+                          shelter_name: item.shelterName || 'Local Rescue Partner',
+                          shelter_photo_url: item.shelterPhotoUrl,
+                          shelter_avg_rating: item.avgRating || 0,
+                          shelter_review_count: item.reviewCount || 0,
+                          temperament: item.temperament,
+                          city: item.city,
+                          source: 'lumo_bites',
+                          status: item.status,
+                        };
+                        return (
+                          <div
+                            key={item.id}
+                            id={`adoption-pet-${rawId}`}
+                            className="bg-white rounded-3xl border border-amber-200 hover:border-[#8B5E3C] overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+                          >
+                            <div className="p-4 space-y-3">
+                              <div className="relative">
+                                <PetPhotoCarousel photoUrls={petObj.photo_urls || []} petType={petObj.species} className="w-full h-48 rounded-2xl" />
+                                <span className="absolute top-2 left-2 bg-[#8B5E3C] text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md flex items-center gap-1.5 z-10">
+                                  <Home className="w-3 h-3" />
+                                  <span>Lumo Bites Shelter</span>
+                                </span>
+                              </div>
+                              <div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <h3 className="font-extrabold text-base text-gray-900 truncate">{petObj.name}</h3>
+                                  {petObj.age && (
+                                    <span className="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full capitalize shrink-0">{petObj.age}</span>
+                                  )}
+                                </div>
+                                <p className="text-sm text-gray-500 font-medium">
+                                  {[petObj.breed, petObj.size, petObj.sex].filter(Boolean).join(' • ')}
+                                </p>
+                                <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
+                                  <div className="text-[11px] text-[#8B5E3C] font-bold flex items-center gap-1.5 min-w-0">
+                                    {petObj.shelter_photo_url ? (
+                                      <img src={petObj.shelter_photo_url} alt={petObj.shelter_name} className="w-4 h-4 rounded-full object-cover shrink-0 border border-amber-200" />
+                                    ) : (
+                                      <Building2 className="w-3.5 h-3.5 shrink-0 text-[#8B5E3C]" />
+                                    )}
+                                    <span className="truncate">{petObj.shelter_name}</span>
+                                  </div>
+
+                                  {petObj.shelter_id && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedShelterForReviews({ id: petObj.shelter_id!, name: petObj.shelter_name });
+                                      }}
+                                      className="flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
+                                      title="View Shelter Reviews"
+                                    >
+                                      <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
+                                      <span>{Number(petObj.shelter_avg_rating || 0) > 0 ? Number(petObj.shelter_avg_rating).toFixed(1) : 'New'}</span>
+                                      <span className="text-[#8B7E7D]">({petObj.shelter_review_count || 0})</span>
+                                    </button>
+                                  )}
+                                </div>
+                                {petObj.temperament && (
+                                  <p className={`text-sm text-gray-700 bg-amber-50/70 p-2.5 rounded-xl border border-amber-100 mt-2 leading-relaxed ${!isLoggedIn ? 'blur-[3px] select-none' : ''}`}>
+                                    {petObj.temperament}
+                                  </p>
+                                )}
+                              </div>
                             </div>
 
-                            {pet.shelter_id && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedShelterForReviews({ id: pet.shelter_id!, name: pet.shelter_name });
-                                }}
-                                className="flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2 py-0.5 rounded-full transition-colors cursor-pointer"
-                                title="View Shelter Reviews"
-                              >
-                                <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
-                                <span>{Number(pet.shelter_avg_rating || 0) > 0 ? Number(pet.shelter_avg_rating).toFixed(1) : 'New'}</span>
-                                <span className="text-[#8B7E7D]">({pet.shelter_review_count || 0})</span>
-                              </button>
-                            )}
+                            <div className="p-4 pt-0">
+                              {isOwnPet(petObj) ? (
+                                <div className="w-full bg-amber-50 text-[#8B5E3C] border border-amber-200/80 font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 select-none">
+                                  <PawPrint className="w-4 h-4 text-[#8B5E3C]" /> Your Shelter Listing
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleInquirePet(petObj)}
+                                  className="w-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer border-none transition-all shadow-xs"
+                                >
+                                  <MessageSquare className="w-4 h-4" /> Ask About {petObj.name}
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          {pet.temperament && (
-                            <p className={`text-sm text-gray-700 bg-amber-50/70 p-2.5 rounded-xl border border-amber-100 mt-2 leading-relaxed ${!isLoggedIn ? 'blur-[3px] select-none' : ''}`}>
-                              {pet.temperament}
-                            </p>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* SECTION 2: MORE PETS NEARBY (VIA RESCUEGROUPS) */}
+                <section className="space-y-4 bg-[#FAF6F0]/70 p-5 md:p-6 rounded-3xl border border-amber-300/40 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-xl md:text-2xl font-black text-gray-900 flex items-center gap-2">
+                        <Heart className="w-6 h-6 text-amber-600" /> More Pets Nearby (via RescueGroups)
+                      </h2>
+                      <p className="text-sm text-gray-600">External partner listings — click full listing to contact rescue</p>
+                      <p className="text-[10px] text-amber-600/80 mt-1 italic font-medium">*Note: Partner listings are periodically synced and may occasionally reflect pets that have just been adopted.</p>
+                    </div>
+                    <span className="bg-amber-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-2xs shrink-0">
+                      {unifiedRgItems.length} pets
+                    </span>
+                  </div>
+
+                  {!hasSearched && unifiedRgItems.length === 0 ? (
+                    <div className="bg-white p-6 rounded-2xl border border-[#E8DDD4] text-center text-xs text-gray-600">
+                      Enter a city or ZIP code above (or choose Use My Location) to load nearby RescueGroups partner pets.
+                    </div>
+                  ) : unifiedRgItems.length === 0 && !isLoadingRg ? (
+                    <div className="bg-white p-6 rounded-2xl border border-[#E8DDD4] text-center text-xs text-gray-600">
+                      No RescueGroups partner pets matched your current filters in this area.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                      {unifiedRgItems.map((item) => (
+                        <div
+                          key={item.id}
+                          style={{ boxShadow: '0 2px 8px rgba(139, 94, 60, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02)' }}
+                          className="bg-white rounded-3xl border border-[#DFD3C7] hover:border-[#8B5E3C] overflow-hidden shadow-xs hover:shadow-xl transition-all flex flex-col justify-between"
+                        >
+                          <div className="p-4 space-y-3">
+                            <div className="relative">
+                              <img src={item.photo || '/placeholder-pet.png'} alt={item.title} className="w-full h-48 rounded-2xl object-cover" />
+                              <span className="absolute top-2 left-2 bg-amber-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md flex items-center gap-1.5 z-10">
+                                <ExternalLink className="w-3 h-3" />
+                                <span>RescueGroups Partner</span>
+                              </span>
+                            </div>
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="font-extrabold text-base text-gray-900 truncate">{item.title}</h3>
+                                {item.age && (
+                                  <span className="text-[11px] font-bold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full capitalize shrink-0">{item.age}</span>
+                                )}
+                              </div>
+                              <p className="text-xs text-gray-500 font-medium">
+                                {[item.breed || item.subtitle, item.size, item.sex].filter(Boolean).join(' • ')}
+                              </p>
+                              <p className="text-[11px] text-[#8B5E3C] font-bold mt-1 flex items-center gap-1 truncate">
+                                <Building2 className="w-3.5 h-3.5 shrink-0" /> {item.shelterName || 'Local Rescue Partner'}
+                              </p>
+                              {item.descriptionSummary && (
+                                <p className={`text-xs text-gray-600 line-clamp-2 mt-2 leading-relaxed ${!isLoggedIn ? 'blur-[3px] select-none' : ''}`}>
+                                  {item.descriptionSummary}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="p-4 pt-0">
+                            <a
+                              href={item.href || 'https://rescuegroups.org'}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 border border-amber-200 no-underline transition-all"
+                            >
+                              <ExternalLink className="w-4 h-4" /> View Full Listing
+                            </a>
+                          </div>
+                          {item.trackerImageUrl && (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img src={item.trackerImageUrl} width="0" height="0" alt="" aria-hidden="true" />
                           )}
                         </div>
-                      </div>
-
-                      <div className="p-4 pt-0">
-                        {isOwnPet(pet) ? (
-                          <div className="w-full bg-amber-50 text-[#8B5E3C] border border-amber-200/80 font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 select-none">
-                            <PawPrint className="w-4 h-4 text-[#8B5E3C]" /> Your Shelter Listing
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => handleInquirePet(pet)}
-                            className="w-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer border-none transition-all shadow-xs"
-                          >
-                            <MessageSquare className="w-4 h-4" /> Ask About {pet.name}
-                          </button>
-                        )}
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* SECTION 2: MORE PETS NEARBY (VIA RESCUEGROUPS) */}
-            <section className="space-y-4 bg-[#FAF6F0]/70 p-5 md:p-6 rounded-3xl border border-amber-300/40 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl md:text-2xl font-black text-gray-900 flex items-center gap-2">
-                    <Heart className="w-6 h-6 text-amber-600" /> More Pets Nearby (via RescueGroups)
-                  </h2>
-                  <p className="text-sm text-gray-600">External partner listings — click full listing to contact rescue</p>
-                  <p className="text-[10px] text-amber-600/80 mt-1 italic font-medium">*Note: Partner listings are periodically synced and may occasionally reflect pets that have just been adopted.</p>
-                </div>
-                <span className="bg-amber-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-2xs">
-                  {rescueGroupsPets.length} pets
-                </span>
+                  )}
+                </section>
               </div>
-
-              {rescueGroupsFallbackMessage && (
-                <div className="bg-amber-50 border border-amber-200 p-3 px-4 rounded-2xl text-xs text-amber-900 font-medium flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                  <span>{rescueGroupsFallbackMessage}</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {rescueGroupsPets.map(pet => (
-                  <div key={pet.id} style={{ boxShadow: '0 2px 8px rgba(139, 94, 60, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02)' }}
-                  className="bg-white rounded-3xl border border-[#DFD3C7] hover:border-[#8B5E3C] overflow-hidden shadow-xs hover:shadow-xl transition-all flex flex-col justify-between">
-                    <div className="p-4 space-y-3">
-                      <div className="relative">
-                        <img src={pet.photo || '/placeholder-pet.png'} alt={pet.name} className="w-full h-48 rounded-2xl object-cover" />
-                        <span className="absolute top-2 left-2 bg-amber-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md flex items-center gap-1.5 z-10">
-                          <ExternalLink className="w-3 h-3" />
-                          <span>RescueGroups Partner</span>
-                        </span>
-                      </div>
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <h3 className="font-extrabold text-base text-gray-900 truncate">{pet.name}</h3>
-                          <span className="text-[11px] font-bold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full capitalize">{pet.age}</span>
-                        </div>
-                        <p className="text-xs text-gray-500 font-medium">{pet.breed} &bull; {pet.size} &bull; {pet.sex}</p>
-                        <p className="text-[11px] text-[#8B5E3C] font-bold mt-1 flex items-center gap-1 truncate">
-                          <Building2 className="w-3.5 h-3.5 shrink-0" /> {pet.shelter_name}
-                        </p>
-                        {pet.description && (
-                          <p className={`text-xs text-gray-600 line-clamp-2 mt-2 leading-relaxed ${!isLoggedIn ? 'blur-[3px] select-none' : ''}`}>
-                            {pet.description}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="p-4 pt-0">
-                      <a
-                        href={pet.url || 'https://rescuegroups.org'}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 border border-amber-200 no-underline transition-all"
-                      >
-                        <ExternalLink className="w-4 h-4" /> View Full Listing
-                      </a>
-                    </div>
-                    {pet.tracker_image_url && (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={pet.tracker_image_url} width="0" height="0" alt="" aria-hidden="true" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          </>
-        )}
+            );
+          }}
+        />
       </main>
 
       {/* AI LIFESTYLE MATCHER MODAL */}
@@ -2099,66 +1787,5 @@ export default function AdoptionPage() {
     <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs text-[#8B5E3C] font-bold">Loading Adoption Portal…</div>}>
       <AdoptionContent />
     </Suspense>
-  );
-}
-
-function AdoptionUnifiedMapWrapper({
-  pets,
-  citySearch,
-}: {
-  pets: PetListing[];
-  citySearch?: string;
-}) {
-  const [selectedItem, setSelectedItem] = useState<UnifiedMapListing | null>(null);
-
-  const mapItems = useMemo<UnifiedMapListing[]>(
-    () =>
-      pets.map((pet) => {
-        const isLocal = pet.source === 'lumo_bites';
-        const rawLat = pet.latitude ?? pet.lat ?? null;
-        const rawLng = pet.longitude ?? pet.lng ?? null;
-        return {
-          id: pet.id,
-          layer: 'adopt',
-          title: pet.name,
-          subtitle: `${pet.breed} • ${pet.sex || 'Unknown'}`,
-          species: pet.species,
-          status: pet.status || 'available',
-          badgeText: isLocal ? 'Local Shelter' : 'RescueGroups Partner',
-          badgeClassName: isLocal ? 'bg-[#16A34A]' : 'bg-[#0D9488]',
-          city: pet.city || '',
-          lat: typeof rawLat === 'number' ? rawLat : rawLat ? Number(rawLat) : null,
-          lng: typeof rawLng === 'number' ? rawLng : rawLng ? Number(rawLng) : null,
-          distance: null,
-          photo: (pet.photo_urls && pet.photo_urls[0]) || pet.photo || '',
-          href: isLocal ? `/adoption/messages/${pet.id}` : pet.url || 'https://www.rescuegroups.org',
-          externalHref: !isLocal,
-          actionLabel: isLocal ? 'Ask About Pet' : 'Full Listing',
-          updatedAt: pet.updated_at || null,
-          isApproximateLocation: false,
-          shelterName: pet.shelter_name,
-          shelterId: pet.shelter_id,
-          source: pet.source,
-          trackerImageUrl: pet.tracker_image_url,
-          age: pet.age,
-          size: pet.size,
-          sex: pet.sex,
-        };
-      }),
-    [pets]
-  );
-
-  return (
-    <UnifiedPetMapCanvas
-      items={mapItems}
-      searchCoords={null}
-      searchRadiusMiles={0}
-      selectedItem={selectedItem}
-      highlightedId={null}
-      onSelectItem={setSelectedItem}
-      geocodeMissingCities={true}
-      citySearchFallback={citySearch}
-      staggerOverlappingCoords={true}
-    />
   );
 }

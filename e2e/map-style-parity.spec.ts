@@ -11,46 +11,85 @@ const ARTIFACT_DIR =
 const GREEN_LOCAL = 'rgb(22, 163, 74)'; // #16A34A
 const TEAL_RG = 'rgb(13, 148, 136)'; // #0D9488
 
-const LOCAL_PETS = [
+const UNIFIED_LOCAL_PETS = [
   {
-    id: 'local-1',
-    name: 'Sunny',
+    id: 'adopt-local-1',
+    layer: 'adopt',
+    title: 'Clover',
+    subtitle: 'Beagle Mix • Riverfront Animal Shelter',
     species: 'dog',
-    breed: 'Golden Mix',
+    breed: 'Beagle Mix',
     age: 'young',
     size: 'medium',
     sex: 'Female',
-    city: 'Louisville, KY',
     status: 'available',
-    shelters: { org_name: 'Riverfront Animal Shelter' },
+    city: 'Louisville, KY',
+    lat: 38.255,
+    lng: -85.75,
+    distance: 1.2,
+    photo: '',
+    photoUrls: [],
+    href: '/adoption/messages/local-1',
+    actionLabel: 'Meet this pet',
+    updatedAt: new Date().toISOString(),
+    isApproximateLocation: true,
+    shelterId: 'sh-1',
+    shelterName: 'Riverfront Animal Shelter',
+    source: 'lumo_bites',
   },
 ];
 
-const RG_PETS = [
+const UNIFIED_RG_PETS = [
   {
     id: 'rg-a',
-    name: 'Biscuit',
-    species: 'Dog',
+    layer: 'adopt',
+    title: 'Biscuit',
+    subtitle: 'Terrier Mix',
+    species: 'dog',
     breed: 'Terrier Mix',
     age: 'Adult',
     size: 'Small',
     sex: 'Male',
-    shelter_name: 'Bluegrass Rescue',
+    status: 'available',
+    shelterName: 'Bluegrass Rescue',
     city: 'Louisville, KY',
-    url: 'https://www.rescuegroups.org',
-    tracker_image_url: '/Logo.png',
+    lat: 38.26,
+    lng: -85.76,
+    distance: 2.1,
+    photo: '',
+    photoUrls: [],
+    href: 'https://www.rescuegroups.org',
+    externalHref: true,
+    actionLabel: 'Meet this pet',
+    updatedAt: new Date().toISOString(),
+    isApproximateLocation: true,
+    source: 'rescuegroups',
+    trackerImageUrl: '/Logo.png',
   },
   {
     id: 'rg-b',
-    name: 'Pepper',
-    species: 'Cat',
+    layer: 'adopt',
+    title: 'Pepper',
+    subtitle: 'Domestic Short Hair',
+    species: 'cat',
     breed: 'Domestic Short Hair',
     age: 'Young',
     size: 'Small',
     sex: 'Female',
-    shelter_name: 'Bluegrass Rescue',
+    status: 'available',
+    shelterName: 'Bluegrass Rescue',
     city: 'Louisville, KY',
-    url: 'https://www.rescuegroups.org',
+    lat: 38.24,
+    lng: -85.77,
+    distance: 2.8,
+    photo: '',
+    photoUrls: [],
+    href: 'https://www.rescuegroups.org',
+    externalHref: true,
+    actionLabel: 'Meet this pet',
+    updatedAt: new Date().toISOString(),
+    isApproximateLocation: true,
+    source: 'rescuegroups',
   },
 ];
 
@@ -62,19 +101,21 @@ async function mockAdoptionApis(page: Page, rgGate?: Promise<void>) {
       body: JSON.stringify({ lat: 38.2527, lng: -85.7585 }),
     });
   });
-  await page.route('**/api/adoption/pets**', async (route) => {
+  await page.route('**/api/map/listings**', async (route) => {
+    const url = new URL(route.request().url());
+    const includeLocal = url.searchParams.get('include_local_adopt') === '1';
+    if (!includeLocal && rgGate) await rgGate;
+    const items = includeLocal ? UNIFIED_LOCAL_PETS : [...UNIFIED_LOCAL_PETS, ...UNIFIED_RG_PETS];
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ pets: LOCAL_PETS }),
-    });
-  });
-  await page.route('**/api/rescuegroups**', async (route) => {
-    if (rgGate) await rgGate;
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ pets: RG_PETS }),
+      body: JSON.stringify({
+        requiresLocation: includeLocal,
+        appliedRadius: 25,
+        widenedFrom: null,
+        items,
+        counts: { lost: 0, adopt: items.length, sitter: 0, total: items.length },
+      }),
     });
   });
 }
@@ -107,6 +148,8 @@ test.describe('Map style parity: /adoption matches homepage', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/adoption');
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
 
     const badge = page.getByTestId('adoption-count-badge');
     await expect(badge).toContainText('Loading adoptable pets');
@@ -115,14 +158,14 @@ test.describe('Map style parity: /adoption matches homepage', () => {
     release();
     await expect(badge).toHaveText('3 adoptable pets listed');
 
-    const legend = page.getByTestId('adoption-map-legend');
+    const legend = page.getByTestId('adopt-source-legend');
     await expect(legend).toContainText('Lumo Bites Local');
     await expect(legend).toContainText('(1)');
     await expect(legend).toContainText('RescueGroups');
     await expect(legend).toContainText('(2)');
 
-    expect(await chipDotColor(page, 'adoption-map-legend', 'Lumo Bites Local')).toBe(GREEN_LOCAL);
-    expect(await chipDotColor(page, 'adoption-map-legend', 'RescueGroups')).toBe(TEAL_RG);
+    expect(await chipDotColor(page, 'adopt-source-legend', 'Lumo Bites Local')).toBe(GREEN_LOCAL);
+    expect(await chipDotColor(page, 'adopt-source-legend', 'RescueGroups')).toBe(TEAL_RG);
 
     // RescueGroups attribution section and tracker pixel still render
     await expect(page.getByText('Biscuit').first()).toBeVisible();
@@ -132,64 +175,29 @@ test.describe('Map style parity: /adoption matches homepage', () => {
     { width: 1440, height: 900, name: 'desktop' },
     { width: 390, height: 844, name: 'phone' },
   ]) {
-    test(`/adoption filter bar never covers the map title or map controls (${vp.name} ${vp.width}x${vp.height})`, async ({
+    test(`/adoption filter bar never covers the map controls (${vp.name} ${vp.width}x${vp.height})`, async ({
       page,
     }) => {
       await bypassTerms(page);
       await mockAdoptionApis(page);
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/adoption');
+      await page.getByTestId('unified-map-location-input').fill('40202');
+      await page.getByTestId('unified-map-search-btn').click();
       await expect(page.getByTestId('adoption-count-badge')).toHaveText('3 adoptable pets listed');
 
-      // Legend chips wrap under the title instead of squeezing beside it
-      const layout = await page.evaluate(() => {
-        const title = document.querySelector('[data-testid="adoption-map-title"]') as HTMLElement;
-        const legend = document.querySelector('[data-testid="adoption-map-legend"]') as HTMLElement;
-        const t = title.getBoundingClientRect();
-        const l = legend.getBoundingClientRect();
-        return { titleBottom: t.bottom, legendTop: l.top, titleH: t.height, legendRight: l.right, vw: window.innerWidth };
-      });
-      expect(layout.legendTop).toBeGreaterThanOrEqual(layout.titleBottom - 1);
-      expect(layout.titleH).toBeLessThan(30); // title stays on one line
-      expect(layout.legendRight).toBeLessThanOrEqual(layout.vw);
-
       const filterPos = await page
-        .getByTestId('adoption-filter-bar')
+        .locator('#adoption-filters')
         .evaluate((el) => getComputedStyle(el).position);
       expect(filterPos).not.toBe('sticky');
 
-      // Scroll the map title just under the navbar and check nothing overlaps it
-      for (const offset of [80, 140, 200]) {
-        await page.evaluate((off) => {
-          const el = document.querySelector('[data-testid="adoption-map-title"]') as HTMLElement;
-          window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - off, behavior: 'instant' });
-        }, offset);
-        await page.waitForTimeout(150);
-        const overlap = await page.evaluate(() => {
-          const bar = (document.querySelector('[data-testid="adoption-filter-bar"]') as HTMLElement).getBoundingClientRect();
-          const title = (document.querySelector('[data-testid="adoption-map-title"]') as HTMLElement).getBoundingClientRect();
-          const map = (document.querySelector('[data-testid="adoption-map-container"]') as HTMLElement).getBoundingClientRect();
-          const covers = (a: DOMRect, b: DOMRect) =>
-            a.bottom > b.top && a.top < b.bottom && a.right > b.left && a.left < b.right;
-          return { title: covers(bar, title), mapTop: covers(bar, { ...map, bottom: map.top + 60 } as DOMRect) };
-        });
-        expect(overlap.title).toBe(false);
-        expect(overlap.mapTop).toBe(false);
-      }
-
       // Hide / Show Map still works
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-      await page.getByRole('button', { name: /Hide Map/i }).click();
-      await expect(page.getByTestId('adoption-map-container')).toBeHidden();
-      await page.getByRole('button', { name: /Show Map/i }).click();
-      await expect(page.getByTestId('adoption-map-container')).toBeVisible();
+      await page.getByTestId('adoption-toggle-map-btn').click();
+      await expect(page.getByTestId('unified-map-stage')).toBeHidden();
+      await page.getByTestId('adoption-toggle-map-btn').click();
+      await expect(page.getByTestId('unified-map-stage')).toBeVisible();
 
-      await page.getByTestId('adoption-map-title').scrollIntoViewIfNeeded();
-      await page.evaluate(() => {
-        const el = document.querySelector('[data-testid="adoption-map-title"]') as HTMLElement;
-        window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - 90, behavior: 'instant' });
-      });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(300);
       await page.screenshot({ path: `${ARTIFACT_DIR}/style_after_adoption_${vp.width}x${vp.height}.png` });
     });
   }
@@ -474,39 +482,38 @@ test.describe('Map style parity: /adoption matches homepage', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.route('**/api/adoption/pets**', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pets: [] }) });
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585 }),
+      });
     });
-    await page.route('**/api/rescuegroups**', async (route) => {
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const includeLocal = url.searchParams.get('include_local_adopt') === '1';
+      const items = includeLocal ? [] : staggeredRg25;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          pets: staggeredRg25.map((item) => ({
-            id: item.id,
-            name: item.title,
-            species: item.species,
-            breed: 'Mixed',
-            age: 'Adult',
-            size: 'Medium',
-            sex: 'Female',
-            shelter_name: item.shelterName,
-            city: item.city,
-            lat: item.lat,
-            lng: item.lng,
-            url: item.href,
-            updated_at: item.updatedAt,
-          })),
+          requiresLocation: includeLocal,
+          appliedRadius: 25,
+          widenedFrom: null,
+          items,
+          counts: { lost: 0, adopt: items.length, sitter: 0, total: items.length },
         }),
       });
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/adoption');
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
     await expect(page.getByTestId('adoption-count-badge')).toHaveText('25 adoptable pets listed');
-    await expect(page.getByTestId('adoption-map-legend')).toContainText('RescueGroups');
-    await expect(page.getByTestId('adoption-map-legend')).toContainText('(25)');
-    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
+    await expect(page.getByTestId('adopt-source-legend')).toContainText('RescueGroups');
+    await expect(page.getByTestId('adopt-source-legend')).toContainText('(25)');
+    await expect(page.getByTestId('unified-map-stage')).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 });

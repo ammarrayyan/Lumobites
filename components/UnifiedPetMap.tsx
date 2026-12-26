@@ -51,6 +51,28 @@ export interface UnifiedPetMapProps {
   itemFilterPredicate?: (item: UnifiedMapListing) => boolean;
   initialRadius?: number;
   initialLayer?: ActiveLayerFilter;
+  /** Lock map onto one layer (e.g. 'adopt' on /adoption) and hide layer switcher chips */
+  lockedLayer?: MapLayerType;
+  /** Toggle map canvas visibility while keeping filter bar & synced list active */
+  mapVisible?: boolean;
+  /** Extra toolbar controls placed beside Search / Use My Location */
+  toolbarExtra?: React.ReactNode;
+  /** Fetch local Lumo Bites shelter adoptables immediately before a location search */
+  includeLocalAdoptBeforeSearch?: boolean;
+  /** Optional id for the top search/filter bar (used by floating Filter Pets scroll) */
+  filterBarId?: string;
+  /** Custom results renderer below/beside the map using the exact same filtered visibleItems */
+  renderResultsList?: (ctx: {
+    visibleItems: UnifiedMapListing[];
+    isLoading: boolean;
+    isLoadingRg: boolean;
+    hasSearched: boolean;
+    selectedItem: UnifiedMapListing | null;
+    onSelectItem: (item: UnifiedMapListing) => void;
+    activeLocationLabel: string;
+    filters: UnifiedMapFiltersState;
+    resetFilters: () => void;
+  }) => React.ReactNode;
   enableFilterPanel?: boolean;
   layout?: 'desktop' | 'mobile';
   mobileActions?: React.ReactNode;
@@ -61,6 +83,12 @@ export default function UnifiedPetMap({
   itemFilterPredicate,
   initialRadius = 25,
   initialLayer = 'all',
+  lockedLayer,
+  mapVisible = true,
+  toolbarExtra,
+  includeLocalAdoptBeforeSearch = false,
+  filterBarId,
+  renderResultsList,
   enableFilterPanel = true,
   layout = 'desktop',
   mobileActions,
@@ -68,9 +96,10 @@ export default function UnifiedPetMap({
   const isMobileLayout = layout === 'mobile';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapStageRef = useRef<HTMLDivElement | null>(null);
-  const [mapInView, setMapInView] = useState(false);
+  const [mapInView, setMapInView] = useState(Boolean(lockedLayer));
 
-  const [activeLayer, setActiveLayer] = useState<ActiveLayerFilter>(initialLayer);
+  const [activeLayerState, setActiveLayer] = useState<ActiveLayerFilter>(lockedLayer ?? initialLayer);
+  const activeLayer: ActiveLayerFilter = lockedLayer ?? activeLayerState;
   const [filters, setFilters] = useState<UnifiedMapFiltersState>(() => ({
     ...INITIAL_UNIFIED_MAP_FILTERS,
     distanceMiles: Math.min(100, initialRadius),
@@ -177,7 +206,7 @@ export default function UnifiedPetMap({
   useEffect(() => {
     if (mapInView) return;
     const targetEl = isMobileLayout ? mapStageRef.current : containerRef.current;
-    if (!targetEl || typeof IntersectionObserver === 'undefined') {
+    if (!(targetEl instanceof Element) || typeof IntersectionObserver === 'undefined') {
       if (!isMobileLayout) queueMicrotask(() => setMapInView(true));
       return;
     }
@@ -209,7 +238,7 @@ export default function UnifiedPetMap({
         },
         { rootMargin: '0px', threshold: 0.1 }
       );
-      if (mapStageRef.current) observer.observe(mapStageRef.current);
+      if (mapStageRef.current instanceof Element) observer.observe(mapStageRef.current);
     };
 
     window.addEventListener('scroll', armObserverAfterScroll, { passive: true });
@@ -260,6 +289,28 @@ export default function UnifiedPetMap({
       const r = Math.min(100, Math.max(5, opts.radius ?? requestedRadius));
       const qTrim = (opts.q || '').trim();
       if (opts.lat == null && opts.lng == null && !qTrim) {
+        if (includeLocalAdoptBeforeSearch) {
+          const reqId = ++requestSeqRef.current;
+          setIsLoading(true);
+          try {
+            const res = await fetch(`/api/map/listings?include_local_adopt=1&radius=${r}`);
+            if (reqId !== requestSeqRef.current) return;
+            if (res.ok) {
+              const data = await res.json();
+              const nextItems: UnifiedMapListing[] = Array.isArray(data.items) ? data.items : [];
+              setBaseItems(nextItems.filter((i) => i.source !== 'rescuegroups'));
+              setRgItems([]);
+              setHasSearched(false);
+            }
+          } catch (err) {
+            console.warn('[UnifiedPetMap] initial local adopt fetch error:', err);
+          } finally {
+            if (reqId === requestSeqRef.current) {
+              setIsLoading(false);
+            }
+          }
+          return;
+        }
         setBaseItems([]);
         setRgItems([]);
         setRgLoadedKey(null);
@@ -379,8 +430,17 @@ export default function UnifiedPetMap({
         }
       }
     },
-    [requestedRadius, activeLayer, buildQueryKey]
+    [requestedRadius, activeLayer, buildQueryKey, includeLocalAdoptBeforeSearch]
   );
+
+  // Load initial local Lumo Bites shelter pets on /adoption before a location search
+  useEffect(() => {
+    if (!includeLocalAdoptBeforeSearch) return;
+    queueMicrotask(() => {
+      void fetchListings({ radius: initialRadius });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [includeLocalAdoptBeforeSearch]);
 
   // Only auto-use location if permission is ALREADY granted (never trigger an unprompted popup or assume a default city)
   useEffect(() => {
@@ -701,10 +761,11 @@ export default function UnifiedPetMap({
         )}
         <span>Use My Location</span>
       </button>
+      {toolbarExtra}
     </>
   );
 
-  const layerTabsJsx = (
+  const layerTabsJsx = lockedLayer ? null : (
     <div
       className={`flex items-center ${isMobileLayout ? 'flex-wrap gap-1.5' : 'gap-1.5'}`}
       role="group"
@@ -951,7 +1012,7 @@ export default function UnifiedPetMap({
   const mapStageJsx = (
     <div
       ref={mapStageRef}
-      className={`relative w-full ${
+      className={`relative w-full ${mapVisible ? '' : 'hidden'} ${
         isMobileLayout
           ? 'h-[320px] sm:h-[360px]'
           : hasSearched && visibleItems.length > 0
@@ -1095,7 +1156,27 @@ export default function UnifiedPetMap({
     </div>
   );
 
-  const resultsListJsx = hasSearched && visibleItems.length > 0 && (
+  const resetAllFilters = useCallback(() => {
+    setFilters({
+      ...INITIAL_UNIFIED_MAP_FILTERS,
+      distanceMiles: appliedRadius,
+    });
+    setSelectedItem(null);
+  }, [appliedRadius]);
+
+  const resultsListJsx = renderResultsList ? (
+    renderResultsList({
+      visibleItems,
+      isLoading,
+      isLoadingRg,
+      hasSearched,
+      selectedItem,
+      onSelectItem: setSelectedItem,
+      activeLocationLabel,
+      filters,
+      resetFilters: resetAllFilters,
+    })
+  ) : hasSearched && visibleItems.length > 0 && (
     <div
       className={
         isMobileLayout
@@ -1266,32 +1347,53 @@ export default function UnifiedPetMap({
       ) : (
         <>
           {/* Flattened Desktop Search + Layers + Filters Bar */}
-          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-4 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-3">
+          <div
+            id={filterBarId}
+            className="bg-white border border-[#E8DDD4] rounded-[20px] p-4 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-3"
+          >
             <div className="flex flex-wrap items-center gap-2.5">
               {searchAndLocateJsx}
-              <div className="hidden xl:block h-6 w-px bg-[#E8DDD4] mx-0.5" aria-hidden="true" />
-              {layerTabsJsx}
+              {layerTabsJsx && (
+                <>
+                  <div className="hidden xl:block h-6 w-px bg-[#E8DDD4] mx-0.5" aria-hidden="true" />
+                  {layerTabsJsx}
+                </>
+              )}
             </div>
             {filterPanelJsx}
             {statusLineJsx}
           </div>
 
-          {/* Below 1280px stays stacked; at >= 1280px (xl) list scrolls left and map sticks right */}
-          {hasSearched && visibleItems.length > 0 ? (
-            <div className="flex flex-col xl:flex-row xl:items-start gap-6" data-testid="desktop-results-layout">
-              <div className="order-2 xl:order-1 w-full xl:w-[54%] min-w-0">
-                {resultsListJsx}
-              </div>
+          {/* Below 1280px stays stacked; at >= 1280px (xl) list scrolls left and map sticks right (keep mapStageJsx at stable tree position so Google Maps never remounts mid-init) */}
+          {(() => {
+            const showTwoCol =
+              mapVisible &&
+              (hasSearched || (includeLocalAdoptBeforeSearch && visibleItems.length > 0)) &&
+              visibleItems.length > 0;
+            const showResults = Boolean(renderResultsList) || (hasSearched && visibleItems.length > 0);
+            return (
               <div
-                className="order-1 xl:order-2 w-full xl:w-[46%] xl:sticky xl:top-[88px] xl:self-start"
-                data-testid="desktop-sticky-map-column"
+                className={showTwoCol ? 'flex flex-col xl:flex-row xl:items-start gap-6' : 'flex flex-col gap-6'}
+                data-testid={showTwoCol ? 'desktop-results-layout' : undefined}
               >
-                {mapStageJsx}
+                {showResults && (
+                  <div className={showTwoCol ? 'order-2 xl:order-1 w-full xl:w-[54%] min-w-0' : 'order-2 w-full min-w-0'}>
+                    {resultsListJsx}
+                  </div>
+                )}
+                <div
+                  className={
+                    showTwoCol
+                      ? 'order-1 xl:order-2 w-full xl:w-[46%] xl:sticky xl:top-[88px] xl:self-start'
+                      : 'order-1 w-full'
+                  }
+                  data-testid={showTwoCol ? 'desktop-sticky-map-column' : undefined}
+                >
+                  {mapStageJsx}
+                </div>
               </div>
-            </div>
-          ) : (
-            mapStageJsx
-          )}
+            );
+          })()}
 
           {/* Reuse existing ScrollToTopButton at >= 1280px only, positioned left of FloatingQRCode */}
           <ScrollToTopButton threshold={320} desktopOnlyClass="hidden xl:flex right-24 bottom-8" />

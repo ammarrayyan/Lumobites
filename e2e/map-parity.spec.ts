@@ -209,16 +209,14 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     expect(pageErrors).toEqual([]);
   });
 
-  test('/adoption parity: Show/Hide Map toggle, local & RescueGroups legend, city-only geocoding, and 1440x900 / 390x844 layouts', async ({
+  test('/adoption parity: UnifiedPetMap Adopt-locked, Show/Hide Map toggle, local & RescueGroups legend, shelter reviews, filter sync, and 1440x900 / 390x844 layouts', async ({
     page,
   }) => {
     await bypassTerms(page);
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    let geocodeRequests = 0;
     await page.route('**/api/petsitting/geocode**', async (route) => {
-      geocodeRequests += 1;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -226,75 +224,126 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
       });
     });
 
-    await page.route('**/api/adoption/pets**', async (route) => {
+    await page.route('**/api/adoption/shelter-reviews**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
-          pets: [
-            {
-              id: 'ad-1',
-              name: 'Sunny',
-              species: 'dog',
-              breed: 'Golden Mix',
-              age: 'young',
-              size: 'medium',
-              sex: 'Female',
-              shelter_name: 'Riverfront Animal Shelter',
-              city: 'Louisville, KY',
-              latitude: 38.258,
-              longitude: -85.749,
-              source: 'lumo_bites',
-              updated_at: '2026-12-20T12:00:00.000Z',
-            },
-          ],
-        }),
+        body: JSON.stringify({ reviews: [], averageRating: 4.9, totalReviews: 3 }),
       });
     });
 
-    await page.route('**/api/rescuegroups**', async (route) => {
+    const localPet = {
+      id: 'adopt-ad-1',
+      layer: 'adopt',
+      title: 'Sunny',
+      subtitle: 'Golden Mix • Riverfront Animal Shelter',
+      species: 'dog',
+      breed: 'Golden Mix',
+      age: 'young',
+      size: 'medium',
+      sex: 'Female',
+      status: 'available',
+      shelterId: 'sh-1',
+      shelterName: 'Riverfront Animal Shelter',
+      avgRating: 4.9,
+      reviewCount: 3,
+      city: 'Louisville, KY',
+      lat: 38.258,
+      lng: -85.749,
+      distance: 1.1,
+      photo: '',
+      photoUrls: [],
+      href: '/adoption/messages/ad-1',
+      actionLabel: 'Meet this pet',
+      source: 'lumo_bites',
+      updatedAt: '2026-12-20T12:00:00.000Z',
+      isApproximateLocation: true,
+    };
+    const rgPet = {
+      id: 'rg-1',
+      layer: 'adopt',
+      title: 'Biscuit',
+      subtitle: 'Terrier Mix',
+      species: 'dog',
+      breed: 'Terrier Mix',
+      age: 'adult',
+      size: 'small',
+      sex: 'Male',
+      status: 'available',
+      shelterName: 'Bluegrass Rescue',
+      city: 'Louisville, KY',
+      lat: 38.251,
+      lng: -85.762,
+      distance: 1.8,
+      photo: '',
+      photoUrls: [],
+      source: 'rescuegroups',
+      href: 'https://www.rescuegroups.org',
+      externalHref: true,
+      actionLabel: 'Meet this pet',
+      trackerImageUrl: '/Logo.png',
+      updatedAt: '2026-12-20T12:00:00.000Z',
+      isApproximateLocation: true,
+    };
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const includeLocal = url.searchParams.get('include_local_adopt') === '1';
+      const items = includeLocal ? [localPet] : [localPet, rgPet];
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          pets: [
-            {
-              id: 'rg-1',
-              name: 'Biscuit',
-              species: 'dog',
-              breed: 'Terrier Mix',
-              age: 'adult',
-              size: 'small',
-              sex: 'Male',
-              shelter_name: 'Bluegrass Rescue',
-              city: 'Louisville, KY',
-              source: 'rescuegroups',
-              url: 'https://www.rescuegroups.org',
-            },
-          ],
+          requiresLocation: includeLocal,
+          appliedRadius: 25,
+          widenedFrom: null,
+          items,
+          counts: { lost: 0, adopt: items.length, sitter: 0, total: items.length },
         }),
       });
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/adoption');
-    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
-    await expect(page.getByText('Lumo Bites Local')).toBeVisible();
-    await expect(page.getByText('RescueGroups', { exact: true }).first()).toBeVisible();
-    await expect.poll(() => geocodeRequests).toBeGreaterThanOrEqual(1);
+    // Layer chips hidden because Adopt is locked
+    await expect(page.getByRole('group', { name: 'Map layers' })).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-stage')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sunny' })).toBeVisible();
 
-    await page.waitForTimeout(400);
+    // Search city to load RescueGroups + local synced
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
+    await expect(page.getByTestId('adopt-source-legend')).toContainText('Lumo Bites Local');
+    await expect(page.getByTestId('adopt-source-legend')).toContainText('RescueGroups');
+    await expect(page.getByText('Biscuit')).toBeVisible();
+    await expect(page.getByTestId('adoption-count-badge')).toHaveText('2 adoptable pets listed');
+
+    // Privacy check: no email/phone/zip fields in rendered cards or map listings payload
+    const apiBody = await page.evaluate(async () => {
+      const res = await fetch('/api/map/listings?lat=38.2527&lng=-85.7585&radius=25&include_rg=1');
+      return res.text();
+    });
+    expect(apiBody).not.toMatch(/"(email|phone|zip|shelter_email|owner_email|owner_phone)"\s*:/i);
+
+    // Shelter review pill works
+    await page.getByTitle('View Shelter Reviews').first().click();
+    await expect(page.getByText('Riverfront Animal Shelter').last()).toBeVisible();
+    await page.locator('.fixed.inset-0 button:has(svg.lucide-x)').first().click();
+
+    await page.waitForTimeout(300);
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_adoption_1440x900.png` });
 
     // Hide/Show Map toggle parity
-    await page.getByRole('button', { name: /Hide Map/i }).click();
-    await expect(page.getByTestId('adoption-map-container')).toBeHidden();
-    await page.getByRole('button', { name: /Show Map/i }).click();
-    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
+    await page.getByTestId('adoption-toggle-map-btn').click();
+    await expect(page.getByTestId('unified-map-stage')).toBeHidden();
+    await page.getByTestId('adoption-toggle-map-btn').click();
+    await expect(page.getByTestId('unified-map-stage')).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
-    await page.waitForTimeout(400);
+    await expect(page.getByTestId('unified-map-stage')).toBeVisible();
+    await page.evaluate(() => window.scrollTo({ top: 500, behavior: 'instant' }));
+    await expect(page.getByRole('button', { name: 'Filter Adoption Pets' })).toBeVisible();
+    await page.waitForTimeout(300);
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_adoption_390x844.png` });
 
     expect(pageErrors).toEqual([]);
