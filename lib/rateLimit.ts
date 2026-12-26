@@ -39,6 +39,7 @@ export interface OtpRateLimitOptions {
   maxPerIp?: number;
   windowMs?: number;
   recordAttempt?: boolean;
+  db?: typeof supabaseAdmin;
 }
 
 /**
@@ -53,6 +54,7 @@ export async function checkAndRecordOtpRateLimit({
   maxPerIp = 20,
   windowMs = DEFAULT_WINDOW_MS,
   recordAttempt = true,
+  db = supabaseAdmin,
 }: OtpRateLimitOptions): Promise<{ allowed: boolean; reason?: 'email' | 'ip' }> {
   const cleanEmail = email ? email.toLowerCase().trim() : '';
   const ip = getClientIp(request);
@@ -65,7 +67,7 @@ export async function checkAndRecordOtpRateLimit({
       return { allowed: false, reason: 'email' };
     }
     try {
-      const { count } = await supabaseAdmin
+      const { count } = await db
         .from('otp_requests_log')
         .select('*', { count: 'exact', head: true })
         .eq('email', cleanEmail)
@@ -84,7 +86,7 @@ export async function checkAndRecordOtpRateLimit({
       return { allowed: false, reason: 'ip' };
     }
     try {
-      const { count } = await supabaseAdmin
+      const { count } = await db
         .from('otp_requests_log')
         .select('*', { count: 'exact', head: true })
         .eq('email', ipKey)
@@ -103,7 +105,7 @@ export async function checkAndRecordOtpRateLimit({
       if (cleanEmail) rows.push({ email: cleanEmail });
       if (ipKey) rows.push({ email: ipKey });
       if (rows.length > 0) {
-        await supabaseAdmin.from('otp_requests_log').insert(rows);
+        await db.from('otp_requests_log').insert(rows);
       }
     } catch {
       // Do not fail OTP send strictly on log insert failure after passing limit checks
@@ -111,4 +113,53 @@ export async function checkAndRecordOtpRateLimit({
   }
 
   return { allowed: true };
+}
+
+/**
+ * Rolls back one recorded rate-limit attempt (used when a downstream AI call fails
+ * so failed requests never count against per-IP daily allowances).
+ */
+export async function rollbackRateLimitAttempt({
+  request,
+  routeKey,
+  email,
+  db = supabaseAdmin,
+}: {
+  request: NextRequest | Request;
+  routeKey: string;
+  email?: string | null;
+  db?: typeof supabaseAdmin;
+}): Promise<void> {
+  const cleanEmail = email ? email.toLowerCase().trim() : '';
+  const ip = getClientIp(request);
+  const ipKey = ip !== 'unknown' ? `ip:${routeKey}:${ip}` : '';
+
+  const popKey = async (memKey: string, dbKey: string) => {
+    const timestamps = MEMORY_WINDOW_BUCKETS.get(memKey);
+    if (timestamps && timestamps.length > 0) {
+      timestamps.pop();
+      MEMORY_WINDOW_BUCKETS.set(memKey, timestamps);
+    }
+    try {
+      const { data: latestRow } = await db
+        .from('otp_requests_log')
+        .select('id')
+        .eq('email', dbKey)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestRow?.id) {
+        await db.from('otp_requests_log').delete().eq('id', latestRow.id);
+      }
+    } catch {
+      // Ignore rollback DB errors so callers never crash on cleanup
+    }
+  };
+
+  if (cleanEmail) {
+    await popKey(`email:${routeKey}:${cleanEmail}`, cleanEmail);
+  }
+  if (ipKey) {
+    await popKey(ipKey, ipKey);
+  }
 }

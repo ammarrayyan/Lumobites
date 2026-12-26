@@ -1,5 +1,9 @@
 import { supabaseAdmin } from '@/lib/supabase';
 import Stripe from 'stripe';
+import {
+  checkAndRecordOtpRateLimit,
+  rollbackRateLimitAttempt,
+} from '@/lib/rateLimit';
 
 export type AiFeatureKey =
   | 'ingredient_scanner'
@@ -7,9 +11,15 @@ export type AiFeatureKey =
   | 'pet_twin'
   | 'pet_search'
   | 'sitter_search'
-  | 'adoption_matcher';
+  | 'adoption_matcher'
+  | 'map_ai_search';
 
-export const SHARED_MONTHLY_GLOBAL_CAP = 100; // USD total per month across all 6 features combined
+export const SHARED_MONTHLY_GLOBAL_CAP = 100; // USD total per month across all features combined
+export const MAP_AI_SEARCH_FREE_DAILY_LIMIT = 5;
+export const MAP_AI_SEARCH_FREE_IP_DAILY_LIMIT = 20;
+export const MAP_AI_SEARCH_PRO_DAILY_LIMIT = 15;
+export const MAP_AI_SEARCH_FREE_LIMIT_MESSAGE =
+  "You've used your 5 free AI map searches for today. Try again tomorrow or upgrade to Membership!";
 
 export const AI_LIMIT_CONFIG: Record<AiFeatureKey, {
   estimatedCostPerCall: number; // in USD (based on claude-sonnet-5-5: $2/MTok in, $10/MTok out)
@@ -20,6 +30,7 @@ export const AI_LIMIT_CONFIG: Record<AiFeatureKey, {
   pet_search:         { estimatedCostPerCall: 0.003 },
   sitter_search:      { estimatedCostPerCall: 0.002 },
   adoption_matcher:   { estimatedCostPerCall: 0.002 },
+  map_ai_search:      { estimatedCostPerCall: 0.005 },
 };
 
 const UNLIMITED_EMAILS = [
@@ -52,7 +63,7 @@ async function getStripeSubscriptionStatus(email: string, subId?: string | null)
     if (sub && sub.cancel_at_period_end) {
       let rawPeriodEnd: number | undefined = sub.current_period_end;
       if (!rawPeriodEnd && sub.items?.data?.[0]) {
-        rawPeriodEnd = (sub.items.data[0] as any).current_period_end;
+        rawPeriodEnd = (sub.items.data[0] as { current_period_end?: number }).current_period_end;
       }
       let endDateStr = '';
       if (rawPeriodEnd) {
@@ -247,11 +258,23 @@ export async function getUserProStatusDetails(email?: string | null): Promise<Pr
   return { isPro: false, proSource: 'none', rawSubscriptionStatus: 'none', billingHealthLabel: 'N/A' };
 }
 
+export interface AiLimiterDeps {
+  db?: typeof supabaseAdmin;
+  getProStatus?: (email?: string | null) => Promise<ProStatusDetails>;
+  checkIpRateLimit?: typeof checkAndRecordOtpRateLimit;
+  rollbackIpRateLimit?: typeof rollbackRateLimitAttempt;
+}
+
+const MAP_IP_ROLLBACK_CONTEXT = new Map<
+  string,
+  { request: Request; rollbackFn: typeof rollbackRateLimitAttempt }
+>();
+
 export async function checkAndTrackAiUsage({
   feature,
-  userEmail,
   verifiedEmail,
   request,
+  deps,
 }: {
   feature: AiFeatureKey;
   userEmail?: string | null;
@@ -259,7 +282,21 @@ export async function checkAndTrackAiUsage({
    *  can unlock Pro/unlimited status — userEmail alone is a client-supplied, spoofable claim. */
   verifiedEmail?: string | null;
   request?: Request;
-}): Promise<{ allowed: boolean; reason?: string; isUnlimited?: boolean; isPro?: boolean; usageLogId?: string | null }> {
+  deps?: AiLimiterDeps;
+}): Promise<{
+  allowed: boolean;
+  reason?: string;
+  isUnlimited?: boolean;
+  isPro?: boolean;
+  used?: number;
+  limit?: number;
+  usageLogId?: string | null;
+}> {
+  const db = deps?.db ?? supabaseAdmin;
+  const getProStatusFn = deps?.getProStatus ?? getUserProStatusDetails;
+  const checkIpFn = deps?.checkIpRateLimit ?? checkAndRecordOtpRateLimit;
+  const rollbackIpFn = deps?.rollbackIpRateLimit ?? rollbackRateLimitAttempt;
+
   const normalizedVerifiedEmail = normalizeEmail(verifiedEmail);
   if (!normalizedVerifiedEmail) {
     return {
@@ -269,7 +306,7 @@ export async function checkAndTrackAiUsage({
     };
   }
 
-  const proDetails = await getUserProStatusDetails(normalizedVerifiedEmail);
+  const proDetails = await getProStatusFn(normalizedVerifiedEmail);
 
   if (proDetails.proSource === 'unlimited') {
     return { allowed: true, isUnlimited: true, isPro: true };
@@ -279,19 +316,58 @@ export async function checkAndTrackAiUsage({
   if (!config) return { allowed: true };
 
   const userIdentifier = normalizedVerifiedEmail;
+  const isMapAiSearch = feature === 'map_ai_search';
 
   const now = new Date();
   const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
   let insertedUsageId: string | null = null;
+  let recordedIpForMap = false;
 
   try {
-    if (proDetails.isPro) {
-      const { count: userDailyCount, error: userErr } = await supabaseAdmin
+    if (isMapAiSearch) {
+      if (proDetails.isPro) {
+        const { count: proMapCount, error: proMapErr } = await db
+          .from('ai_usage_logs')
+          .select('*', { count: 'exact', head: true })
+          .eq('user_identifier', userIdentifier)
+          .eq('feature', 'map_ai_search')
+          .gte('created_at', twentyFourHoursAgo);
+
+        if (!proMapErr && proMapCount !== null && proMapCount >= MAP_AI_SEARCH_PRO_DAILY_LIMIT) {
+          return {
+            allowed: false,
+            reason: `You've used your ${MAP_AI_SEARCH_PRO_DAILY_LIMIT} Pro AI map searches for today. Come back tomorrow for more!`,
+            isPro: true,
+            used: proMapCount,
+            limit: MAP_AI_SEARCH_PRO_DAILY_LIMIT,
+          };
+        }
+      } else {
+        const { count: freeMapCount, error: freeMapErr } = await db
+          .from('ai_usage_logs')
+          .select('*', { count: 'exact', head: true })
+          .eq('user_identifier', userIdentifier)
+          .eq('feature', 'map_ai_search')
+          .gte('created_at', twentyFourHoursAgo);
+
+        if (!freeMapErr && freeMapCount !== null && freeMapCount >= MAP_AI_SEARCH_FREE_DAILY_LIMIT) {
+          return {
+            allowed: false,
+            reason: MAP_AI_SEARCH_FREE_LIMIT_MESSAGE,
+            isPro: false,
+            used: freeMapCount,
+            limit: MAP_AI_SEARCH_FREE_DAILY_LIMIT,
+          };
+        }
+      }
+    } else if (proDetails.isPro) {
+      const { count: userDailyCount, error: userErr } = await db
         .from('ai_usage_logs')
         .select('*', { count: 'exact', head: true })
         .eq('user_identifier', userIdentifier)
+        .neq('feature', 'map_ai_search')
         .gte('created_at', twentyFourHoursAgo);
 
       if (!userErr && userDailyCount !== null && userDailyCount >= 5) {
@@ -299,24 +375,29 @@ export async function checkAndTrackAiUsage({
           allowed: false,
           reason: "You've used your 5 Pro AI checks for today. Come back tomorrow for more!",
           isPro: true,
+          used: userDailyCount,
+          limit: 5,
         };
       }
     } else {
-      const { count: lifetimeCount, error: lifeErr } = await supabaseAdmin
+      const { count: lifetimeCount, error: lifeErr } = await db
         .from('ai_usage_logs')
         .select('*', { count: 'exact', head: true })
-        .eq('user_identifier', userIdentifier);
+        .eq('user_identifier', userIdentifier)
+        .neq('feature', 'map_ai_search');
 
       if (!lifeErr && lifetimeCount !== null && lifetimeCount >= 2) {
         return {
           allowed: false,
           reason: "You've used both of your free AI checks. Upgrade to Membership for 5 checks a day!",
           isPro: false,
+          used: lifetimeCount,
+          limit: 2,
         };
       }
     }
 
-    const { data: monthLogs, error: globalErr } = await supabaseAdmin
+    const { data: monthLogs, error: globalErr } = await db
       .from('ai_usage_logs')
       .select('estimated_cost')
       .gte('created_at', startOfMonth);
@@ -327,11 +408,31 @@ export async function checkAndTrackAiUsage({
         return {
           allowed: false,
           reason: 'This feature is experiencing high demand right now. Please check back soon.',
+          isPro: proDetails.isPro,
         };
       }
     }
 
-    const { data: insertedRow, error: insertErr } = await supabaseAdmin
+    if (isMapAiSearch && !proDetails.isPro && request) {
+      const ipLimitRes = await checkIpFn({
+        request,
+        routeKey: 'map_ai_search',
+        maxPerIp: MAP_AI_SEARCH_FREE_IP_DAILY_LIMIT,
+        windowMs: 24 * 60 * 60 * 1000,
+        recordAttempt: true,
+      });
+      if (!ipLimitRes.allowed) {
+        return {
+          allowed: false,
+          reason: 'Too many AI map searches from this network today. Try again tomorrow or upgrade to Membership!',
+          isPro: false,
+          limit: MAP_AI_SEARCH_FREE_IP_DAILY_LIMIT,
+        };
+      }
+      recordedIpForMap = true;
+    }
+
+    const { data: insertedRow, error: insertErr } = await db
       .from('ai_usage_logs')
       .insert({
         feature,
@@ -343,24 +444,53 @@ export async function checkAndTrackAiUsage({
       .single();
     if (insertErr) {
       console.error('[AI Limiter] Failed to record usage log:', insertErr);
+      if (recordedIpForMap && request) {
+        await rollbackIpFn({ request, routeKey: 'map_ai_search' });
+      }
     } else {
       insertedUsageId = insertedRow?.id ?? null;
+      if (insertedUsageId && recordedIpForMap && request) {
+        if (MAP_IP_ROLLBACK_CONTEXT.size > 500) {
+          const oldestKey = MAP_IP_ROLLBACK_CONTEXT.keys().next().value;
+          if (oldestKey) MAP_IP_ROLLBACK_CONTEXT.delete(oldestKey);
+        }
+        MAP_IP_ROLLBACK_CONTEXT.set(insertedUsageId, {
+          request,
+          rollbackFn: rollbackIpFn,
+        });
+      }
     }
   } catch (err) {
     console.error(`[AI Limiter] Error checking usage for ${feature}:`, err);
+    if (recordedIpForMap && request) {
+      await rollbackIpFn({ request, routeKey: 'map_ai_search' });
+    }
   }
 
   return { allowed: true, isPro: proDetails.isPro, usageLogId: insertedUsageId };
 }
 
 /**
- * Refunds an ai_usage_logs entry when the upstream AI model call fails or errors,
- * so failed requests do not count against the user's AI allowance.
+ * Refunds an ai_usage_logs entry (and any paired per-IP map search attempt) when the upstream AI model call fails,
+ * so failed requests do not count against the user's or IP's AI allowance.
  */
-export async function refundAiUsage(usageLogId?: string | null): Promise<void> {
+export async function refundAiUsage(
+  usageLogId?: string | null,
+  deps?: Pick<AiLimiterDeps, 'db'>
+): Promise<void> {
   if (!usageLogId) return;
+  const db = deps?.db ?? supabaseAdmin;
+  const ipCtx = MAP_IP_ROLLBACK_CONTEXT.get(usageLogId);
+  if (ipCtx) {
+    MAP_IP_ROLLBACK_CONTEXT.delete(usageLogId);
+    try {
+      await ipCtx.rollbackFn({ request: ipCtx.request, routeKey: 'map_ai_search' });
+    } catch (ipErr) {
+      console.error('[AI Limiter] Failed to rollback IP rate limit:', ipErr);
+    }
+  }
   try {
-    const { error } = await supabaseAdmin
+    const { error } = await db
       .from('ai_usage_logs')
       .delete()
       .eq('id', usageLogId);
