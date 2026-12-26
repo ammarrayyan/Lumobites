@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
 import { formatDistanceToNow } from 'date-fns';
@@ -11,7 +11,17 @@ import {
   getRoundPrivacyBadgeSvgUrl,
   getVisiblePrivacyCircleRadiusMeters,
 } from '@/lib/mapPrivacy';
+import {
+  applyRadialSearchFallback,
+  resolveMissingCityCoordinates,
+  staggerOverlappingCoordinates,
+} from '@/lib/mapUtils';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
+
+export interface MapLegendItem {
+  label: string;
+  dotClassName: string;
+}
 
 interface UnifiedPetMapCanvasProps {
   items: UnifiedMapListing[];
@@ -20,22 +30,36 @@ interface UnifiedPetMapCanvasProps {
   selectedItem: UnifiedMapListing | null;
   highlightedId: string | null;
   onSelectItem: (item: UnifiedMapListing | null) => void;
+  onActionItem?: (item: UnifiedMapListing) => void;
   onGoogleGeocodeReady?: (geocodeFn: (query: string) => Promise<{ lat: number; lng: number; label: string } | null>) => void;
   compactMobile?: boolean;
+  privacyMode?: 'public' | 'admin';
+  showPrivacyCircles?: boolean;
+  showAdoptPrivacyCircles?: boolean;
+  geocodeMissingCities?: boolean;
+  citySearchFallback?: string;
+  staggerOverlappingCoords?: boolean;
+  fallbackRadialSearchCoords?: boolean;
+  legendItems?: MapLegendItem[];
 }
 
 const US_CENTER = { lat: 39.8283, lng: -98.5795 };
 
-function getPinColor(layer: UnifiedMapListing['layer']): string {
+function getPinColor(layer: UnifiedMapListing['layer'], overrideColor?: string): string {
+  if (overrideColor) return overrideColor;
   if (layer === 'lost') return '#DC2626';
   if (layer === 'adopt') return '#16A34A';
   return '#2563EB';
 }
 
-function getMarkerSvgUrl(layer: UnifiedMapListing['layer'], selected: boolean): string {
-  const fill = getPinColor(layer);
-  if (layer === 'lost' || layer === 'sitter') {
-    return getRoundPrivacyBadgeSvgUrl(fill, layer, selected);
+function getMarkerSvgUrl(
+  item: UnifiedMapListing,
+  selected: boolean,
+  privacyMode: 'public' | 'admin'
+): string {
+  const fill = getPinColor(item.layer, item.pinColor);
+  if (privacyMode === 'public' && (item.layer === 'lost' || item.layer === 'sitter')) {
+    return getRoundPrivacyBadgeSvgUrl(fill, item.layer, selected);
   }
   const scale = selected ? 1.2 : 1;
   const stroke = selected ? '#191919' : '#FFFFFF';
@@ -57,6 +81,9 @@ function MapViewportController({
   highlightedId,
   onSelectItem,
   onGoogleGeocodeReady,
+  privacyMode = 'public',
+  showPrivacyCircles = true,
+  showAdoptPrivacyCircles = true,
 }: {
   items: UnifiedMapListing[];
   searchCoords: { lat: number; lng: number } | null;
@@ -65,6 +92,9 @@ function MapViewportController({
   highlightedId: string | null;
   onSelectItem: (item: UnifiedMapListing | null) => void;
   onGoogleGeocodeReady?: UnifiedPetMapCanvasProps['onGoogleGeocodeReady'];
+  privacyMode?: 'public' | 'admin';
+  showPrivacyCircles?: boolean;
+  showAdoptPrivacyCircles?: boolean;
 }) {
   const map = useMap();
 
@@ -90,11 +120,12 @@ function MapViewportController({
     );
   }, [map, onGoogleGeocodeReady]);
 
-  // Fit bounds or pan smoothly to searchCoords / visible pins (capped at PRIVACY_MAX_ZOOM)
+  // Fit bounds or pan smoothly to searchCoords / visible pins (capped at PRIVACY_MAX_ZOOM in public mode)
   useEffect(() => {
     if (!map || typeof window === 'undefined' || !window.google?.maps) return;
     const mappable = items.filter((i) => i.lat !== null && i.lng !== null);
     const clampZoom = () => {
+      if (privacyMode !== 'public') return;
       const z = map.getZoom();
       if (typeof z === 'number' && z > PRIVACY_MAX_ZOOM) {
         map.setZoom(PRIVACY_MAX_ZOOM);
@@ -110,7 +141,7 @@ function MapViewportController({
         window.google.maps.event.addListenerOnce(map, 'idle', clampZoom);
       } else {
         const zoom = searchRadiusMiles <= 15 ? 11 : searchRadiusMiles <= 30 ? 10 : searchRadiusMiles <= 60 ? 9 : 8;
-        map.setZoom(Math.min(PRIVACY_MAX_ZOOM, zoom));
+        map.setZoom(privacyMode === 'public' ? Math.min(PRIVACY_MAX_ZOOM, zoom) : zoom);
       }
     } else if (mappable.length > 0) {
       const bounds = new window.google.maps.LatLngBounds();
@@ -121,19 +152,21 @@ function MapViewportController({
       map.panTo(US_CENTER);
       map.setZoom(4);
     }
-  }, [map, items, searchCoords, searchRadiusMiles]);
+  }, [map, items, searchCoords, searchRadiusMiles, privacyMode]);
 
-  // Search radius ring
+  // Search radius ring (only drawn when searchRadiusMiles > 0)
   useEffect(() => {
-    if (!map || !searchCoords || typeof window === 'undefined' || !window.google?.maps) return;
+    if (!map || !searchCoords || searchRadiusMiles <= 0 || typeof window === 'undefined' || !window.google?.maps) {
+      return;
+    }
     const circle = new window.google.maps.Circle({
       map,
       center: searchCoords,
-      radius: Math.min(100, Math.max(5, searchRadiusMiles)) * 1609.34,
+      radius: Math.min(100, Math.max(1, searchRadiusMiles)) * 1609.34,
       fillColor: '#8B5E3C',
-      fillOpacity: 0.05,
+      fillOpacity: 0.08,
       strokeColor: '#8B5E3C',
-      strokeOpacity: 0.35,
+      strokeOpacity: 0.55,
       strokeWeight: 1.5,
       clickable: false,
     });
@@ -143,16 +176,26 @@ function MapViewportController({
   // Render visible privacy circles (min ~18px screen radius, 2px outline):
   // red Lost, blue Sitters, and green Adopt for local shelters only (not RescueGroups)
   useEffect(() => {
-    if (!map || typeof window === 'undefined' || !window.google?.maps) return;
+    if (
+      privacyMode === 'admin' ||
+      !showPrivacyCircles ||
+      !map ||
+      typeof window === 'undefined' ||
+      !window.google?.maps
+    ) {
+      return;
+    }
     const entries: Array<{ circle: google.maps.Circle; lat: number }> = [];
     const currentZoom = map.getZoom();
 
     for (const item of items) {
       if (item.lat === null || item.lng === null) continue;
-      if (item.layer === 'adopt' && item.source === 'rescuegroups') continue;
+      if (item.layer === 'adopt' && (!showAdoptPrivacyCircles || item.source === 'rescuegroups')) {
+        continue;
+      }
 
       const isActive = selectedItem?.id === item.id || highlightedId === item.id;
-      const privacyColor = getPinColor(item.layer);
+      const privacyColor = getPinColor(item.layer, item.pinColor);
       const areaCircle = new window.google.maps.Circle({
         map,
         center: { lat: item.lat, lng: item.lng },
@@ -183,7 +226,7 @@ function MapViewportController({
         entry.circle.setMap(null);
       }
     };
-  }, [map, items, selectedItem, highlightedId, onSelectItem]);
+  }, [map, items, selectedItem, highlightedId, onSelectItem, privacyMode, showPrivacyCircles, showAdoptPrivacyCircles]);
 
   return null;
 }
@@ -204,10 +247,58 @@ export default function UnifiedPetMapCanvas({
   selectedItem,
   highlightedId,
   onSelectItem,
+  onActionItem,
   onGoogleGeocodeReady,
   compactMobile = false,
+  privacyMode = 'public',
+  showPrivacyCircles,
+  showAdoptPrivacyCircles = true,
+  geocodeMissingCities = false,
+  citySearchFallback,
+  staggerOverlappingCoords = false,
+  fallbackRadialSearchCoords = false,
+  legendItems,
 }: UnifiedPetMapCanvasProps) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
+  const [geocodedItems, setGeocodedItems] = useState<UnifiedMapListing[] | null>(null);
+
+  useEffect(() => {
+    if (!geocodeMissingCities) {
+      return;
+    }
+    let active = true;
+    resolveMissingCityCoordinates(items, citySearchFallback).then((next) => {
+      if (active) setGeocodedItems(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [geocodeMissingCities, items, citySearchFallback]);
+
+  const resolvedItems = useMemo(() => {
+    let base = geocodeMissingCities && geocodedItems ? geocodedItems : items;
+    if (fallbackRadialSearchCoords && searchCoords) {
+      base = applyRadialSearchFallback(base, searchCoords);
+    }
+    if (staggerOverlappingCoords && !geocodeMissingCities) {
+      base = staggerOverlappingCoordinates(base);
+    }
+    return base;
+  }, [
+    geocodeMissingCities,
+    geocodedItems,
+    items,
+    fallbackRadialSearchCoords,
+    searchCoords,
+    staggerOverlappingCoords,
+  ]);
+
+  const resolvedSelectedItem = useMemo(() => {
+    if (!selectedItem) return null;
+    return resolvedItems.find((i) => i.id === selectedItem.id) ?? selectedItem;
+  }, [resolvedItems, selectedItem]);
+
+  const circlesEnabled = showPrivacyCircles ?? privacyMode === 'public';
 
   if (!apiKey) {
     return (
@@ -219,159 +310,205 @@ export default function UnifiedPetMapCanvas({
   }
 
   return (
-    <APIProvider apiKey={apiKey}>
-      <Map
-        defaultCenter={searchCoords || US_CENTER}
-        defaultZoom={searchCoords ? 10 : 4}
-        maxZoom={PRIVACY_MAX_ZOOM}
-        gestureHandling="cooperative"
-        disableDefaultUI={false}
-        streetViewControl={!compactMobile}
-        mapTypeControl={!compactMobile}
-        fullscreenControl={!compactMobile}
-        zoomControl={true}
-        className="w-full h-full"
-      >
-        <MapViewportController
-          items={items}
-          searchCoords={searchCoords}
-          searchRadiusMiles={searchRadiusMiles}
-          selectedItem={selectedItem}
-          highlightedId={highlightedId}
-          onSelectItem={onSelectItem}
-          onGoogleGeocodeReady={onGoogleGeocodeReady}
-        />
+    <div className="relative w-full h-full">
+      <APIProvider apiKey={apiKey}>
+        <Map
+          defaultCenter={searchCoords || US_CENTER}
+          defaultZoom={searchCoords ? 10 : 4}
+          maxZoom={privacyMode === 'public' ? PRIVACY_MAX_ZOOM : undefined}
+          gestureHandling="cooperative"
+          disableDefaultUI={false}
+          streetViewControl={!compactMobile}
+          mapTypeControl={!compactMobile}
+          fullscreenControl={!compactMobile}
+          zoomControl={true}
+          className="w-full h-full"
+        >
+          <MapViewportController
+            items={resolvedItems}
+            searchCoords={searchCoords}
+            searchRadiusMiles={searchRadiusMiles}
+            selectedItem={resolvedSelectedItem}
+            highlightedId={highlightedId}
+            onSelectItem={onSelectItem}
+            onGoogleGeocodeReady={onGoogleGeocodeReady}
+            privacyMode={privacyMode}
+            showPrivacyCircles={circlesEnabled}
+            showAdoptPrivacyCircles={showAdoptPrivacyCircles}
+          />
 
-        {items.map((item) => {
-          if (item.lat === null || item.lng === null) return null;
-          const isSelected = selectedItem?.id === item.id || highlightedId === item.id;
-          const isRoundBadge = item.layer === 'lost' || item.layer === 'sitter';
-          const iconWidth = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 36 : 30;
-          const iconHeight = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 42 : 36;
-          return (
-            <Marker
-              key={item.id}
-              position={{ lat: item.lat, lng: item.lng }}
-              onClick={() => onSelectItem(item)}
-              zIndex={isSelected ? 500 : 10}
-              icon={{
-                url: getMarkerSvgUrl(item.layer, isSelected),
-                scaledSize: (typeof window !== 'undefined' && window.google?.maps?.Size
-                  ? new window.google.maps.Size(iconWidth, iconHeight)
-                  : undefined),
-                anchor: (typeof window !== 'undefined' && window.google?.maps?.Point
-                  ? new window.google.maps.Point(
-                      Math.round(iconWidth / 2),
-                      isRoundBadge ? Math.round(iconHeight / 2) : iconHeight
-                    )
-                  : undefined),
-              }}
-            />
-          );
-        })}
+          {resolvedItems.map((item) => {
+            if (item.lat === null || item.lng === null) return null;
+            const isSelected = resolvedSelectedItem?.id === item.id || highlightedId === item.id;
+            const isRoundBadge = privacyMode === 'public' && (item.layer === 'lost' || item.layer === 'sitter');
+            const iconWidth = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 36 : 30;
+            const iconHeight = isRoundBadge ? (isSelected ? 38 : 32) : isSelected ? 42 : 36;
+            return (
+              <Marker
+                key={item.id}
+                position={{ lat: item.lat, lng: item.lng }}
+                onClick={() => onSelectItem(item)}
+                zIndex={isSelected ? 500 : 10}
+                icon={{
+                  url: getMarkerSvgUrl(item, isSelected, privacyMode),
+                  scaledSize: (typeof window !== 'undefined' && window.google?.maps?.Size
+                    ? new window.google.maps.Size(iconWidth, iconHeight)
+                    : undefined),
+                  anchor: (typeof window !== 'undefined' && window.google?.maps?.Point
+                    ? new window.google.maps.Point(
+                        Math.round(iconWidth / 2),
+                        isRoundBadge ? Math.round(iconHeight / 2) : iconHeight
+                      )
+                    : undefined),
+                }}
+              />
+            );
+          })}
 
-        {selectedItem && selectedItem.lat !== null && selectedItem.lng !== null && (
-          <InfoWindow
-            position={{ lat: selectedItem.lat, lng: selectedItem.lng }}
-            onCloseClick={() => onSelectItem(null)}
-          >
-            <div className="max-w-[230px] p-1 text-left font-sans" data-testid="unified-map-infowindow">
-              {selectedItem.photo && (
-                <img
-                  src={selectedItem.photo}
-                  alt={selectedItem.title}
-                  className="w-full h-24 object-cover rounded-lg mb-2 border border-gray-200"
-                />
-              )}
-              <div className="flex items-center justify-between gap-1.5 mb-1">
-                <span
-                  className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
-                    selectedItem.layer === 'lost'
-                      ? 'bg-red-600'
-                      : selectedItem.layer === 'adopt'
-                      ? 'bg-emerald-600'
-                      : 'bg-blue-600'
-                  }`}
-                >
-                  {selectedItem.layer === 'lost'
-                    ? selectedItem.petType === 'found'
-                      ? 'Found Pet'
-                      : 'Lost Pet'
-                    : selectedItem.layer === 'adopt'
-                    ? 'Adoptable'
-                    : 'ID-checked Sitter'}
-                </span>
-                {selectedItem.distance !== null && (
-                  <span className="text-[10px] font-bold text-[#6E6158]">
-                    ~{selectedItem.distance.toFixed(1)} mi
-                  </span>
+          {resolvedSelectedItem && resolvedSelectedItem.lat !== null && resolvedSelectedItem.lng !== null && (
+            <InfoWindow
+              position={{ lat: resolvedSelectedItem.lat, lng: resolvedSelectedItem.lng }}
+              onCloseClick={() => onSelectItem(null)}
+            >
+              <div className="max-w-[230px] p-1 text-left font-sans" data-testid="unified-map-infowindow">
+                {resolvedSelectedItem.photo && (
+                  <img
+                    src={resolvedSelectedItem.photo}
+                    alt={resolvedSelectedItem.title}
+                    className="w-full h-24 object-cover rounded-lg mb-2 border border-gray-200"
+                  />
                 )}
-              </div>
-
-              <h4 className="font-extrabold text-sm text-[#191919] truncate">{selectedItem.title}</h4>
-              <p className="text-[11px] text-[#5B4F45] flex items-center gap-1 mt-0.5 truncate">
-                <MapPin className="w-3 h-3 text-[#8B5E3C] shrink-0" />
-                <span>{selectedItem.city}</span>
-              </p>
-
-              {(selectedItem.layer === 'sitter' || selectedItem.layer === 'lost') && (
-                <p className="text-[10px] text-[#7A6B5E] mt-0.5">
-                  Approximate area (~0.5 mi radius shown)
-                </p>
-              )}
-
-              {selectedItem.layer === 'adopt' && (
-                <div className="mt-1 space-y-0.5 text-[10px] text-[#5B4F45]">
-                  {selectedItem.shelterName && (
-                    <p className="font-bold text-[#8B5E3C] flex items-center gap-1 truncate">
-                      <Building2 className="w-3 h-3 shrink-0" /> {selectedItem.shelterName}
-                    </p>
-                  )}
-                  {selectedItem.source === 'rescuegroups' && (
-                    <p className="text-[10px] font-semibold text-amber-800">
-                      via RescueGroups Partner
-                    </p>
-                  )}
-                  <p className="text-[#7A6B5E]">{formatUpdatedAgo(selectedItem.updatedAt)}</p>
-                  {selectedItem.trackerImageUrl && (
-                    <img src={selectedItem.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
+                <div className="flex items-center justify-between gap-1.5 mb-1">
+                  <span
+                    className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
+                      resolvedSelectedItem.badgeClassName
+                        ? resolvedSelectedItem.badgeClassName
+                        : resolvedSelectedItem.layer === 'lost'
+                        ? resolvedSelectedItem.status === 'resolved'
+                          ? 'bg-emerald-600'
+                          : resolvedSelectedItem.petType === 'found'
+                          ? 'bg-blue-600'
+                          : 'bg-red-600'
+                        : resolvedSelectedItem.layer === 'adopt'
+                        ? 'bg-emerald-600'
+                        : 'bg-blue-600'
+                    }`}
+                  >
+                    {resolvedSelectedItem.badgeText ??
+                      (resolvedSelectedItem.layer === 'lost'
+                        ? resolvedSelectedItem.status === 'resolved'
+                          ? 'Resolved'
+                          : resolvedSelectedItem.petType === 'found'
+                          ? 'Found Pet'
+                          : 'Lost Pet'
+                        : resolvedSelectedItem.layer === 'adopt'
+                        ? 'Adoptable'
+                        : 'ID-checked Sitter')}
+                  </span>
+                  {resolvedSelectedItem.distance !== null && (
+                    <span className="text-[10px] font-bold text-[#6E6158]">
+                      ~{resolvedSelectedItem.distance.toFixed(1)} mi
+                    </span>
                   )}
                 </div>
-              )}
 
-              {selectedItem.layer === 'sitter' && selectedItem.isIdChecked && (
-                <p className="text-[10px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-                  <ShieldCheck className="w-3 h-3 shrink-0" /> ID-checked
-                </p>
-              )}
+                <h4 className="font-extrabold text-sm text-[#191919] truncate">{resolvedSelectedItem.title}</h4>
+                {resolvedSelectedItem.subtitle && (
+                  <p className="text-[11px] text-[#6E6158] truncate">{resolvedSelectedItem.subtitle}</p>
+                )}
+                {resolvedSelectedItem.city && (
+                  <p className="text-[11px] text-[#5B4F45] flex items-center gap-1 mt-0.5 truncate">
+                    <MapPin className="w-3 h-3 text-[#8B5E3C] shrink-0" />
+                    <span>{resolvedSelectedItem.city}</span>
+                  </p>
+                )}
 
-              <div className="mt-2.5">
-                {selectedItem.externalHref ? (
-                  <a
-                    href={selectedItem.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="unified-map-infowindow-cta"
-                    className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg no-underline transition-colors"
-                  >
-                    <span>{selectedItem.actionLabel}</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                ) : (
-                  <Link
-                    href={selectedItem.href}
-                    data-testid="unified-map-infowindow-cta"
-                    className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg no-underline transition-colors"
-                  >
-                    <span>{selectedItem.actionLabel}</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </Link>
+                {privacyMode === 'public' &&
+                  (resolvedSelectedItem.layer === 'sitter' || resolvedSelectedItem.layer === 'lost') && (
+                    <p className="text-[10px] text-[#7A6B5E] mt-0.5">
+                      Approximate area (~0.5 mi radius shown)
+                    </p>
+                  )}
+
+                {resolvedSelectedItem.layer === 'adopt' && (
+                  <div className="mt-1 space-y-0.5 text-[10px] text-[#5B4F45]">
+                    {resolvedSelectedItem.shelterName && (
+                      <p className="font-bold text-[#8B5E3C] flex items-center gap-1 truncate">
+                        <Building2 className="w-3 h-3 shrink-0" /> {resolvedSelectedItem.shelterName}
+                      </p>
+                    )}
+                    {resolvedSelectedItem.source === 'rescuegroups' && (
+                      <p className="text-[10px] font-semibold text-amber-800">
+                        via RescueGroups Partner
+                      </p>
+                    )}
+                    <p className="text-[#7A6B5E]">{formatUpdatedAgo(resolvedSelectedItem.updatedAt)}</p>
+                    {resolvedSelectedItem.trackerImageUrl && (
+                      <img src={resolvedSelectedItem.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
+                    )}
+                  </div>
+                )}
+
+                {resolvedSelectedItem.layer === 'sitter' && resolvedSelectedItem.isIdChecked && (
+                  <p className="text-[10px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
+                    <ShieldCheck className="w-3 h-3 shrink-0" /> ID-checked
+                  </p>
+                )}
+
+                {resolvedSelectedItem.actionLabel && (
+                  <div className="mt-2.5">
+                    {onActionItem ? (
+                      <button
+                        type="button"
+                        onClick={() => onActionItem(resolvedSelectedItem)}
+                        data-testid="unified-map-infowindow-cta"
+                        className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg border-none cursor-pointer transition-colors"
+                      >
+                        <span>{resolvedSelectedItem.actionLabel}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    ) : resolvedSelectedItem.externalHref ? (
+                      <a
+                        href={resolvedSelectedItem.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="unified-map-infowindow-cta"
+                        className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg no-underline transition-colors"
+                      >
+                        <span>{resolvedSelectedItem.actionLabel}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : (
+                      <Link
+                        href={resolvedSelectedItem.href}
+                        data-testid="unified-map-infowindow-cta"
+                        className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg no-underline transition-colors"
+                      >
+                        <span>{resolvedSelectedItem.actionLabel}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    )}
+                  </div>
                 )}
               </div>
+            </InfoWindow>
+          )}
+        </Map>
+      </APIProvider>
+
+      {legendItems && legendItems.length > 0 && (
+        <div
+          data-testid="unified-map-legend"
+          className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-3 py-2 rounded-xl border border-gray-200 shadow-md z-10 flex items-center gap-3 text-[11px] font-bold text-[#4A3E3D] pointer-events-auto"
+        >
+          {legendItems.map((leg) => (
+            <div key={leg.label} className="flex items-center gap-1.5">
+              <span className={`w-2.5 h-2.5 rounded-full inline-block shadow-xs ${leg.dotClassName}`} />
+              <span>{leg.label}</span>
             </div>
-          </InfoWindow>
-        )}
-      </Map>
-    </APIProvider>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

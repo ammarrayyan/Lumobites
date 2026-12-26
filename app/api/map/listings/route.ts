@@ -50,6 +50,10 @@ export interface UnifiedMapListing {
   blockedDates?: string[];
   isIdChecked?: boolean;
   dateLostFound?: string | null;
+  // Optional presentation overrides for migrated page maps
+  pinColor?: string;
+  badgeText?: string;
+  badgeClassName?: string;
 }
 
 const MAX_AUTO_WIDEN_MILES = 100;
