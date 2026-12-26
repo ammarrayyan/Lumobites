@@ -246,11 +246,18 @@ export default function UnifiedPetMap({
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
   const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
 
-  // RescueGroups items exist ONLY while the Adopt layer is active; All/Lost/Sitters see baseItems only
-  const rawItems = useMemo(
-    () => (activeLayer === 'adopt' ? [...baseItems, ...rgItems] : baseItems),
-    [activeLayer, baseItems, rgItems]
-  );
+  // RescueGroups items exist ONLY while the Adopt layer is active; All/Lost/Sitters see baseItems only.
+  // Dedupe defensively by ID across baseItems + rgItems so no card or marker can repeat.
+  const rawItems = useMemo(() => {
+    const merged = activeLayer === 'adopt' ? [...baseItems, ...rgItems] : baseItems;
+    const seen = new Map<string, UnifiedMapListing>();
+    for (const item of merged) {
+      if (item && item.id && !seen.has(item.id)) {
+        seen.set(item.id, item);
+      }
+    }
+    return Array.from(seen.values());
+  }, [activeLayer, baseItems, rgItems]);
 
   const baseItemsRef = useRef<UnifiedMapListing[]>(baseItems);
   useEffect(() => {
@@ -277,6 +284,7 @@ export default function UnifiedPetMap({
     autoWiden: boolean;
   } | null>(null);
   const baseMetaRef = useRef<{ appliedRadius: number; widenedFrom: number | null } | null>(null);
+  const baseLocationKeyRef = useRef<string | null>(null);
   const rgCacheRef = useRef<
     Map<
       string,
@@ -456,8 +464,10 @@ export default function UnifiedPetMap({
         radius: r,
         autoWiden: opts.autoWiden !== false,
       };
+      const locationKey = `${queryObj.lat != null ? queryObj.lat.toFixed(3) : 'none'}|${queryObj.lng != null ? queryObj.lng.toFixed(3) : 'none'}|${qTrim.toLowerCase()}|${r}`;
+      const isNewLocationOrRadius = baseLocationKeyRef.current !== locationKey;
       lastQueryRef.current = queryObj;
-      if (!wantRg || !baseQueryRef.current) {
+      if (!wantRg || !baseQueryRef.current || isNewLocationOrRadius) {
         baseQueryRef.current = queryObj;
       }
 
@@ -518,8 +528,10 @@ export default function UnifiedPetMap({
             };
             rgCacheRef.current.set(requestedKey, entry);
             rgCacheRef.current.set(resolvedKey, entry);
-            if (baseItemsRef.current.length === 0) {
+            if (baseItemsRef.current.length === 0 || isNewLocationOrRadius) {
               setBaseItems(nonRg);
+              baseLocationKeyRef.current = locationKey;
+              baseQueryRef.current = { ...queryObj, radius: fetchedRadius };
               baseMetaRef.current = {
                 appliedRadius: fetchedRadius,
                 widenedFrom: data.widenedFrom ?? null,
@@ -529,6 +541,7 @@ export default function UnifiedPetMap({
             setRgItems(rgOnly);
           } else {
             setBaseItems(nonRg);
+            baseLocationKeyRef.current = locationKey;
             baseMetaRef.current = {
               appliedRadius: fetchedRadius,
               widenedFrom: data.widenedFrom ?? null,

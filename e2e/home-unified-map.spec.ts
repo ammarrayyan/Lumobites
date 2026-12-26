@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { bypassTerms, injectAuthSession, TEST_USER_EMAIL } from './helpers/auth';
+import { dedupeUnifiedListings, groupOverlappingMapSpots, staggerOverlappingCoordinates } from '../lib/mapUtils';
 
 const ARTIFACT_DIR =
   'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa';
@@ -1461,5 +1462,166 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await bookingForm.getByRole('button', { name: 'Send Booking Request' }).click();
     await expect(page.getByText('Monthly Booking Limit Reached')).toBeVisible({ timeout: 8000 });
     await expect(page.locator('a[href="/account"]:has-text("Upgrade to Membership")')).toBeVisible();
+  });
+
+  test('Adopt deduplication: collapses duplicate RescueGroups shelter clones and repeated IDs across filter/city changes', async ({
+    page,
+  }) => {
+    const baseItem = {
+      layer: 'adopt' as const,
+      species: 'cat',
+      breed: 'Mixed',
+      subtitle: 'Mixed',
+      age: 'Baby',
+      size: 'Small',
+      sex: 'Male',
+      status: 'available',
+      city: 'Louisville, KY',
+      lat: 38.25,
+      lng: -85.75,
+      distance: 2.0,
+      photo: '',
+      href: 'https://www.rescuegroups.org',
+      externalHref: true,
+      actionLabel: 'Meet this pet',
+      isApproximateLocation: true,
+      shelterId: '7594',
+      shelterName: 'Derby Rescue',
+      source: 'rescuegroups' as const,
+      descriptionSummary: 'Bleu and his sister Berry were rescued from a crowded shelter.',
+    };
+
+    const deduped = dedupeUnifiedListings([
+      { ...baseItem, id: 'rg-22988807', title: 'Bleu', updatedAt: '2026-12-01T10:00:00.000Z' },
+      { ...baseItem, id: 'rg-22999050', title: 'Bleu', updatedAt: '2026-12-20T10:00:00.000Z' },
+      { ...baseItem, id: 'rg-22999050', title: 'Bleu', updatedAt: '2026-12-19T10:00:00.000Z' },
+      {
+        ...baseItem,
+        id: 'rg-other-shelter',
+        title: 'Bleu',
+        shelterId: '9999',
+        shelterName: 'Other Rescue',
+        updatedAt: '2026-12-15T10:00:00.000Z',
+      },
+    ]);
+    expect(deduped).toHaveLength(2);
+    expect(deduped[0].id).toBe('rg-22999050');
+    expect(deduped[1].id).toBe('rg-other-shelter');
+
+    const spots = groupOverlappingMapSpots(
+      staggerOverlappingCoordinates([deduped[0], deduped[0], deduped[1]]),
+      10
+    );
+    expect(spots.reduce((sum, s) => sum + s.items.length, 0)).toBe(2);
+
+    await bypassTerms(page);
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('40202')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ lat: 38.2527, lng: -85.7585, city: 'Louisville', state: 'KY' }),
+        });
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ lat: 38.0406, lng: -84.5037, city: 'Lexington', state: 'KY' }),
+        });
+      }
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const url = new URL(route.request().url());
+      const q = url.searchParams.get('q') || '';
+      const includeRg = url.searchParams.get('include_rg') === '1';
+      if (q.includes('40202')) {
+        const items = includeRg
+          ? [
+              {
+                id: 'adopt-local-louisville',
+                layer: 'adopt',
+                title: 'Louisville Local Pet',
+                subtitle: 'Beagle • Local Shelter',
+                species: 'dog',
+                status: 'available',
+                city: 'Louisville, KY',
+                lat: 38.252,
+                lng: -85.755,
+                distance: 1.0,
+                photo: '',
+                href: '/adoption/messages/1',
+                actionLabel: 'Ask About Louisville Local Pet',
+                updatedAt: '2026-12-20T10:00:00.000Z',
+                isApproximateLocation: true,
+                shelterId: 'sh-lou',
+                shelterName: 'Louisville Shelter',
+                source: 'lumo_bites',
+              },
+              deduped[0],
+            ]
+          : [];
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            requiresLocation: false,
+            appliedRadius: 25,
+            widenedFrom: null,
+            rescueGroupsLoaded: includeRg,
+            items,
+            counts: { lost: 0, adopt: items.length, sitter: 0, total: items.length },
+          }),
+        });
+      } else {
+        const items = [
+          {
+            id: 'adopt-local-lex',
+            layer: 'adopt',
+            title: 'Lexington Local Pet',
+            subtitle: 'Lab • Lex Shelter',
+            species: 'dog',
+            status: 'available',
+            city: 'Lexington, KY',
+            lat: 38.041,
+            lng: -84.504,
+            distance: 1.1,
+            photo: '',
+            href: '/adoption/messages/2',
+            actionLabel: 'Ask About Lexington Local Pet',
+            updatedAt: '2026-12-20T10:00:00.000Z',
+            isApproximateLocation: true,
+            shelterId: 'sh-lex',
+            shelterName: 'Lexington Shelter',
+            source: 'lumo_bites',
+          },
+        ];
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            requiresLocation: false,
+            appliedRadius: 25,
+            widenedFrom: null,
+            rescueGroupsLoaded: includeRg,
+            items,
+            counts: { lost: 0, adopt: items.length, sitter: 0, total: items.length },
+          }),
+        });
+      }
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/?layer=adopt');
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
+    await expect(page.getByTestId('unified-map-card-rg-22999050')).toHaveCount(1);
+    await expect(page.getByTestId('unified-map-card-adopt-local-louisville')).toHaveCount(1);
+
+    await page.getByTestId('unified-map-location-input').fill('40507');
+    await page.getByTestId('unified-map-search-btn').click();
+    await expect(page.getByTestId('unified-map-card-adopt-local-lex')).toHaveCount(1);
+    await expect(page.getByTestId('unified-map-card-adopt-local-louisville')).toHaveCount(0);
   });
 });

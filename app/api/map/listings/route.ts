@@ -6,6 +6,7 @@ import {
   roundPrivacyDistanceMiles,
   sanitizePublicCity,
 } from '@/lib/mapPrivacy';
+import { dedupeUnifiedListings } from '@/lib/mapUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -457,16 +458,7 @@ async function fetchRescueGroupsWithinRadius(
       )
     );
 
-    const deduped = new Map<string, UnifiedMapListing>();
-    for (const list of batchResults) {
-      for (const item of list) {
-        if (!deduped.has(item.id)) {
-          deduped.set(item.id, item);
-        }
-      }
-    }
-
-    const results = Array.from(deduped.values()).sort(
+    const results = dedupeUnifiedListings(batchResults.flat()).sort(
       (a, b) => (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY)
     );
 
@@ -777,11 +769,13 @@ export async function GET(request: NextRequest) {
 
         appliedRadius = step;
         if (i > 0) widenedFrom = requestedRadius;
-        filteredItems = withinStep.map((item) => {
-          const copy = { ...item };
-          delete (copy as { _rawDist?: number | null })._rawDist;
-          return copy;
-        });
+        filteredItems = dedupeUnifiedListings(
+          withinStep.map((item) => {
+            const copy = { ...item };
+            delete (copy as { _rawDist?: number | null })._rawDist;
+            return copy;
+          })
+        );
         const foundMatch = includeRescueGroups
           ? filteredItems.some(hasMatchingAdoptForWiden)
           : filteredItems.length > 0;
@@ -792,11 +786,14 @@ export async function GET(request: NextRequest) {
       const rgPets = includeRescueGroups && !noLocationYet
         ? await fetchRescueGroupsWithinRadius(null, null, q, requestedRadius, rgFilters)
         : [];
-      filteredItems = [...allCandidates.map((item) => {
-        const copy = { ...item };
-        delete (copy as { _rawDist?: number | null })._rawDist;
-        return copy;
-      }), ...rgPets];
+      filteredItems = dedupeUnifiedListings([
+        ...allCandidates.map((item) => {
+          const copy = { ...item };
+          delete (copy as { _rawDist?: number | null })._rawDist;
+          return copy;
+        }),
+        ...rgPets,
+      ]);
     }
 
     const counts = {

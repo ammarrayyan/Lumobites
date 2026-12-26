@@ -1,27 +1,99 @@
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
 /**
+ * Deduplicates map listings by `id` across batches/caches and collapses duplicate
+ * RescueGroups re-uploads of the exact same animal at the same shelter (keeping
+ * the most recently updated listing).
+ */
+export function dedupeUnifiedListings<T extends UnifiedMapListing>(items: T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const item of items) {
+    if (!item || !item.id) continue;
+    const prev = byId.get(item.id);
+    if (!prev) {
+      byId.set(item.id, item);
+    } else {
+      const prevTs = prev.updatedAt ? Date.parse(prev.updatedAt) : 0;
+      const nextTs = item.updatedAt ? Date.parse(item.updatedAt) : 0;
+      if (nextTs > prevTs) {
+        byId.set(item.id, item);
+      }
+    }
+  }
+
+  const out: T[] = [];
+  const rgByAnimalSig = new Map<string, number>();
+
+  for (const item of byId.values()) {
+    if (item.source === 'rescuegroups') {
+      const shelterKey = (item.shelterId || item.shelterName || '').trim().toLowerCase();
+      const nameKey = (item.title || '').trim().toLowerCase();
+      if (shelterKey && nameKey && nameKey !== 'adoptable pet') {
+        const descKey = (item.descriptionSummary || '').replace(/\s+/g, ' ').trim().slice(0, 80).toLowerCase();
+        const sig = [
+          shelterKey,
+          nameKey,
+          (item.species || '').trim().toLowerCase(),
+          (item.breed || item.subtitle || '').trim().toLowerCase(),
+          (item.age || '').trim().toLowerCase(),
+          (item.sex || '').trim().toLowerCase(),
+          descKey,
+        ].join('|');
+
+        const existingIdx = rgByAnimalSig.get(sig);
+        if (existingIdx !== undefined) {
+          const existing = out[existingIdx];
+          const prevTs = existing.updatedAt ? Date.parse(existing.updatedAt) : 0;
+          const nextTs = item.updatedAt ? Date.parse(item.updatedAt) : 0;
+          if (nextTs > prevTs) {
+            out[existingIdx] = item;
+          }
+          continue;
+        }
+        rgByAnimalSig.set(sig, out.length);
+      }
+    }
+    out.push(item);
+  }
+
+  return out;
+}
+
+/**
  * Computes staggered golden-angle spiral coordinates when multiple listings share identical
  * shelter or neighborhood coordinates so co-located pins spread within ~0.35 miles without wrapping.
  */
 export function staggerOverlappingCoordinates(items: UnifiedMapListing[]): UnifiedMapListing[] {
-  const seen = new Map<string, number>();
-  return items.map((item) => {
-    if (item.lat === null || item.lng === null) return item;
+  const seenCoords = new Map<string, number>();
+  const seenIds = new Set<string>();
+  const out: UnifiedMapListing[] = [];
+
+  for (const item of items) {
+    if (seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    if (item.lat === null || item.lng === null) {
+      out.push(item);
+      continue;
+    }
     const key = `${item.lat.toFixed(4)},${item.lng.toFixed(4)}`;
-    const count = seen.get(key) ?? 0;
-    seen.set(key, count + 1);
-    if (count === 0) return item;
+    const count = seenCoords.get(key) ?? 0;
+    seenCoords.set(key, count + 1);
+    if (count === 0) {
+      out.push(item);
+      continue;
+    }
     // Golden-angle spiral (~137.508 deg) capped inside ~0.35 miles so 25+ pets never wrap onto pin #1
     const angle = count * 2.39996323;
     const radiusDeg = Math.min(0.005, 0.0018 * Math.sqrt(count));
     const cosLat = Math.max(0.2, Math.cos((item.lat * Math.PI) / 180));
-    return {
+    out.push({
       ...item,
       lat: Number((item.lat + radiusDeg * Math.sin(angle)).toFixed(5)),
       lng: Number((item.lng + (radiusDeg * Math.cos(angle)) / cosLat).toFixed(5)),
-    };
-  });
+    });
+  }
+
+  return out;
 }
 
 export interface MapSpotGroup {
@@ -51,10 +123,12 @@ export function groupOverlappingMapSpots(
   thresholdPx: number = 22
 ): MapSpotGroup[] {
   const groups: Array<MapSpotGroup & { px: number; py: number; bucket: string }> = [];
+  const seenIds = new Set<string>();
   const threshSq = thresholdPx * thresholdPx;
 
   for (const item of items) {
-    if (item.lat === null || item.lng === null) continue;
+    if (item.lat === null || item.lng === null || seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
     const { x, y } = latLngToWorldPixels(item.lat, item.lng, zoom);
     const bucket = `${item.layer}|${item.pinColor || ''}|${item.source === 'rescuegroups' ? 'rg' : 'local'}`;
 
