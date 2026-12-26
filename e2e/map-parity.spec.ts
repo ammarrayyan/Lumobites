@@ -208,4 +208,95 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('/adoption parity: Show/Hide Map toggle, local & RescueGroups legend, city-only geocoding, and 1440x900 / 390x844 layouts', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    let geocodeRequests = 0;
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      geocodeRequests += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585 }),
+      });
+    });
+
+    await page.route('**/api/adoption/pets**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          pets: [
+            {
+              id: 'ad-1',
+              name: 'Sunny',
+              species: 'dog',
+              breed: 'Golden Mix',
+              age: 'young',
+              size: 'medium',
+              sex: 'Female',
+              shelter_name: 'Riverfront Animal Shelter',
+              city: 'Louisville, KY',
+              latitude: 38.258,
+              longitude: -85.749,
+              source: 'lumo_bites',
+              updated_at: '2026-12-20T12:00:00.000Z',
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route('**/api/rescuegroups**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          pets: [
+            {
+              id: 'rg-1',
+              name: 'Biscuit',
+              species: 'dog',
+              breed: 'Terrier Mix',
+              age: 'adult',
+              size: 'small',
+              sex: 'Male',
+              shelter_name: 'Bluegrass Rescue',
+              city: 'Louisville, KY',
+              source: 'rescuegroups',
+              url: 'https://www.rescuegroups.org',
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/adoption');
+    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
+    await expect(page.getByText('Lumo Bites Local')).toBeVisible();
+    await expect(page.getByText('RescueGroups', { exact: true }).first()).toBeVisible();
+    await expect.poll(() => geocodeRequests).toBeGreaterThanOrEqual(1);
+
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_adoption_1440x900.png` });
+
+    // Hide/Show Map toggle parity
+    await page.getByRole('button', { name: /Hide Map/i }).click();
+    await expect(page.getByTestId('adoption-map-container')).toBeHidden();
+    await page.getByRole('button', { name: /Show Map/i }).click();
+    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('adoption-map-container')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_adoption_390x844.png` });
+
+    expect(pageErrors).toEqual([]);
+  });
 });

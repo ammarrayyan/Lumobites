@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -14,11 +14,12 @@ import AiLimitModal from '@/components/AiLimitModal';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import MobileFloatingAction from '@/components/MobileFloatingAction';
 import { useScrollLock } from '@/lib/useScrollLock';
+import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
 const PartnerReviewsListModal = dynamic(() => import('@/components/PartnerReviewsListModal'), { ssr: false });
 const PartnerReviewModal = dynamic(() => import('@/components/PartnerReviewModal'), { ssr: false });
 
-const AdoptionPetsMap = dynamic(() => import('@/components/AdoptionPetsMap'), {
+const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
   ssr: false,
   loading: () => (
     <div className="w-full h-80 rounded-2xl bg-[#FAF6F4] border border-[#E8DDD4] animate-pulse flex flex-col items-center justify-center gap-2 text-[#8B5E3C]">
@@ -51,6 +52,11 @@ interface PetListing {
   source: 'lumo_bites' | 'rescuegroups';
   tracker_image_url?: string;
   status?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  lat?: number | null;
+  lng?: number | null;
+  updated_at?: string | null;
 }
 
 function AdoptionContent() {
@@ -82,6 +88,7 @@ function AdoptionContent() {
 
   // Inline Map & Location Autocomplete State
   const [showMap, setShowMap] = useState(true);
+  const [hasShownMap, setHasShownMap] = useState(true);
   const [cityOptions, setCityOptions] = useState<string[]>([]);
   const [showCityOptions, setShowCityOptions] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
@@ -1045,7 +1052,11 @@ function AdoptionContent() {
         <div className="flex items-center justify-between flex-wrap gap-3 pb-2 border-b border-[#E8DDD4]">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setShowMap(!showMap)}
+              onClick={() => {
+                const next = !showMap;
+                if (next) setHasShownMap(true);
+                setShowMap(next);
+              }}
               className="bg-white hover:bg-[#F5EDE4] text-[#8B5E3C] border border-[#E8DDD4] font-extrabold px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs"
             >
               <MapIcon className="w-4 h-4 text-[#8B5E3C]" />
@@ -1065,8 +1076,8 @@ function AdoptionContent() {
         </div>
 
         {/* INLINE EXPANDABLE MAP SECTION */}
-        {showMap && !loading && (
-          <section className="space-y-3 bg-white p-4 rounded-3xl border border-[#E8DDD4] shadow-2xs mb-6">
+        {(showMap || hasShownMap) && !loading && (
+          <section className={showMap ? 'space-y-3 bg-white p-4 rounded-3xl border border-[#E8DDD4] shadow-2xs mb-6' : 'hidden'}>
             <div className="flex items-center justify-between px-1">
               <h3 className="text-sm font-black text-gray-900 flex items-center gap-1.5">
                 <MapPin className="w-4 h-4 text-[#8B5E3C]" /> Pet Locations Map
@@ -1080,9 +1091,11 @@ function AdoptionContent() {
                 </div>
               </div>
             </div>
-            <div className="h-[440px] w-full">
-              <AdoptionPetsMap 
-                key={`${species}-${age}-${size}-${debouncedCitySearch}`}
+            <div
+              data-testid="adoption-map-container"
+              className="h-[440px] w-full rounded-3xl overflow-hidden border border-[#E8DDD4] shadow-xs"
+            >
+              <AdoptionUnifiedMapWrapper
                 pets={[...localPets, ...rescueGroupsPets]}
                 citySearch={citySearch}
               />
@@ -2046,5 +2059,68 @@ export default function AdoptionPage() {
     <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs text-[#8B5E3C] font-bold">Loading Adoption Portal…</div>}>
       <AdoptionContent />
     </Suspense>
+  );
+}
+
+function AdoptionUnifiedMapWrapper({
+  pets,
+  citySearch,
+}: {
+  pets: PetListing[];
+  citySearch?: string;
+}) {
+  const [selectedItem, setSelectedItem] = useState<UnifiedMapListing | null>(null);
+
+  const mapItems = useMemo<UnifiedMapListing[]>(
+    () =>
+      pets.map((pet) => {
+        const isLocal = pet.source === 'lumo_bites';
+        const rawLat = pet.latitude ?? pet.lat ?? null;
+        const rawLng = pet.longitude ?? pet.lng ?? null;
+        return {
+          id: pet.id,
+          layer: 'adopt',
+          title: pet.name,
+          subtitle: `${pet.breed} • ${pet.sex || 'Unknown'}`,
+          species: pet.species,
+          status: pet.status || 'available',
+          pinColor: isLocal ? '#8B5E3C' : '#D97706',
+          badgeText: isLocal ? 'Local Shelter' : 'RescueGroups Partner',
+          badgeClassName: isLocal ? 'bg-[#8B5E3C]' : 'bg-amber-600',
+          city: pet.city || '',
+          lat: typeof rawLat === 'number' ? rawLat : rawLat ? Number(rawLat) : null,
+          lng: typeof rawLng === 'number' ? rawLng : rawLng ? Number(rawLng) : null,
+          distance: null,
+          photo: (pet.photo_urls && pet.photo_urls[0]) || pet.photo || '',
+          href: isLocal ? `/adoption/messages/${pet.id}` : pet.url || 'https://www.rescuegroups.org',
+          externalHref: !isLocal,
+          actionLabel: isLocal ? 'Ask About Pet' : 'Full Listing',
+          updatedAt: pet.updated_at || null,
+          isApproximateLocation: false,
+          shelterName: pet.shelter_name,
+          shelterId: pet.shelter_id,
+          source: pet.source,
+          trackerImageUrl: pet.tracker_image_url,
+          age: pet.age,
+          size: pet.size,
+          sex: pet.sex,
+        };
+      }),
+    [pets]
+  );
+
+  return (
+    <UnifiedPetMapCanvas
+      items={mapItems}
+      searchCoords={null}
+      searchRadiusMiles={0}
+      selectedItem={selectedItem}
+      highlightedId={null}
+      onSelectItem={setSelectedItem}
+      showAdoptPrivacyCircles={false}
+      geocodeMissingCities={true}
+      citySearchFallback={citySearch}
+      staggerOverlappingCoords={true}
+    />
   );
 }
