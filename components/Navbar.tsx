@@ -517,11 +517,11 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                     >
                       {[
                         { href: '/scan', label: 'Food Scan' },
-                        { href: '/lost-pets', label: 'Lost & Found Pets' },
-                        { href: '/adoption', label: 'Adopt a Pet' },
-                        { href: '/petsitting', label: 'Pet Sitters' },
+                        { href: '/?layer=lost', label: 'Lost & Found Map' },
+                        { href: '/?layer=adopt', label: 'Adopt a Pet' },
+                        { href: '/?layer=sitter', label: 'Pet Sitters Map' },
                         { href: '/supplies', label: 'Pet Supplies' },
-                        { href: '/adoption/shelter', label: 'Partner Portal' },
+                        { href: '/adoption/shelter', label: 'Partner Shelter' },
                         { href: '/contact', label: 'Help & Support' },
                       ].map((item) => (
                         <Link
@@ -854,10 +854,10 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
               Pet Sitting
             </Link>
 
-            {/* Adoption (mobile) */}
-            <Link href="/adoption" onClick={() => setIsOpen(false)} className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center gap-2 text-decoration-none">
+            {/* Adoption on Map (mobile) */}
+            <Link href="/?layer=adopt" onClick={() => setIsOpen(false)} className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center gap-2 text-decoration-none">
               <Footprints className="w-4 h-4 inline-block align-middle text-[#8B5E3C]" />
-              Adoption
+              Adopt a Pet
             </Link>
 
             <Link 
@@ -892,14 +892,14 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
               Pet Supplies
             </Link>
 
-            {/* Partner Portal (mobile) */}
+            {/* Partner Shelter (mobile) */}
             <Link 
               href="/adoption/shelter" 
               className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center animate-fade-in text-decoration-none"
               onClick={() => setIsOpen(false)}
             >
               <Building2 className="w-4 h-4 inline-block mr-2.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-              Partner Portal
+              Partner Shelter
             </Link>
 
             {/* Help & Support (mobile) */}

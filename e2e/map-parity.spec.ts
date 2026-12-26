@@ -133,25 +133,21 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/admin');
     await page.getByRole('button', { name: /Sitter Management/i }).first().click();
-    await expect(page.getByText('Showing 2 of 2 sitters with saved location data')).toBeVisible();
-    const mapWrap = page.getByTestId('admin-sitter-map-container');
-    await expect(mapWrap).toBeVisible();
-    const legend = mapWrap.getByTestId('unified-map-legend');
-    await expect(legend).toContainText('Sitters');
-    await expect(legend).not.toContainText('Vet Boarding');
-    await expect(legend).not.toContainText('Pet Daycare');
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_admin_sitters_1440x900.png` });
+    await expect(page.getByText(/Showing \d+ of 2 sitters/i)).toBeVisible();
+    await page.getByRole('button', { name: /^all$/i }).click();
+    await expect(page.getByText('Showing 2 of 2 sitters (2 with saved location data)')).toBeVisible();
+    await expect(page.getByTestId('admin-sitter-map-container')).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_admin_1440x900.png` });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await mapWrap.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_admin_sitters_390x844.png` });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_admin_390x844.png` });
 
     expect(pageErrors).toEqual([]);
   });
 
-  test('/lost-pets parity: preserves lost/found/resolved colors, radius ring toggle, InfoWindow link /lost-pets/[id], and mobile/desktop layouts', async ({
+  test('/lost-pets action page: no map, Browse on Map links to /?layer=lost, ?action=report banner, and Milo/Luna cards render cleanly', async ({
     page,
   }) => {
     await bypassTerms(page);
@@ -194,162 +190,73 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/lost-pets');
-    await expect(page.getByTestId('lost-pets-map-container')).toBeVisible();
+    await page.goto('/lost-pets?action=report');
+    await expect(page.getByTestId('lost-pets-map-container')).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-stage')).toHaveCount(0);
+    await expect(page.getByTestId('lost-pets-top-report-flow')).toBeVisible();
+    await expect(page.getByTestId('lost-pets-browse-map-btn')).toHaveAttribute('href', '/?layer=lost');
     await expect(page.getByText('Milo')).toBeVisible();
     await expect(page.getByText('Luna')).toBeVisible();
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_lost_pets_1440x900.png` });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_lost_pets_1440x900.png` });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId('lost-pets-map-container')).toBeVisible();
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_lost_pets_390x844.png` });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_lost_pets_390x844.png` });
 
     expect(pageErrors).toEqual([]);
   });
 
-  test('/adoption parity: UnifiedPetMap Adopt-locked, Show/Hide Map toggle, local & RescueGroups legend, shelter reviews, filter sync, and 1440x900 / 390x844 layouts', async ({
+  test('/adoption action page: no map, Browse on Map -> /?layer=adopt, AI matchers, Partner Shelter link, and ?pet= deep link', async ({
     page,
   }) => {
     await bypassTerms(page);
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.route('**/api/petsitting/geocode**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ lat: 38.2527, lng: -85.7585 }),
-      });
-    });
-
-    await page.route('**/api/adoption/shelter-reviews**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ reviews: [], averageRating: 4.9, totalReviews: 3 }),
-      });
-    });
-
-    const localPet = {
-      id: 'adopt-ad-1',
-      layer: 'adopt',
-      title: 'Sunny',
-      subtitle: 'Golden Mix • Riverfront Animal Shelter',
-      species: 'dog',
-      breed: 'Golden Mix',
-      age: 'young',
-      size: 'medium',
-      sex: 'Female',
-      status: 'available',
-      shelterId: 'sh-1',
-      shelterName: 'Riverfront Animal Shelter',
-      avgRating: 4.9,
-      reviewCount: 3,
-      city: 'Louisville, KY',
-      lat: 38.258,
-      lng: -85.749,
-      distance: 1.1,
-      photo: '',
-      photoUrls: [],
-      href: '/adoption/messages/ad-1',
-      actionLabel: 'Meet this pet',
-      source: 'lumo_bites',
-      updatedAt: '2026-12-20T12:00:00.000Z',
-      isApproximateLocation: true,
-    };
-    const rgPet = {
-      id: 'rg-1',
-      layer: 'adopt',
-      title: 'Biscuit',
-      subtitle: 'Terrier Mix',
-      species: 'dog',
-      breed: 'Terrier Mix',
-      age: 'adult',
-      size: 'small',
-      sex: 'Male',
-      status: 'available',
-      shelterName: 'Bluegrass Rescue',
-      city: 'Louisville, KY',
-      lat: 38.251,
-      lng: -85.762,
-      distance: 1.8,
-      photo: '',
-      photoUrls: [],
-      source: 'rescuegroups',
-      href: 'https://www.rescuegroups.org',
-      externalHref: true,
-      actionLabel: 'Meet this pet',
-      trackerImageUrl: '/Logo.png',
-      updatedAt: '2026-12-20T12:00:00.000Z',
-      isApproximateLocation: true,
-    };
-
-    await page.route('**/api/map/listings**', async (route) => {
-      const url = new URL(route.request().url());
-      const includeLocal = url.searchParams.get('include_local_adopt') === '1';
-      const items = includeLocal ? [localPet] : [localPet, rgPet];
+    await page.route('**/api/adoption/pets**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          requiresLocation: includeLocal,
-          appliedRadius: 25,
-          widenedFrom: null,
-          items,
-          counts: { lost: 0, adopt: items.length, sitter: 0, total: items.length },
+          pets: [
+            {
+              id: 'ad-1',
+              name: 'Sunny',
+              species: 'dog',
+              breed: 'Golden Mix',
+              age: 'Young',
+              size: 'Medium',
+              sex: 'Female',
+              shelter_id: 'sh-1',
+              description: 'Friendly retriever mix.',
+              shelters: { id: 'sh-1', org_name: 'Riverfront Animal Shelter', city: 'Louisville, KY' },
+            },
+          ],
         }),
       });
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/adoption');
-    // Layer chips hidden because Adopt is locked
-    await expect(page.getByRole('group', { name: 'Map layers' })).toHaveCount(0);
-    await expect(page.getByTestId('unified-map-stage')).toBeVisible();
+    await page.goto('/adoption?pet=ad-1');
+    await expect(page.getByTestId('unified-map-stage')).toHaveCount(0);
+    await expect(page.getByTestId('adoption-browse-map-btn')).toHaveAttribute('href', '/?layer=adopt');
+    await expect(page.getByTestId('adoption-partner-shelter-link')).toHaveAttribute('href', '/adoption/shelter');
+    await expect(page.getByTestId('adoption-deeplink-pet-card')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Sunny' })).toBeVisible();
-
-    // Search city to load RescueGroups + local synced
-    await page.getByTestId('unified-map-location-input').fill('40202');
-    await page.getByTestId('unified-map-search-btn').click();
-    await expect(page.getByTestId('adopt-source-legend')).toContainText('Lumo Bites Local');
-    await expect(page.getByTestId('adopt-source-legend')).toContainText('RescueGroups');
-    await expect(page.getByText('Biscuit')).toBeVisible();
-    await expect(page.getByTestId('adoption-count-badge')).toHaveText('2 adoptable pets listed');
-
-    // Privacy check: no email/phone/zip fields in rendered cards or map listings payload
-    const apiBody = await page.evaluate(async () => {
-      const res = await fetch('/api/map/listings?lat=38.2527&lng=-85.7585&radius=25&include_rg=1');
-      return res.text();
-    });
-    expect(apiBody).not.toMatch(/"(email|phone|zip|shelter_email|owner_email|owner_phone)"\s*:/i);
-
-    // Shelter review pill works
-    await page.getByTitle('View Shelter Reviews').first().click();
-    await expect(page.getByText('Riverfront Animal Shelter').last()).toBeVisible();
-    await page.locator('.fixed.inset-0 button:has(svg.lucide-x)').first().click();
-
+    await expect(page.getByRole('button', { name: /AI Lifestyle Matcher/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /AI Photo Visual Matcher/i })).toBeVisible();
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_adoption_1440x900.png` });
-
-    // Hide/Show Map toggle parity
-    await page.getByTestId('adoption-toggle-map-btn').click();
-    await expect(page.getByTestId('unified-map-stage')).toBeHidden();
-    await page.getByTestId('adoption-toggle-map-btn').click();
-    await expect(page.getByTestId('unified-map-stage')).toBeVisible();
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_adoption_1440x900.png` });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId('unified-map-stage')).toBeVisible();
-    await page.evaluate(() => window.scrollTo({ top: 500, behavior: 'instant' }));
-    await expect(page.getByRole('button', { name: 'Filter Adoption Pets' })).toBeVisible();
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_adoption_390x844.png` });
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_adoption_390x844.png` });
 
     expect(pageErrors).toEqual([]);
   });
 
-  test('/petsitting parity: renders UnifiedPetMapCanvas with Sitters-only legend (no vet/daycare), radial fallback, card highlight sync, and 1440x900 / 390x844 layouts', async ({
+  test('/petsitting action page: no map, Browse on Map -> /?layer=sitter, QR poster ?sitter=ID opens sitter profile/booking modal', async ({
     page,
   }) => {
     await bypassTerms(page);
@@ -395,26 +302,54 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reviews: [] }) });
     });
 
+    // Verify printed QR poster deep link /petsitting?sitter=sit-pub-1 opens profile directly
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/petsitting');
-    await page.fill('#locationSearchInput', '40202');
-    await expect(page.locator('#sitter-card-sit-pub-1')).toBeVisible({ timeout: 10000 });
-    const mapWrap = page.getByTestId('petsitting-map-container');
-    await expect(mapWrap).toBeVisible();
-
-    const legend = mapWrap.getByTestId('unified-map-legend');
-    await expect(legend).toContainText('Sitters');
-    await expect(legend).not.toContainText('Vet Boarding');
-    await expect(legend).not.toContainText('Pet Daycare');
-
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_petsitting_1440x900.png` });
+    await page.goto('/petsitting?sitter=sit-pub-1');
+    await expect(page.getByTestId('petsitting-map-container')).toHaveCount(0);
+    await expect(page.getByTestId('petsitting-browse-map-btn')).toHaveAttribute('href', '/?layer=sitter');
+    await expect(page.getByText('Local S.').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: /Sign in to Request|Request Sitter|Request Booking/i }).first()).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_petsitting_1440x900.png` });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await mapWrap.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_petsitting_390x844.png` });
+    await page.goto('/petsitting');
+    await expect(page.getByTestId('petsitting-map-container')).toHaveCount(0);
+    await page.fill('#locationSearchInput', '40202');
+    await expect(page.locator('#sitter-card-sit-pub-1')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_petsitting_390x844.png` });
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test('all preserved email, notification, and deep-link URLs respond 200 without errors', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    const routes = [
+      '/?layer=lost',
+      '/?layer=adopt',
+      '/?layer=sitter',
+      '/lost-pets?action=report',
+      '/lost-pets?tab=community',
+      '/lost-pets/manage',
+      '/adoption?pet=test-pet',
+      '/adoption?review_shelter=sh-1&pet_id=p1&pet_name=Clover&confirm_adopter=true',
+      '/adoption/shelter',
+      '/adoption/shelter/dashboard',
+      '/petsitting?tab=sitter',
+      '/petsitting?sitter=sit-1',
+      '/petsitting?booking=bk-1&tab=sitter',
+      '/petsitting?section=sitter-dashboard&tab=requests',
+      '/petsitting?review_daycare=dc-1&tab=owner',
+      '/petsitting/review/sit-1?token=test-tok',
+    ];
+
+    for (const url of routes) {
+      const res = await page.goto(url);
+      expect(res?.status(), `Expected 200 on ${url}`).toBe(200);
+      await expect(page.locator('body')).toBeVisible();
+    }
   });
 });

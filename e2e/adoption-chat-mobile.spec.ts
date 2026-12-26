@@ -118,12 +118,13 @@ test.describe('Flow 7: Adoption Pet Chat on Mobile Viewport', () => {
       });
     });
 
-    await page.goto('/adoption');
+    await page.goto('/adoption?pet=pet-adopt-1');
     await page.waitForLoadState('domcontentloaded');
 
     const inquireBtn = page.locator('button:has-text("Ask About"), button:has-text("Message Shelter"), button:has-text("Inquire")').first();
     await expect(inquireBtn).toBeVisible({ timeout: 10000 });
-    await inquireBtn.click({ force: true });
+    await inquireBtn.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await inquireBtn.click();
 
     const chatTextarea = page.locator('textarea').first();
     await expect(chatTextarea).toBeVisible({ timeout: 8000 });

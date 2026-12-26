@@ -3,37 +3,79 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Home, PawPrint, MapPin, Utensils, Heart } from 'lucide-react';
+import { Home, PawPrint, MapPin, Utensils, Building2 } from 'lucide-react';
+
+interface BottomNavTab {
+  label: string;
+  ariaLabel: string;
+  lines: string[];
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+  href: string;
+  isActive: boolean;
+  isRaised?: boolean;
+}
 
 export default function MobileBottomNav() {
   const pathname = usePathname();
   const router = useRouter();
 
   const isFoodActive = pathname === '/scan' || pathname === '/supplies';
-  const isAdoptActive = pathname.startsWith('/adoption');
+  const isShelterActive = pathname.startsWith('/adoption');
 
-  const tabs = [
-    { label: 'Sitting', icon: PawPrint, href: '/petsitting', isActive: pathname === '/petsitting' },
-    { label: 'Lost Pets', icon: MapPin, href: '/lost-pets', isActive: pathname === '/lost-pets' },
-    { label: 'Home', icon: Home, href: '/', isActive: pathname === '/', isRaised: true },
-    { label: 'Adopt', icon: Heart, href: '/adoption', isActive: isAdoptActive },
-    { label: 'Pet Food', icon: Utensils, href: '/scan', isActive: isFoodActive },
+  const tabs: BottomNavTab[] = [
+    {
+      label: 'Become a Sitter',
+      ariaLabel: 'Become a Sitter',
+      lines: ['Become a', 'Sitter'],
+      icon: PawPrint,
+      href: '/petsitting?tab=sitter',
+      isActive: pathname === '/petsitting',
+    },
+    {
+      label: 'Report Lost/Found',
+      ariaLabel: 'Report Lost or Found Pet',
+      lines: ['Report', 'Lost/Found'],
+      icon: MapPin,
+      href: '/lost-pets?action=report',
+      isActive: pathname.startsWith('/lost-pets'),
+    },
+    {
+      label: 'Home',
+      ariaLabel: 'Home',
+      lines: ['Home'],
+      icon: Home,
+      href: '/',
+      isActive: pathname === '/',
+      isRaised: true,
+    },
+    {
+      label: 'Partner Shelter',
+      ariaLabel: 'Partner Shelter',
+      lines: ['Partner', 'Shelter'],
+      icon: Building2,
+      href: '/adoption/shelter',
+      isActive: isShelterActive,
+    },
+    {
+      label: 'Pet Food',
+      ariaLabel: 'Pet Food',
+      lines: ['Pet Food'],
+      icon: Utensils,
+      href: '/scan',
+      isActive: isFoodActive,
+    },
   ];
 
   const currentActiveIndex = tabs.findIndex(tab => tab.isActive);
-  const [tappedIndex, setTappedIndex] = useState<number | null>(null);
-
-  // Synchronize tapped index back to null when pathname updates
-  useEffect(() => {
-    setTappedIndex(null);
-  }, [pathname]);
+  const [tappedState, setTappedState] = useState<{ pathname: string; idx: number } | null>(null);
+  const tappedIndex = tappedState && tappedState.pathname === pathname ? tappedState.idx : null;
 
   // App resume recovery: reset any stuck state when returning from background
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const handleResume = () => {
-      setTappedIndex(null);
+      setTappedState(null);
     };
 
     const handleVisibilityChange = () => {
@@ -55,8 +97,8 @@ export default function MobileBottomNav() {
 
   const handleTabClick = (e: React.MouseEvent, href: string, idx: number) => {
     e.preventDefault();
-    if (pathname === href) return;
-    setTappedIndex(idx);
+    if (typeof window !== 'undefined' && window.location.pathname + window.location.search === href) return;
+    setTappedState({ pathname, idx });
     router.push(href);
   };
 
@@ -64,8 +106,10 @@ export default function MobileBottomNav() {
   const isRaisedActive = activeIndex >= 0 && tabs[activeIndex]?.isRaised;
 
   return (
-    <div 
-      className="lg:hidden px-1.5 flex items-center justify-between w-[calc(100%-20px)] max-w-[430px] h-[68px] relative select-none"
+    <nav
+      aria-label="Mobile navigation"
+      data-testid="mobile-bottom-nav"
+      className="lg:hidden px-1 flex items-center justify-between w-[calc(100%-12px)] max-w-[430px] h-[72px] relative select-none"
       style={{
         position: 'fixed',
         bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
@@ -148,13 +192,14 @@ export default function MobileBottomNav() {
             key={tab.label}
             href={tab.href}
             prefetch={false}
+            aria-label={tab.ariaLabel}
             onClick={(e) => handleTabClick(e, tab.href, idx)}
-            className="relative flex flex-col items-center justify-center h-full flex-1 cursor-pointer gap-1 select-none z-10"
+            className="relative flex flex-col items-center justify-center h-full flex-1 min-w-0 cursor-pointer gap-0.5 select-none z-10 px-0.5"
             style={{ textDecoration: 'none' }}
           >
             {/* Icon */}
             <Icon
-              className="w-[20px] h-[20px] relative z-10 transition-colors duration-150"
+              className="w-[18px] h-[18px] shrink-0 relative z-10 transition-colors duration-150"
               style={{
                 color: isActive ? '#191919' : '#666666',
                 fill: isActive ? 'currentColor' : 'none',
@@ -162,19 +207,23 @@ export default function MobileBottomNav() {
               }}
             />
 
-            {/* Label */}
+            {/* Two-line compact label (no clipping/truncation at 360px+) */}
             <span
-              className="text-[11px] sm:text-[11.5px] font-bold tracking-tight select-none relative z-10 transition-colors duration-150 truncate max-w-full px-0.5"
+              className="text-[10px] sm:text-[10.5px] font-bold tracking-tight leading-[1.12] text-center select-none relative z-10 transition-colors duration-150 flex flex-col items-center"
               style={{
                 color: isActive ? '#191919' : '#666666',
               }}
             >
-              {tab.label}
+              {tab.lines.map((line) => (
+                <span key={line} className="whitespace-nowrap">
+                  {line}
+                </span>
+              ))}
             </span>
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
