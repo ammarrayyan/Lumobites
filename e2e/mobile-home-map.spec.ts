@@ -148,6 +148,7 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
         actionsTop: actions.getBoundingClientRect().top,
         reportHeight: Math.round(reportBtn.getBoundingClientRect().height),
         reportWidth: Math.round(reportBtn.getBoundingClientRect().width),
+        reportBg: window.getComputedStyle(reportBtn).backgroundColor,
         sitterTop: Math.round(sitterBtn.getBoundingClientRect().top),
         joinTop: Math.round(joinBtn.getBoundingClientRect().top),
         sitterWidth: Math.round(sitterBtn.getBoundingClientRect().width),
@@ -185,6 +186,8 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     await expect(page.getByTestId('mobile-map-scan-food-link')).toHaveAttribute('href', '/scan');
 
     // Buttons link cleanly & Scan Food is 1 tap away in MobileBottomNav
+    expect(geometry.reportBg).toBe('rgb(220, 38, 38)');
+    await expect(page.getByTestId('mobile-home-report-lost-btn')).toHaveText(/Report Lost\/Found/);
     await expect(page.getByTestId('mobile-home-report-lost-btn')).toHaveAttribute('href', '/lost-pets/post');
     await expect(page.getByTestId('mobile-home-become-sitter-btn')).toHaveAttribute('href', '/petsitting?tab=sitter');
     await expect(page.getByTestId('mobile-home-join-free-btn')).toBeVisible();

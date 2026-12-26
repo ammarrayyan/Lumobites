@@ -184,12 +184,13 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     await page.goto('/lost-pets?action=report');
     await expect(page.getByTestId('lost-pets-map-container')).toHaveCount(0);
     await expect(page.getByTestId('unified-map-stage')).toHaveCount(0);
-    await expect(page.getByTestId('lost-pets-top-report-flow')).toBeVisible();
+    await expect(page.getByTestId('lost-pets-top-report-flow')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /AI Photo Search/i })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Pet Community', exact: true })).toBeVisible();
     await expect(page.getByTestId('lost-pets-report-cta')).toHaveAttribute('href', '/lost-pets/post');
     await expect(page.getByTestId('lost-pets-browse-map-btn')).toHaveAttribute('href', '/?layer=lost');
     await expect(page.getByRole('button', { name: /Lost & Found Board/i })).toHaveCount(0);
     await expect(page.getByTestId('lost-pets-tab-community')).toBeVisible();
-    await expect(page.getByTestId('lost-pets-tab-community')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('lost-pets-community-panel')).toBeVisible();
 
     // Report CTA appears first before Browse on Map on desktop

@@ -49,10 +49,10 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
       <Link
         href="/lost-pets/post"
         data-testid="mobile-home-report-lost-btn"
-        className="w-full h-9 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs sm:text-sm px-4 rounded-full shadow-[0_6px_16px_-4px_rgba(60,36,21,0.28)] transition-colors inline-flex items-center justify-center gap-2 no-underline"
+        className="w-full h-9 bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs sm:text-sm px-4 rounded-full shadow-[0_6px_16px_-4px_rgba(220,38,38,0.32)] transition-colors inline-flex items-center justify-center gap-2 no-underline"
       >
         <Footprints className="w-4 h-4 shrink-0" />
-        <span>Report Lost Pet — Free</span>
+        <span>Report Lost/Found</span>
       </Link>
 
       <div className="grid grid-cols-2 gap-2 w-full">

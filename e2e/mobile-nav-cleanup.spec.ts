@@ -22,12 +22,14 @@ test.describe('Phone & Mobile Navigation Cleanup', () => {
       await expect(bottomNav).toBeVisible();
 
       const expectedLinks = [
-        { aria: 'Become a Sitter', href: '/petsitting?tab=sitter' },
-        { aria: 'Report Lost or Found Pet', href: '/lost-pets?action=report' },
+        { aria: 'Community', href: '/lost-pets' },
+        { aria: 'Sitter', href: '/petsitting?tab=sitter' },
         { aria: 'Home', href: '/' },
         { aria: 'Partner Shelter', href: '/adoption/shelter' },
         { aria: 'Pet Food', href: '/scan' },
       ];
+
+      await expect(bottomNav.locator('a[aria-label="Report Lost or Found Pet"]')).toHaveCount(0);
 
       for (const item of expectedLinks) {
         const link = bottomNav.locator(`a[aria-label="${item.aria}"]`);

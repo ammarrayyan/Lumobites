@@ -88,10 +88,10 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
               <Link
                 href="/lost-pets/post"
                 data-testid="desktop-home-report-lost-btn"
-                className="h-11 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm px-5 rounded-full shadow-[0_6px_16px_-4px_rgba(60,36,21,0.28)] transition-all inline-flex items-center gap-2 no-underline"
+                className="h-11 bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-sm px-5 rounded-full shadow-[0_6px_16px_-4px_rgba(220,38,38,0.32)] transition-all inline-flex items-center gap-2 no-underline"
               >
                 <Footprints className="w-4 h-4" />
-                <span>Report Lost Pet — Free</span>
+                <span>Report Lost/Found</span>
               </Link>
 
               <Link

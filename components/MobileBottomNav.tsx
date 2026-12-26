@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Home, PawPrint, MapPin, Utensils, Building2 } from 'lucide-react';
+import { Home, PawPrint, MessageSquare, Utensils, Building2 } from 'lucide-react';
 
 interface BottomNavTab {
   label: string;
@@ -24,20 +24,20 @@ export default function MobileBottomNav() {
 
   const tabs: BottomNavTab[] = [
     {
-      label: 'Become a Sitter',
-      ariaLabel: 'Become a Sitter',
-      lines: ['Become a', 'Sitter'],
+      label: 'Community',
+      ariaLabel: 'Community',
+      lines: ['Community'],
+      icon: MessageSquare,
+      href: '/lost-pets',
+      isActive: pathname.startsWith('/lost-pets'),
+    },
+    {
+      label: 'Sitter',
+      ariaLabel: 'Sitter',
+      lines: ['Sitter'],
       icon: PawPrint,
       href: '/petsitting?tab=sitter',
       isActive: pathname === '/petsitting',
-    },
-    {
-      label: 'Report Lost/Found',
-      ariaLabel: 'Report Lost or Found Pet',
-      lines: ['Report', 'Lost/Found'],
-      icon: MapPin,
-      href: '/lost-pets?action=report',
-      isActive: pathname.startsWith('/lost-pets'),
     },
     {
       label: 'Home',

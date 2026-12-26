@@ -1624,12 +1624,6 @@ export default function UnifiedPetMap({
       </div>
     ) : activeLayer === 'lost' ? (
       <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-lost">
-        <Link
-          href="/lost-pets/post"
-          className="inline-flex items-center gap-1.5 bg-[#FFF4F2] hover:bg-[#FFE6E1] text-[#9A2E20] border border-[#F5C6BE] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
-        >
-          <span>Report Lost / Found</span>
-        </Link>
         <button
           type="button"
           onClick={() => setIsPhotoSearchOpen(true)}
@@ -1640,10 +1634,10 @@ export default function UnifiedPetMap({
           <span>AI Photo Match</span>
         </button>
         <Link
-          href="/lost-pets?tab=community"
+          href="/lost-pets"
           className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
         >
-          <span>Community Board</span>
+          <span>Pet Community</span>
         </Link>
       </div>
     ) : activeLayer === 'sitter' ? (

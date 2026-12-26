@@ -229,11 +229,13 @@ test.describe('Homepage In-Page Photo Search', () => {
     await expect(page).toHaveURL(/\/\?photo=1/);
     await expect(page.getByTestId('home-photo-search-modal')).toBeVisible();
 
-    // Community and Report on /lost-pets remain untouched
+    // Community and Report CTA on /lost-pets remain untouched; duplicate pink banner removed
     await page.goto('/lost-pets?tab=community');
     await expect(page).toHaveURL(/\/lost-pets\?tab=community/);
+    await expect(page.getByTestId('lost-pets-community-panel')).toBeVisible();
     await page.goto('/lost-pets?action=report');
-    await expect(page.getByTestId('lost-pets-top-report-flow')).toBeVisible();
+    await expect(page.getByTestId('lost-pets-top-report-flow')).toHaveCount(0);
+    await expect(page.getByTestId('lost-pets-report-cta')).toHaveAttribute('href', '/lost-pets/post');
   });
 
   test('/api/lost-pets/search-by-photo and /api/adoption/visual-match require auth (401)', async ({
