@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { formatDistanceToNow } from 'date-fns';
@@ -20,6 +21,8 @@ import {
   Sparkles,
   Camera,
   X,
+  MessageSquare,
+  Star,
 } from 'lucide-react';
 import type { MapLayerType, UnifiedMapListing } from '@/app/api/map/listings/route';
 import UnifiedMapFilterPanel from '@/components/UnifiedMapFilterPanel';
@@ -42,6 +45,12 @@ const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanv
     </div>
   ),
 });
+
+const LazyHomeSitterModal = dynamic(() => import('@/components/HomeSitterModal'), { ssr: false });
+const LazyChatModal = dynamic(() => import('@/components/ChatModal'), { ssr: false });
+const LazyPartnerReviewsListModal = dynamic(() => import('@/components/PartnerReviewsListModal'), { ssr: false });
+
+const PENDING_HOME_ACTION_KEY = 'lumo_pending_home_map_action';
 
 export type ActiveLayerFilter = 'all' | MapLayerType;
 
@@ -98,26 +107,98 @@ export default function UnifiedPetMap({
   layout = 'desktop',
   mobileActions,
 }: UnifiedPetMapProps) {
+  const router = useRouter();
   const isMobileLayout = layout === 'mobile';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapStageRef = useRef<HTMLDivElement | null>(null);
   const [mapInView, setMapInView] = useState(Boolean(lockedLayer));
+  const [sitterModalState, setSitterModalState] = useState<{
+    item: UnifiedMapListing;
+    mode: 'profile' | 'book';
+  } | null>(null);
+  const [adoptChatPet, setAdoptChatPet] = useState<UnifiedMapListing | null>(null);
+  const [shelterReviewsTarget, setShelterReviewsTarget] = useState<{ id: string; name: string } | null>(null);
+  const [currentUserEmail, setCurrentUserEmail] = useState('');
+
+  useEffect(() => {
+    const consumePendingAction = () => {
+      const email = getSignedInUserEmail();
+      setCurrentUserEmail(email);
+      if (!email || typeof window === 'undefined') return;
+      try {
+        const raw = window.sessionStorage.getItem(PENDING_HOME_ACTION_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as { type?: 'book_sitter' | 'ask_adopt'; item?: UnifiedMapListing };
+        if (!parsed?.item) return;
+        window.sessionStorage.removeItem(PENDING_HOME_ACTION_KEY);
+        if (parsed.type === 'book_sitter') {
+          setSitterModalState({ item: parsed.item, mode: 'book' });
+        } else if (parsed.type === 'ask_adopt') {
+          setAdoptChatPet(parsed.item);
+        }
+      } catch {
+        // Ignore malformed pending session state
+      }
+    };
+
+    const t = window.setTimeout(consumePendingAction, 0);
+    window.addEventListener('lumo-pro-update', consumePendingAction);
+    window.addEventListener('storage', consumePendingAction);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('lumo-pro-update', consumePendingAction);
+      window.removeEventListener('storage', consumePendingAction);
+    };
+  }, []);
+
+  const triggerSignInAndReturn = useCallback((type: 'book_sitter' | 'ask_adopt', item: UnifiedMapListing) => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(PENDING_HOME_ACTION_KEY, JSON.stringify({ type, item }));
+      } catch {
+        // Ignore quota errors
+      }
+      window.dispatchEvent(new Event('lumo-open-signin'));
+    }
+  }, []);
+
+  const handleOpenAdoptChat = useCallback(
+    (item: UnifiedMapListing) => {
+      const email = getSignedInUserEmail();
+      if (!email) {
+        triggerSignInAndReturn('ask_adopt', item);
+        return;
+      }
+      setCurrentUserEmail(email);
+      setAdoptChatPet(item);
+    },
+    [triggerSignInAndReturn]
+  );
+
+  const handleUnifiedActionItem = useCallback(
+    (item: UnifiedMapListing) => {
+      if (item.layer === 'sitter') {
+        setSitterModalState({ item, mode: 'profile' });
+        return;
+      }
+      if (item.layer === 'adopt') {
+        if (item.source === 'rescuegroups' || item.externalHref) {
+          if (typeof window !== 'undefined') {
+            window.open(item.href, '_blank', 'noopener,noreferrer');
+          }
+          return;
+        }
+        handleOpenAdoptChat(item);
+        return;
+      }
+      router.push(item.href);
+    },
+    [handleOpenAdoptChat, router]
+  );
 
   const [activeLayerState, setActiveLayer] = useState<ActiveLayerFilter>(lockedLayer ?? initialLayer);
   const [prevInitialLayer, setPrevInitialLayer] = useState<ActiveLayerFilter>(initialLayer);
   const activeLayer: ActiveLayerFilter = lockedLayer ?? activeLayerState;
-
-  if (prevInitialLayer !== initialLayer) {
-    setPrevInitialLayer(initialLayer);
-    if (!lockedLayer) {
-      setActiveLayer(initialLayer);
-      setSelectedItem(null);
-      if (initialLayer !== 'adopt') {
-        setRgItems([]);
-        setRgLoadedKey(null);
-      }
-    }
-  }
   const [filters, setFilters] = useState<UnifiedMapFiltersState>(() => ({
     ...INITIAL_UNIFIED_MAP_FILTERS,
     distanceMiles: Math.min(100, initialRadius),
@@ -143,6 +224,18 @@ export default function UnifiedPetMap({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [rgLoadedKey, setRgLoadedKey] = useState<string | null>(null);
   const [showMobileBackToMap, setShowMobileBackToMap] = useState(false);
+
+  if (prevInitialLayer !== initialLayer) {
+    setPrevInitialLayer(initialLayer);
+    if (!lockedLayer) {
+      setActiveLayer(initialLayer);
+      setSelectedItem(null);
+      if (initialLayer !== 'adopt') {
+        setRgItems([]);
+        setRgLoadedKey(null);
+      }
+    }
+  }
 
   // Unified plain-language AI search state (homepage only, hidden when lockedLayer is set)
   const [aiQuery, setAiQuery] = useState('');
@@ -1353,6 +1446,65 @@ export default function UnifiedPetMap({
     </p>
   );
 
+  const layerActionsJsx = !lockedLayer ? (
+    activeLayer === 'adopt' ? (
+      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-adopt">
+        <Link
+          href="/adoption"
+          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-[#C4622A]" />
+          <span>AI Matchers &amp; Photo Match</span>
+        </Link>
+        <Link
+          href="/adoption/shelter"
+          className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        >
+          <Building2 className="w-3.5 h-3.5" />
+          <span>Partner Shelter &rarr;</span>
+        </Link>
+      </div>
+    ) : activeLayer === 'lost' ? (
+      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-lost">
+        <Link
+          href="/lost-pets/post"
+          className="inline-flex items-center gap-1.5 bg-[#FFF4F2] hover:bg-[#FFE6E1] text-[#9A2E20] border border-[#F5C6BE] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        >
+          <span>Report Lost / Found</span>
+        </Link>
+        <Link
+          href="/lost-pets?tab=ai"
+          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        >
+          <Camera className="w-3.5 h-3.5 text-[#C4622A]" />
+          <span>AI Photo Match</span>
+        </Link>
+        <Link
+          href="/lost-pets?tab=community"
+          className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        >
+          <span>Community Board</span>
+        </Link>
+      </div>
+    ) : activeLayer === 'sitter' ? (
+      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-sitter">
+        <Link
+          href="/petsitting?tab=sitter"
+          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        >
+          <PawPrint className="w-3.5 h-3.5 text-[#C4622A]" />
+          <span>Become a Sitter</span>
+        </Link>
+        <Link
+          href="/petsitting?tab=owner"
+          className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        >
+          <span>Bookings &amp; Messages &rarr;</span>
+        </Link>
+      </div>
+    ) : null
+  ) : null;
+
   const mapStageJsx = (
     <div
       ref={mapStageRef}
@@ -1373,6 +1525,7 @@ export default function UnifiedPetMap({
           selectedItem={selectedItem}
           highlightedId={hoveredId}
           onSelectItem={setSelectedItem}
+          onActionItem={handleUnifiedActionItem}
           compactMobile={isMobileLayout}
           onGoogleGeocodeReady={(fn) => {
             googleGeocodeRef.current = fn;
@@ -1608,15 +1761,75 @@ export default function UnifiedPetMap({
                           : ''}
                       </span>
                     </p>
+                    {item.source !== 'rescuegroups' && item.shelterId && (
+                      <button
+                        type="button"
+                        data-testid={`unified-shelter-reviews-${item.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShelterReviewsTarget({
+                            id: item.shelterId!,
+                            name: item.shelterName || 'Rescue Partner',
+                          });
+                        }}
+                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#8B5E3C] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                      >
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                        <span>
+                          {item.avgRating && item.avgRating > 0
+                            ? `${Number(item.avgRating).toFixed(1)} (${item.reviewCount || 0} reviews)`
+                            : 'Shelter Reviews'}
+                        </span>
+                      </button>
+                    )}
                     {item.trackerImageUrl && (
                       <img src={item.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
                     )}
                   </>
                 )}
+                {item.layer === 'sitter' && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#5E4B3C]">
+                    {item.ratePerNight != null && (
+                      <span className="font-extrabold text-[#3C2415]">From ${item.ratePerNight}/night</span>
+                    )}
+                    {item.avgRating != null && item.avgRating > 0 && (
+                      <span className="inline-flex items-center gap-0.5 text-amber-700 font-bold">
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                        {Number(item.avgRating).toFixed(1)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
-            {item.externalHref ? (
+            {item.layer === 'sitter' ? (
+              <button
+                type="button"
+                data-testid={`unified-card-book-${item.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSitterModalState({ item, mode: 'profile' });
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full border-none cursor-pointer transition-colors"
+              >
+                <span>{item.actionLabel || 'Request sitter'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            ) : item.layer === 'adopt' && item.source !== 'rescuegroups' && !item.externalHref ? (
+              <button
+                type="button"
+                data-testid={`unified-card-ask-${item.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenAdoptChat(item);
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-full border-none cursor-pointer transition-colors"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>Ask About {item.title}</span>
+              </button>
+            ) : item.externalHref ? (
               <a
                 href={item.href}
                 target="_blank"
@@ -1676,6 +1889,7 @@ export default function UnifiedPetMap({
             </Link>
             {filterPanelJsx}
             {statusLineJsx}
+            {layerActionsJsx}
           </div>
 
           {resultsListJsx}
@@ -1718,6 +1932,7 @@ export default function UnifiedPetMap({
             {aiSearchBarJsx}
             {filterPanelJsx}
             {statusLineJsx}
+            {layerActionsJsx}
           </div>
 
           {/* Below 1280px stays stacked; at >= 1280px (xl) list scrolls left and map sticks right (keep mapStageJsx at stable tree position so Google Maps never remounts mid-init) */}
@@ -1761,6 +1976,76 @@ export default function UnifiedPetMap({
         reason={aiLimitReason}
         isPro={aiLimitIsPro}
       />
+      {sitterModalState && (
+        <LazyHomeSitterModal
+          item={sitterModalState.item}
+          initialMode={sitterModalState.mode}
+          onClose={() => setSitterModalState(null)}
+          onRequireSignIn={(targetItem) => {
+            setSitterModalState(null);
+            triggerSignInAndReturn('book_sitter', targetItem);
+          }}
+        />
+      )}
+      {adoptChatPet && (
+        <LazyChatModal
+          isOpen={true}
+          onClose={() => setAdoptChatPet(null)}
+          bookingId={adoptChatPet.id.replace(/^adopt-/, '')}
+          bookingDetails={`Adoption Inquiry • ${adoptChatPet.title}`}
+          currentUserEmail={currentUserEmail || getSignedInUserEmail()}
+          otherUserName={adoptChatPet.shelterName || 'Rescue Partner'}
+          otherUserEmail=""
+          otherUserType="shelter"
+          chatType="adoption"
+          shelterId={adoptChatPet.shelterId}
+          petDetails={{
+            id: adoptChatPet.id.replace(/^adopt-/, ''),
+            name: adoptChatPet.title,
+            species: adoptChatPet.species,
+            breed: adoptChatPet.breed,
+            age: adoptChatPet.age,
+            size: adoptChatPet.size,
+            sex: adoptChatPet.sex,
+            temperament: adoptChatPet.temperament,
+            description: adoptChatPet.descriptionSummary,
+            photo_urls: adoptChatPet.photoUrls || (adoptChatPet.photo ? [adoptChatPet.photo] : []),
+            shelter_id: adoptChatPet.shelterId,
+            status: adoptChatPet.status,
+          }}
+          onReport={async (email, type) => {
+            const reason = window.prompt('Please state the reason for reporting this organization/conversation:');
+            if (!reason || !reason.trim()) return;
+            try {
+              const reporter = getSignedInUserEmail() || 'anonymous@lumobites.net';
+              const res = await fetch('/api/reports', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  reported_email: email || adoptChatPet.shelterId || '',
+                  reporter_email: reporter,
+                  reason: reason.trim(),
+                  details: `Adoption inquiry report for pet: ${adoptChatPet.title}`,
+                  reported_type: type || 'shelter',
+                }),
+              });
+              if (res.ok) alert('Thank you. Your report has been submitted for admin review.');
+            } catch {
+              alert('Failed to submit report.');
+            }
+          }}
+        />
+      )}
+      {shelterReviewsTarget && (
+        <LazyPartnerReviewsListModal
+          isOpen={true}
+          onClose={() => setShelterReviewsTarget(null)}
+          partnerId={shelterReviewsTarget.id}
+          partnerName={shelterReviewsTarget.name}
+          partnerType="shelter"
+          currentUserEmail={currentUserEmail || getSignedInUserEmail()}
+        />
+      )}
     </div>
   );
 }

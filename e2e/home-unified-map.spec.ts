@@ -218,7 +218,7 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await expect(page.getByTestId('unified-map-count-line')).toContainText('2 pets and 1 sitter');
     await expect(page.getByTestId('unified-map-list')).toBeVisible();
     await expect(page.getByTestId('unified-map-card-lost-1')).toContainText('I saw this pet');
-    await expect(page.getByTestId('unified-map-card-adopt-1')).toContainText('Meet this pet');
+    await expect(page.getByTestId('unified-map-card-adopt-1')).toContainText('Ask About Clover');
     await expect(page.getByTestId('unified-map-card-sitter-1')).toContainText('Request sitter');
     await expect(page.getByTestId('unified-map-card-sitter-1')).toContainText('ID-checked');
 
@@ -1258,5 +1258,174 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.getByTestId('unified-ai-search-input').fill('sitter for two dogs');
     await page.getByTestId('unified-ai-search-btn').click();
     await expect(page.getByText(/2 free AI checks this month/i)).toBeVisible();
+  });
+
+  test('Single-map homepage parity: ?layer preselection, Show resolved toggle, lazy Sitter Booking & Adopt Chat + sign-in return flow, Shelter Reviews, and RG tracker pixel', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.0406, lng: -84.5037, city: 'Lexington', state: 'KY' }),
+      });
+    });
+
+    await page.route('**/api/petsitting/reviews**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reviews: [] }) });
+    });
+    await page.route('**/api/petsitting/sitters**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sitters: [] }) });
+    });
+    await page.route('**/api/petsitting/pets**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ pets: [{ id: 'p-1', pet_name: 'Buddy', pet_type: 'dog' }] }),
+      });
+    });
+    await page.route('**/api/petsitting/owner-profile**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ profile: { owner_name: 'Test Owner' } }) });
+    });
+    await page.route('**/api/petsitting/sitter/availability**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ blockedDates: [] }) });
+    });
+    await page.route('**/api/adoption/shelter-reviews**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ reviews: [], averageRating: 4.8, totalReviews: 2 }),
+      });
+    });
+    await page.route('**/api/adoption/messages**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ messages: [] }) });
+    });
+    await page.route('**/api/account/session', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ authenticated: true, email: TEST_USER_EMAIL }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      const reqUrl = route.request().url();
+      const wantsResolved = reqUrl.includes('include_resolved=1');
+      const wantsRg = reqUrl.includes('include_rg=1');
+      const items = [
+        ...MOCK_ITEMS,
+        ...(wantsResolved
+          ? [
+              {
+                id: 'lost-resolved-1',
+                layer: 'lost',
+                title: 'ReunitedMax',
+                subtitle: 'Found dog • Lexington, KY',
+                species: 'dog',
+                petType: 'found',
+                status: 'resolved',
+                city: 'Lexington, KY',
+                lat: 38.046,
+                lng: -84.504,
+                distance: 1.5,
+                photo: '',
+                href: '/lost-pets/resolved-1',
+                actionLabel: 'I saw this pet',
+                updatedAt: new Date().toISOString(),
+                isApproximateLocation: true,
+              },
+            ]
+          : []),
+        ...(wantsRg
+          ? [
+              {
+                id: 'rg-track-1',
+                layer: 'adopt',
+                title: 'Maple RG',
+                subtitle: 'Hound Mix',
+                species: 'dog',
+                status: 'available',
+                city: 'Lexington, KY',
+                lat: 38.051,
+                lng: -84.499,
+                distance: 2.0,
+                photo: '',
+                href: 'https://www.rescuegroups.org/animals/1',
+                externalHref: true,
+                actionLabel: 'Meet this pet',
+                updatedAt: new Date().toISOString(),
+                isApproximateLocation: true,
+                shelterName: 'Partner Rescue',
+                source: 'rescuegroups',
+                trackerImageUrl: 'https://example.org/rg-pixel.gif',
+              },
+            ]
+          : []),
+      ];
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresLocation: false,
+          appliedRadius: 25,
+          widenedFrom: null,
+          maxRadiusCap: 100,
+          items,
+          counts: { lost: wantsResolved ? 2 : 1, adopt: wantsRg ? 2 : 1, sitter: 1, total: items.length },
+        }),
+      });
+    });
+
+    // 1. ?layer=lost preselects Lost layer; resolved pets hidden by default and appear when "Show resolved" checked
+    await page.goto('/?layer=lost');
+    await expect(page.getByTestId('unified-map-layer-lost')).toHaveAttribute('class', /bg-\[#3C2415\]/);
+    await page.getByTestId('unified-map-location-input').fill('40507');
+    await page.getByTestId('unified-map-search-btn').click();
+    await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
+    await expect(page.getByTestId('unified-map-card-lost-resolved-1')).toHaveCount(0);
+    await page.getByTestId('filter-lost-show-resolved').check();
+    await expect(page.getByTestId('unified-map-card-lost-resolved-1')).toBeVisible();
+
+    // 2. ?layer=adopt shows Shelter Reviews modal & RG tracker pixel, and signed-out Ask About -> sign-in returns straight to ChatModal
+    await page.getByTestId('unified-map-layer-adopt').click();
+    await expect(page.getByTestId('rescuegroups-attribution')).toBeVisible();
+    await expect(page.locator('img[src="https://example.org/rg-pixel.gif"]')).toHaveCount(1);
+    await page.getByTestId('unified-shelter-reviews-adopt-1').click();
+    await expect(page.locator('.fixed.inset-0').getByText(/Bluegrass Rescue/i).first()).toBeVisible();
+    await page.locator('.fixed.inset-0 button:has(svg.lucide-x)').first().click();
+
+    // Signed-out Ask About triggers sign-in modal and auto-opens Ask About Clover ChatModal on sign-in complete
+    await page.getByTestId('unified-card-ask-adopt-1').click();
+    await expect(page.locator('.modal-overlay h2:has-text("Sign In")')).toBeVisible();
+    await page.locator('.modal-overlay button:has(svg)').first().click();
+    await page.evaluate((email) => {
+      localStorage.setItem('lumo_pro_email', email);
+      window.dispatchEvent(new Event('lumo-pro-update'));
+    }, TEST_USER_EMAIL);
+    await expect(page.getByText(/Adoption Inquiry • Clover/i)).toBeVisible({ timeout: 8000 });
+    await page.locator('button:has(svg.lucide-x)').last().click();
+
+    // 3. Sign out again -> Sitter card opens HomeSitterModal -> Sign in to Request -> returns directly to Booking Form
+    await page.evaluate(() => {
+      localStorage.removeItem('lumo_pro_email');
+      localStorage.removeItem('lumo_sitter_email');
+      window.dispatchEvent(new Event('lumo-pro-update'));
+    });
+    await page.getByTestId('unified-map-layer-sitter').click();
+    await page.getByTestId('unified-card-book-sitter-1').click();
+    await expect(page.getByTestId('home-sitter-modal')).toBeVisible();
+    await expect(page.getByTestId('home-sitter-request-btn')).toContainText('Sign in to Request');
+    await page.getByTestId('home-sitter-request-btn').click();
+    await expect(page.locator('.modal-overlay h2:has-text("Sign In")')).toBeVisible();
+    await page.locator('.modal-overlay button:has(svg)').first().click();
+    await page.evaluate((email) => {
+      localStorage.setItem('lumo_pro_email', email);
+      window.dispatchEvent(new Event('lumo-pro-update'));
+    }, TEST_USER_EMAIL);
+    await expect(page.getByTestId('home-sitter-booking-form')).toBeVisible({ timeout: 8000 });
   });
 });
