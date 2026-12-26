@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
@@ -19,8 +19,9 @@ import LostPetCardCarousel from '@/components/LostPetCardCarousel';
 import ChatModal from '@/components/ChatModal';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import CityBoardSection from '@/components/CityBoardSection';
+import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
-const LostPetsMap = dynamic(() => import('@/components/LostPetsMap'), {
+const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
   ssr: false,
   loading: () => (
     <div className="w-full h-80 rounded-2xl bg-[#FAF6F4] border border-[#E8DDD4] animate-pulse flex flex-col items-center justify-center gap-2 text-[#8B5E3C]">
@@ -39,6 +40,7 @@ export default function LostPetsFeed() {
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
   const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
   const [showDonationSuccessToast, setShowDonationSuccessToast] = useState(false);
+  const [selectedMapItem, setSelectedMapItem] = useState<UnifiedMapListing | null>(null);
 
   // ── Tab 1: Lost & Found Board ─────────────────────────────────────────────
   const [pets, setPets] = useState<any[]>(() => {
@@ -958,8 +960,17 @@ export default function LostPetsFeed() {
                 ) : (
                   <div className="flex flex-col gap-8">
                     {/* Full-Width Interactive Map */}
-                    <div className="w-full h-[300px] md:h-[420px] rounded-2xl md:rounded-3xl overflow-hidden shadow-sm border border-[#E8DDD4]">
-                      <LostPetsMap pets={pets} searchCoords={searchCoords} searchRadius={searchRadius} />
+                    <div
+                      data-testid="lost-pets-map-container"
+                      className="w-full h-[300px] md:h-[420px] rounded-2xl md:rounded-3xl overflow-hidden shadow-sm border border-[#E8DDD4]"
+                    >
+                      <LostPetsUnifiedMapWrapper
+                        pets={pets}
+                        searchCoords={searchCoords}
+                        searchRadius={searchRadius}
+                        selectedItem={selectedMapItem}
+                        onSelectItem={setSelectedMapItem}
+                      />
                     </div>
 
                     {/* Pets Grid */}
@@ -1575,5 +1586,79 @@ export default function LostPetsFeed() {
 
       </div>
     </div>
+  );
+}
+
+interface LostPetMapRow {
+  id: string;
+  pet_name?: string;
+  type?: string;
+  pet_type?: string;
+  species?: string;
+  status?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  city?: string;
+  photo_url?: string;
+  photos?: string[];
+  breed?: string;
+  created_at?: string;
+}
+
+function LostPetsUnifiedMapWrapper({
+  pets,
+  searchCoords,
+  searchRadius,
+  selectedItem,
+  onSelectItem,
+}: {
+  pets: LostPetMapRow[];
+  searchCoords: { lat: number; lng: number } | null;
+  searchRadius: string;
+  selectedItem: UnifiedMapListing | null;
+  onSelectItem: (item: UnifiedMapListing | null) => void;
+}) {
+  const mapItems = useMemo<UnifiedMapListing[]>(
+    () =>
+      pets.map((pet) => {
+        const rawType = (pet.type || pet.pet_type || 'lost').toLowerCase();
+        const isResolved = pet.status === 'resolved';
+        const isLost = rawType === 'lost';
+        return {
+          id: pet.id,
+          layer: 'lost',
+          title: pet.pet_name || 'Unknown Pet',
+          subtitle: pet.breed || '',
+          species: pet.species,
+          petType: isLost ? 'lost' : 'found',
+          status: pet.status || 'active',
+          pinColor: isResolved ? '#10B981' : isLost ? '#DC2626' : '#EF4444',
+          badgeText: isResolved ? 'Resolved' : isLost ? 'LOST' : 'FOUND',
+          badgeClassName: isResolved ? 'bg-emerald-500' : isLost ? 'bg-red-500' : 'bg-blue-500',
+          city: pet.city || '',
+          lat: typeof pet.latitude === 'number' ? pet.latitude : pet.latitude ? Number(pet.latitude) : null,
+          lng: typeof pet.longitude === 'number' ? pet.longitude : pet.longitude ? Number(pet.longitude) : null,
+          distance: null,
+          photo: pet.photo_url || (pet.photos && pet.photos[0]) || '',
+          href: `/lost-pets/${pet.id}`,
+          actionLabel: 'View Details',
+          updatedAt: pet.created_at || null,
+          isApproximateLocation: true,
+        };
+      }),
+    [pets]
+  );
+
+  const radiusNum = searchRadius === 'any' ? 0 : parseFloat(searchRadius) || 0;
+
+  return (
+    <UnifiedPetMapCanvas
+      items={mapItems}
+      searchCoords={searchCoords}
+      searchRadiusMiles={radiusNum}
+      selectedItem={selectedItem}
+      highlightedId={null}
+      onSelectItem={onSelectItem}
+    />
   );
 }

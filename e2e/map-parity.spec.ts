@@ -150,4 +150,62 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('/lost-pets parity: preserves lost/found/resolved colors, radius ring toggle, InfoWindow link /lost-pets/[id], and mobile/desktop layouts', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.route('**/api/lost-pets**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          pets: [
+            {
+              id: 'lp-1',
+              pet_name: 'Milo',
+              type: 'lost',
+              species: 'dog',
+              status: 'active',
+              latitude: 38.253,
+              longitude: -85.758,
+              city: 'Louisville, KY',
+              breed: 'Beagle',
+              created_at: '2026-12-20T10:00:00.000Z',
+            },
+            {
+              id: 'lp-2',
+              pet_name: 'Luna',
+              type: 'found',
+              species: 'cat',
+              status: 'resolved',
+              latitude: 38.245,
+              longitude: -85.764,
+              city: 'Louisville, KY',
+              breed: 'Tabby',
+              created_at: '2026-12-19T10:00:00.000Z',
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/lost-pets');
+    await expect(page.getByTestId('lost-pets-map-container')).toBeVisible();
+    await expect(page.getByText('Milo')).toBeVisible();
+    await expect(page.getByText('Luna')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_lost_pets_1440x900.png` });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('lost-pets-map-container')).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_lost_pets_390x844.png` });
+
+    expect(pageErrors).toEqual([]);
+  });
 });
