@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { Scan, ShoppingBag, Crown, Footprints, UserPlus, PawPrint } from 'lucide-react';
 import UnifiedPetMap, { type ActiveLayerFilter } from '@/components/UnifiedPetMap';
+import type { PhotoSearchMode } from '@/components/HomePhotoSearchModal';
 
 interface DesktopHomeMapSectionProps {
   isSignedIn: boolean;
@@ -16,7 +17,7 @@ function DesktopHomeLayerSync({
   onPhotoParam,
 }: {
   onLayerChange: (layer: ActiveLayerFilter) => void;
-  onPhotoParam: (open: boolean) => void;
+  onPhotoParam: (open: boolean, mode: PhotoSearchMode) => void;
 }) {
   const searchParams = useSearchParams();
   const rawLayer = (searchParams.get('layer') || '').toLowerCase();
@@ -33,7 +34,9 @@ function DesktopHomeLayerSync({
   }, [rawLayer, onLayerChange]);
 
   useEffect(() => {
-    onPhotoParam(rawPhoto === '1' || rawPhoto === 'true');
+    const open = rawPhoto === '1' || rawPhoto === 'true' || rawPhoto === 'lost' || rawPhoto === 'adopt';
+    const mode: PhotoSearchMode = rawPhoto === 'adopt' ? 'adopt' : 'lost';
+    onPhotoParam(open, mode);
   }, [rawPhoto, onPhotoParam]);
 
   return null;
@@ -48,6 +51,7 @@ const MORE_ITEMS = [
 export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSectionProps) {
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
   const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
+  const [urlPhotoMode, setUrlPhotoMode] = useState<PhotoSearchMode>('lost');
 
   return (
     <section
@@ -56,7 +60,13 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
       className="w-full bg-[#FDFAF7] pt-7 pb-14 px-8 lg:px-12"
     >
       <Suspense fallback={null}>
-        <DesktopHomeLayerSync onLayerChange={setUrlLayer} onPhotoParam={setUrlPhotoOpen} />
+        <DesktopHomeLayerSync
+          onLayerChange={setUrlLayer}
+          onPhotoParam={(open, mode) => {
+            setUrlPhotoOpen(open);
+            setUrlPhotoMode(mode);
+          }}
+        />
       </Suspense>
       <div className="max-w-[1240px] mx-auto space-y-6">
         {/* Two-Column Compact Hero */}
@@ -141,7 +151,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
         </div>
 
         {/* 3-Layer Unified Map & Synced List */}
-        <UnifiedPetMap initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} />
+        <UnifiedPetMap initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} />
 
         {/* Compact "More" Row (Food Scan, Supplies, Membership) */}
         <div

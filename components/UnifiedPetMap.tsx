@@ -30,7 +30,11 @@ import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
 import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import AiLimitModal from '@/components/AiLimitModal';
-import type { PublicPhotoMatchPet } from '@/components/HomePhotoSearchModal';
+import type {
+  PhotoSearchMode,
+  PublicAdoptVisualMatch,
+  PublicPhotoMatchPet,
+} from '@/components/HomePhotoSearchModal';
 import { getSessionAuthHeaders, getSignedInUserEmail } from '@/lib/authHelper';
 import {
   filterUnifiedMapItem,
@@ -93,6 +97,7 @@ export interface UnifiedPetMapProps {
   layout?: 'desktop' | 'mobile';
   mobileActions?: React.ReactNode;
   initialPhotoOpen?: boolean;
+  initialPhotoMode?: PhotoSearchMode;
 }
 
 export default function UnifiedPetMap({
@@ -110,6 +115,7 @@ export default function UnifiedPetMap({
   layout = 'desktop',
   mobileActions,
   initialPhotoOpen = false,
+  initialPhotoMode = 'lost',
 }: UnifiedPetMapProps) {
   const router = useRouter();
   const isMobileLayout = layout === 'mobile';
@@ -250,14 +256,20 @@ export default function UnifiedPetMap({
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
   const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
   const [isPhotoSearchOpen, setIsPhotoSearchOpen] = useState(initialPhotoOpen);
+  const [photoSearchMode, setPhotoSearchMode] = useState<PhotoSearchMode>(initialPhotoMode);
   const [lostChatPet, setLostChatPet] = useState<PublicPhotoMatchPet | null>(null);
   const prevInitialPhotoRef = useRef(initialPhotoOpen);
+  const prevInitialPhotoModeRef = useRef(initialPhotoMode);
   useEffect(() => {
     if (initialPhotoOpen && !prevInitialPhotoRef.current) {
+      setPhotoSearchMode(initialPhotoMode);
       setIsPhotoSearchOpen(true);
+    } else if (initialPhotoMode !== prevInitialPhotoModeRef.current && initialPhotoOpen) {
+      setPhotoSearchMode(initialPhotoMode);
     }
     prevInitialPhotoRef.current = initialPhotoOpen;
-  }, [initialPhotoOpen]);
+    prevInitialPhotoModeRef.current = initialPhotoMode;
+  }, [initialPhotoOpen, initialPhotoMode]);
 
   const handlePhotoMatchesFound = useCallback((found: PublicPhotoMatchPet[]) => {
     if (!Array.isArray(found) || found.length === 0) return;
@@ -305,6 +317,64 @@ export default function UnifiedPetMap({
     }));
     setAiMatchedIds(matchIds);
     setAiSummary(`Showing ${found.length} possible photo match${found.length === 1 ? '' : 'es'} on map`);
+    setSelectedItem(matchListings[0] || null);
+  }, [lockedLayer]);
+
+  const handleAdoptPhotoMatchesFound = useCallback((matches: PublicAdoptVisualMatch[]) => {
+    if (!Array.isArray(matches) || matches.length === 0) return;
+    const matchIds = matches.map((m) => `adopt-${m.pet.id}`);
+    const matchListings: UnifiedMapListing[] = matches.map((m) => ({
+      id: `adopt-${m.pet.id}`,
+      layer: 'adopt',
+      title: m.pet.name,
+      subtitle: `${m.pet.breed || m.pet.species || 'Pet'} • ${m.pet.shelter_name || 'Local Rescue'}`,
+      species: (m.pet.species || 'other').toLowerCase(),
+      status: 'available',
+      city: m.pet.city || 'Local Rescue',
+      lat: m.pet.lat ?? null,
+      lng: m.pet.lng ?? null,
+      distance: null,
+      photo: m.pet.photo && m.pet.photo !== '/placeholder-pet.png' ? m.pet.photo : '',
+      photoUrls: m.pet.photo && m.pet.photo !== '/placeholder-pet.png' ? [m.pet.photo] : [],
+      href: `/adoption?pet=${m.pet.id}`,
+      actionLabel: 'Meet this pet',
+      updatedAt: new Date().toISOString(),
+      isApproximateLocation: true,
+      shelterName: m.pet.shelter_name || 'Local Rescue',
+      shelterId: m.pet.shelter_id,
+      source: 'lumo_bites',
+      age: m.pet.age,
+      size: m.pet.size,
+      sex: m.pet.sex,
+      breed: m.pet.breed,
+    }));
+
+    setBaseItems((prev) => {
+      const merged = new Map<string, UnifiedMapListing>();
+      for (const item of prev) {
+        if (item?.id) merged.set(item.id, item);
+      }
+      for (const m of matchListings) {
+        merged.set(m.id, m);
+      }
+      return Array.from(merged.values());
+    });
+    setMapInView(true);
+    setHasSearched(true);
+    if (!lockedLayer) {
+      setActiveLayer('adopt');
+    }
+    setFilters((prev) => ({
+      ...prev,
+      adoptSpecies: 'all',
+      adoptAge: 'all',
+      adoptSize: 'all',
+      adoptSex: 'all',
+    }));
+    setAiMatchedIds(matchIds);
+    setAiSummary(
+      `Showing ${matches.length} possible adoptable match${matches.length === 1 ? '' : 'es'} on map`
+    );
     setSelectedItem(matchListings[0] || null);
   }, [lockedLayer]);
 
@@ -1525,12 +1595,24 @@ export default function UnifiedPetMap({
   const layerActionsJsx = !lockedLayer ? (
     activeLayer === 'adopt' ? (
       <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-adopt">
+        <button
+          type="button"
+          onClick={() => {
+            setPhotoSearchMode('adopt');
+            setIsPhotoSearchOpen(true);
+          }}
+          data-testid="unified-adopt-layer-photo-btn"
+          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full cursor-pointer transition-colors"
+        >
+          <Camera className="w-3.5 h-3.5 text-[#16A34A]" />
+          <span>AI Photo Match</span>
+        </button>
         <Link
           href="/adoption"
           className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
         >
           <Sparkles className="w-3.5 h-3.5 text-[#C4622A]" />
-          <span>AI Matchers &amp; Photo Match</span>
+          <span>AI Lifestyle Matcher</span>
         </Link>
         <Link
           href="/adoption/shelter"
@@ -2058,6 +2140,7 @@ export default function UnifiedPetMap({
       {isPhotoSearchOpen && (
         <LazyHomePhotoSearchModal
           isOpen={isPhotoSearchOpen}
+          initialMode={photoSearchMode}
           onClose={() => setIsPhotoSearchOpen(false)}
           searchCoords={searchCoords}
           activeLocationLabel={activeLocationLabel}
@@ -2075,6 +2158,7 @@ export default function UnifiedPetMap({
             setIsAiLimitOpen(true);
           }}
           onMatchesFound={handlePhotoMatchesFound}
+          onAdoptMatchesFound={handleAdoptPhotoMatchesFound}
           onOpenChat={(pet) => {
             const signedIn = getSignedInUserEmail();
             if (!signedIn) {
@@ -2086,6 +2170,34 @@ export default function UnifiedPetMap({
             }
             setIsPhotoSearchOpen(false);
             setLostChatPet(pet);
+          }}
+          onOpenAdoptChat={(match) => {
+            setIsPhotoSearchOpen(false);
+            handleOpenAdoptChat({
+              id: `adopt-${match.pet.id}`,
+              layer: 'adopt',
+              title: match.pet.name,
+              subtitle: match.pet.breed || match.pet.species,
+              species: match.pet.species,
+              status: 'available',
+              city: match.pet.city || 'Local Rescue',
+              lat: match.pet.lat ?? null,
+              lng: match.pet.lng ?? null,
+              distance: null,
+              photo: match.pet.photo && match.pet.photo !== '/placeholder-pet.png' ? match.pet.photo : '',
+              photoUrls: match.pet.photo && match.pet.photo !== '/placeholder-pet.png' ? [match.pet.photo] : [],
+              href: `/adoption?pet=${match.pet.id}`,
+              actionLabel: 'Meet this pet',
+              updatedAt: null,
+              isApproximateLocation: true,
+              shelterName: match.pet.shelter_name || 'Local Rescue',
+              shelterId: match.pet.shelter_id,
+              source: 'lumo_bites',
+              age: match.pet.age,
+              size: match.pet.size,
+              sex: match.pet.sex,
+              breed: match.pet.breed,
+            });
           }}
         />
       )}

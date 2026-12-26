@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Footprints, PawPrint, UserPlus } from 'lucide-react';
 import UnifiedPetMap, { type ActiveLayerFilter } from '@/components/UnifiedPetMap';
+import type { PhotoSearchMode } from '@/components/HomePhotoSearchModal';
 
 interface MobileHomeMapSectionProps {
   isSignedIn: boolean;
@@ -15,7 +16,7 @@ function MobileHomeLayerSync({
   onPhotoParam,
 }: {
   onLayerChange: (layer: ActiveLayerFilter) => void;
-  onPhotoParam: (open: boolean) => void;
+  onPhotoParam: (open: boolean, mode: PhotoSearchMode) => void;
 }) {
   const searchParams = useSearchParams();
   const rawLayer = (searchParams.get('layer') || '').toLowerCase();
@@ -28,7 +29,9 @@ function MobileHomeLayerSync({
   }, [rawLayer, onLayerChange]);
 
   useEffect(() => {
-    onPhotoParam(rawPhoto === '1' || rawPhoto === 'true');
+    const open = rawPhoto === '1' || rawPhoto === 'true' || rawPhoto === 'lost' || rawPhoto === 'adopt';
+    const mode: PhotoSearchMode = rawPhoto === 'adopt' ? 'adopt' : 'lost';
+    onPhotoParam(open, mode);
   }, [rawPhoto, onPhotoParam]);
 
   return null;
@@ -37,6 +40,7 @@ function MobileHomeLayerSync({
 export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectionProps) {
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
   const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
+  const [urlPhotoMode, setUrlPhotoMode] = useState<PhotoSearchMode>('lost');
   const actionButtons = (
     <div
       className="flex flex-col gap-1.5 w-full"
@@ -91,7 +95,13 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
       className="lg:hidden w-full min-h-[calc(100dvh-72px)] bg-[#FDFAF7] px-3.5 pt-2 pb-[112px] overflow-x-hidden"
     >
       <Suspense fallback={null}>
-        <MobileHomeLayerSync onLayerChange={setUrlLayer} onPhotoParam={setUrlPhotoOpen} />
+        <MobileHomeLayerSync
+          onLayerChange={setUrlLayer}
+          onPhotoParam={(open, mode) => {
+            setUrlPhotoOpen(open);
+            setUrlPhotoMode(mode);
+          }}
+        />
       </Suspense>
       <div className="max-w-[540px] mx-auto space-y-2">
         {/* Compact Hero Header */}
@@ -108,7 +118,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
         </div>
 
         {/* Search, compact CTAs, Layer Pills, Map, Scan quick-link, Filters & List */}
-        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} mobileActions={actionButtons} />
+        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} mobileActions={actionButtons} />
       </div>
     </main>
   );

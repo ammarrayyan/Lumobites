@@ -236,12 +236,149 @@ test.describe('Homepage In-Page Photo Search', () => {
     await expect(page.getByTestId('lost-pets-top-report-flow')).toBeVisible();
   });
 
-  test('/api/lost-pets/search-by-photo requires auth (401) and omits PII/exact coords in source', async ({
+  test('/api/lost-pets/search-by-photo and /api/adoption/visual-match require auth (401)', async ({
     request,
   }) => {
-    const unauth = await request.post('/api/lost-pets/search-by-photo', {
+    const unauthLost = await request.post('/api/lost-pets/search-by-photo', {
       data: { description: 'black lab found' },
     });
-    expect(unauth.status()).toBe(401);
+    expect(unauthLost.status()).toBe(401);
+
+    const unauthAdopt = await request.post('/api/adoption/visual-match', {
+      data: { photo: `data:image/png;base64,${SAMPLE_PNG_BASE64}` },
+    });
+    expect(unauthAdopt.status()).toBe(401);
+  });
+
+  test('Adopt visual match mode: choice toggle, Possible Adoptable Matches, highlighted Adopt pins, Ask About chat, /adoption?tab=visual -> /?photo=adopt, and lifestyle matcher preserved', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    await injectAuthSession(page, TEST_USER_EMAIL);
+
+    const MOCK_ADOPT_MATCH = {
+      pet: {
+        id: 'adopt-visual-1',
+        name: 'Maple',
+        species: 'dog',
+        breed: 'Golden Mix',
+        age: 'Young',
+        size: 'Medium',
+        sex: 'Female',
+        photo: '',
+        shelter_id: 'sh-visual-1',
+        shelter_name: 'Riverfront Animal Rescue',
+        city: 'Louisville, KY',
+        lat: 38.248,
+        lng: -85.751,
+        is_approximate_location: true,
+      },
+      similarityScore: 91,
+      reason: 'Matching golden coat and friendly facial traits.',
+    };
+
+    let adoptMode: 'match' | 'none' | 'limit' | 'error' = 'match';
+    await page.route('**/api/adoption/visual-match', async (route) => {
+      if (adoptMode === 'error') {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Scanning is temporarily unavailable, try again soon' }),
+        });
+        return;
+      }
+      if (adoptMode === 'limit') {
+        await route.fulfill({
+          status: 429,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: "You've used both of your free AI checks. Upgrade to Membership for 5 checks a day!",
+            isPro: false,
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          matches: adoptMode === 'match' ? [MOCK_ADOPT_MATCH] : [],
+          empty: adoptMode === 'none',
+        }),
+      });
+    });
+
+    await page.route('**/api/adoption/messages**', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ messages: [] }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true }),
+      });
+    });
+
+    // 1. /adoption?tab=visual redirects to /?photo=adopt with Adopt mode selected
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/adoption?tab=visual');
+    await expect(page).toHaveURL(/\/\?photo=adopt/);
+    await expect(page.getByTestId('home-photo-search-modal')).toBeVisible();
+    await expect(page.getByTestId('home-photo-mode-adopt')).toHaveAttribute('aria-checked', 'true');
+
+    // 2. Upload photo and run Adopt match -> highlights Adopt card/pin on map & opens Chat
+    await page.getByTestId('home-photo-upload-input').setInputFiles({
+      name: 'dog.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(SAMPLE_PNG_BASE64, 'base64'),
+    });
+    await page.getByTestId('home-photo-submit-btn').click();
+    await expect(page.getByText('Possible Adoptable Matches (1)')).toBeVisible();
+    await expect(page.getByTestId('home-photo-adopt-confidence-adopt-visual-1')).toContainText('91% match');
+    await expect(page.getByTestId('home-photo-adopt-reason-adopt-visual-1')).toContainText('golden coat');
+    await page.screenshot({
+      path: `${ARTIFACT_DIR}/home_photo_adopt_results_1440x900.png`,
+    });
+
+    await page.getByTestId('home-photo-adopt-chat-adopt-visual-1').click();
+    await expect(page.getByPlaceholder(/Message Riverfront/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Close chat' }).click();
+
+    // Matching Adopt listing is highlighted on the homepage map
+    await expect(page.getByTestId('ai-match-badge-adopt-adopt-visual-1')).toBeVisible();
+
+    // 3. Phone (390x844) Adopt mode results + No-match + 429 limit check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByTestId('unified-ai-photo-link').click();
+    await page.getByTestId('home-photo-mode-adopt').click();
+    await page.getByTestId('home-photo-upload-input').setInputFiles({
+      name: 'dog.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(SAMPLE_PNG_BASE64, 'base64'),
+    });
+    await page.getByTestId('home-photo-submit-btn').click();
+    await expect(page.getByText('Possible Adoptable Matches (1)')).toBeVisible();
+    await page.screenshot({
+      path: `${ARTIFACT_DIR}/home_photo_adopt_results_390x844.png`,
+    });
+
+    adoptMode = 'none';
+    await page.getByTestId('home-photo-submit-btn').click();
+    await expect(page.getByTestId('home-photo-adopt-no-match')).toBeVisible();
+
+    adoptMode = 'limit';
+    await page.getByTestId('home-photo-submit-btn').click();
+    await expect(page.getByRole('link', { name: /Upgrade to Membership/i })).toBeVisible();
+
+    // 4. Verify /adoption keeps AI Lifestyle Matcher intact and Photo Visual Matcher links to /?photo=adopt
+    await page.goto('/adoption');
+    await expect(page.getByRole('button', { name: /AI Lifestyle Matcher/i })).toBeVisible();
+    await expect(page.getByTestId('adoption-photo-visual-matcher-link')).toHaveAttribute('href', '/?photo=adopt');
   });
 });

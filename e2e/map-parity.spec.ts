@@ -245,7 +245,7 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     await expect(page.getByTestId('adoption-deeplink-pet-card')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Sunny' })).toBeVisible();
     await expect(page.getByRole('button', { name: /AI Lifestyle Matcher/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /AI Photo Visual Matcher/i })).toBeVisible();
+    await expect(page.getByTestId('adoption-photo-visual-matcher-link')).toHaveAttribute('href', '/?photo=adopt');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${ARTIFACT_DIR}/single_map_after_adoption_1440x900.png` });
 

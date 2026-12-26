@@ -94,6 +94,13 @@ function AdoptionContent() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
+    const tabParam = (sp.get('tab') || '').toLowerCase();
+    const matcherParam = (sp.get('matcher') || '').toLowerCase();
+    const photoParam = (sp.get('photo') || '').toLowerCase();
+    if (tabParam === 'visual' || tabParam === 'photo' || matcherParam === 'visual' || photoParam === '1' || photoParam === 'true') {
+      router.replace('/?photo=adopt');
+      return;
+    }
     const reviewShelterId = sp.get('review_shelter');
     const deepPetId = sp.get('pet');
     const petId = sp.get('pet_id') || undefined;
@@ -704,12 +711,13 @@ function AdoptionContent() {
             >
               <Sparkles className="w-4 h-4 text-amber-300" /> AI Lifestyle Matcher
             </button>
-            <button
-              onClick={() => checkAuthAndRun(() => setIsVisualModalOpen(true))}
-              className="bg-white hover:bg-amber-50 text-[#8B5E3C] font-bold py-3 px-5 rounded-2xl transition-all border border-[#E8DDD4] shadow-xs flex items-center gap-2 text-xs cursor-pointer"
+            <Link
+              href="/?photo=adopt"
+              data-testid="adoption-photo-visual-matcher-link"
+              className="bg-white hover:bg-amber-50 text-[#8B5E3C] font-bold py-3 px-5 rounded-2xl transition-all border border-[#E8DDD4] shadow-xs flex items-center gap-2 text-xs no-underline"
             >
               <Camera className="w-4 h-4 text-[#8B5E3C]" /> AI Photo Visual Matcher
-            </button>
+            </Link>
           </div>
         </div>
       </section>

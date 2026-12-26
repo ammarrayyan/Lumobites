@@ -14,11 +14,15 @@ import {
   Footprints,
   PawPrint,
   AlertTriangle,
+  Heart,
+  Building2,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useScrollLock } from '@/lib/useScrollLock';
 import { getSessionAuthHeaders, getSignedInUserEmail } from '@/lib/authHelper';
 import { formatPublicCity } from '@/lib/formatCity';
+
+export type PhotoSearchMode = 'lost' | 'adopt';
 
 export interface PublicPhotoMatchPet {
   id: string;
@@ -41,8 +45,30 @@ export interface PublicPhotoMatchPet {
   matchSummary: string;
 }
 
+export interface PublicAdoptVisualMatch {
+  pet: {
+    id: string;
+    name: string;
+    species: string;
+    breed?: string;
+    age?: string;
+    size?: string;
+    sex?: string;
+    photo?: string;
+    shelter_id?: string;
+    shelter_name?: string;
+    city?: string;
+    lat?: number | null;
+    lng?: number | null;
+    is_approximate_location?: boolean;
+  };
+  similarityScore: number;
+  reason: string;
+}
+
 export interface HomePhotoSearchModalProps {
   isOpen: boolean;
+  initialMode?: PhotoSearchMode;
   onClose: () => void;
   searchCoords: { lat: number; lng: number } | null;
   activeLocationLabel: string;
@@ -50,11 +76,14 @@ export interface HomePhotoSearchModalProps {
   onRequireSignIn: () => void;
   onLimitReached: (reason: string, isPro?: boolean) => void;
   onMatchesFound: (matches: PublicPhotoMatchPet[]) => void;
+  onAdoptMatchesFound: (matches: PublicAdoptVisualMatch[]) => void;
   onOpenChat: (pet: PublicPhotoMatchPet) => void;
+  onOpenAdoptChat: (match: PublicAdoptVisualMatch) => void;
 }
 
 export default function HomePhotoSearchModal({
   isOpen,
+  initialMode = 'lost',
   onClose,
   searchCoords,
   activeLocationLabel,
@@ -62,23 +91,42 @@ export default function HomePhotoSearchModal({
   onRequireSignIn,
   onLimitReached,
   onMatchesFound,
+  onAdoptMatchesFound,
   onOpenChat,
+  onOpenAdoptChat,
 }: HomePhotoSearchModalProps) {
   useScrollLock(isOpen);
 
+  const [mode, setMode] = useState<PhotoSearchMode>(initialMode);
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [species, setSpecies] = useState<'all' | 'dog' | 'cat' | 'other'>('all');
   const [timeframe, setTimeframe] = useState<'today' | '3days' | 'week' | 'month' | 'any'>('any');
   const [useMapRadius, setUseMapRadius] = useState(true);
   const [isSearching, setIsSearching] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [matches, setMatches] = useState<PublicPhotoMatchPet[]>([]);
+  const [lostMatches, setLostMatches] = useState<PublicPhotoMatchPet[]>([]);
+  const [adoptMatches, setAdoptMatches] = useState<PublicAdoptVisualMatch[]>([]);
+  const [adoptEmptyMessage, setAdoptEmptyMessage] = useState<string | null>(null);
   const [searchDone, setSearchDone] = useState(false);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
+  const [prevInitialMode, setPrevInitialMode] = useState<PhotoSearchMode>(initialMode);
+  if (initialMode !== prevInitialMode) {
+    setPrevInitialMode(initialMode);
+    setMode(initialMode);
+    setSearchDone(false);
+    setErrorMsg(null);
+  }
+
   if (!isOpen) return null;
+
+  const handleModeSwitch = (nextMode: PhotoSearchMode) => {
+    setMode(nextMode);
+    setSearchDone(false);
+    setErrorMsg(null);
+  };
 
   const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -94,7 +142,9 @@ export default function HomePhotoSearchModal({
       if (typeof reader.result === 'string') {
         setPhotoDataUrl(reader.result);
         setSearchDone(false);
-        setMatches([]);
+        setLostMatches([]);
+        setAdoptMatches([]);
+        setAdoptEmptyMessage(null);
       }
     };
     reader.readAsDataURL(file);
@@ -113,8 +163,51 @@ export default function HomePhotoSearchModal({
     setIsSearching(true);
     setErrorMsg(null);
     setSearchDone(false);
+    setAdoptEmptyMessage(null);
 
     try {
+      if (mode === 'adopt') {
+        const res = await fetch('/api/adoption/visual-match', {
+          method: 'POST',
+          headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            photo: photoDataUrl,
+            email,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (res.status === 401 || data.requireAuth) {
+          onRequireSignIn();
+          return;
+        }
+        if (res.status === 429) {
+          onLimitReached(
+            data.error || "You've used both of your free AI checks. Upgrade to Membership for 5 checks a day!",
+            typeof data.isPro === 'boolean' ? data.isPro : undefined
+          );
+          return;
+        }
+        if (!res.ok) {
+          setErrorMsg(
+            data.error || 'Could not complete adoption visual search right now. Your allowance was not counted.'
+          );
+          return;
+        }
+
+        const foundAdopt: PublicAdoptVisualMatch[] = Array.isArray(data.matches) ? data.matches : [];
+        setAdoptMatches(foundAdopt);
+        setLostMatches([]);
+        if (foundAdopt.length === 0 && typeof data.message === 'string') {
+          setAdoptEmptyMessage(data.message);
+        }
+        setSearchDone(true);
+        if (foundAdopt.length > 0) {
+          onAdoptMatchesFound(foundAdopt);
+        }
+        return;
+      }
+
       const payload: Record<string, unknown> = {
         photo: photoDataUrl,
         species,
@@ -140,7 +233,7 @@ export default function HomePhotoSearchModal({
       }
       if (res.status === 429) {
         onLimitReached(
-          data.error || "You've used your free AI checks. Upgrade to Membership for 5 checks a day!",
+          data.error || "You've used both of your free AI checks. Upgrade to Membership for 5 checks a day!",
           typeof data.isPro === 'boolean' ? data.isPro : undefined
         );
         return;
@@ -151,7 +244,8 @@ export default function HomePhotoSearchModal({
       }
 
       const foundMatches: PublicPhotoMatchPet[] = Array.isArray(data.matches) ? data.matches : [];
-      setMatches(foundMatches);
+      setLostMatches(foundMatches);
+      setAdoptMatches([]);
       setSearchDone(true);
       onMatchesFound(foundMatches);
     } catch {
@@ -181,10 +275,12 @@ export default function HomePhotoSearchModal({
                 id="home-photo-search-title"
                 className="text-base sm:text-lg font-extrabold text-[#3C2415] truncate"
               >
-                Search Lost &amp; Found by Photo
+                {mode === 'adopt' ? 'Find a Pet Like This to Adopt' : 'Search Lost & Found by Photo'}
               </h2>
               <p className="text-[11px] text-[#6B5646] truncate">
-                Upload or snap a pet photo to check recent community posts for possible matches.
+                {mode === 'adopt'
+                  ? 'Upload or snap a photo to check local rescue pets for visually similar possible matches.'
+                  : 'Upload or snap a pet photo to check recent community posts for possible matches.'}
               </p>
             </div>
           </div>
@@ -201,6 +297,46 @@ export default function HomePhotoSearchModal({
 
         {/* Scrollable Body */}
         <div className="overflow-y-auto p-5 pb-6 space-y-4">
+          {/* Two-Choice Goal Selector */}
+          <div
+            role="radiogroup"
+            aria-label="Choose what you are looking for"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+            data-testid="home-photo-mode-group"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === 'lost'}
+              data-testid="home-photo-mode-lost"
+              onClick={() => handleModeSwitch('lost')}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+                mode === 'lost'
+                  ? 'bg-[#8B5E3C] text-white border-[#8B5E3C] shadow-xs'
+                  : 'bg-white text-[#3C2415] border-[#E8DDD4] hover:bg-[#FAF3EC]'
+              }`}
+            >
+              <Footprints className={`w-4 h-4 shrink-0 ${mode === 'lost' ? 'text-white' : 'text-[#DC2626]'}`} />
+              <span className="text-xs font-extrabold leading-tight">Looking for a lost pet?</span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === 'adopt'}
+              data-testid="home-photo-mode-adopt"
+              onClick={() => handleModeSwitch('adopt')}
+              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+                mode === 'adopt'
+                  ? 'bg-[#16A34A] text-white border-[#16A34A] shadow-xs'
+                  : 'bg-white text-[#3C2415] border-[#E8DDD4] hover:bg-[#FAF3EC]'
+              }`}
+            >
+              <Heart className={`w-4 h-4 shrink-0 ${mode === 'adopt' ? 'text-white' : 'text-[#16A34A]'}`} />
+              <span className="text-xs font-extrabold leading-tight">Find a pet like this to adopt?</span>
+            </button>
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Hidden File Inputs (Gallery Upload + Camera Capture) */}
             <input
@@ -231,20 +367,20 @@ export default function HomePhotoSearchModal({
                     data-testid="home-photo-preview"
                     className="max-h-52 rounded-xl object-contain shadow-xs border border-[#E8DDD4]"
                   />
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhotoDataUrl(null);
-                        setMatches([]);
-                        setSearchDone(false);
-                      }}
-                      data-testid="home-photo-remove-btn"
-                      className="text-xs font-bold text-red-700 hover:underline bg-transparent border-none cursor-pointer"
-                    >
-                      Remove photo
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotoDataUrl(null);
+                      setLostMatches([]);
+                      setAdoptMatches([]);
+                      setAdoptEmptyMessage(null);
+                      setSearchDone(false);
+                    }}
+                    data-testid="home-photo-remove-btn"
+                    className="text-xs font-bold text-red-700 hover:underline bg-transparent border-none cursor-pointer"
+                  >
+                    Remove photo
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3 py-2">
@@ -276,54 +412,56 @@ export default function HomePhotoSearchModal({
               )}
             </div>
 
-            {/* Compact Filters */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B5646] mb-1">Species</label>
-                <select
-                  value={species}
-                  onChange={(e) => setSpecies(e.target.value as 'all' | 'dog' | 'cat' | 'other')}
-                  aria-label="Species filter"
-                  className="w-full bg-white border border-[#E8DDD4] rounded-xl px-2.5 py-2 text-xs text-[#3C2415] font-semibold"
-                >
-                  <option value="all">All Species</option>
-                  <option value="dog">Dogs</option>
-                  <option value="cat">Cats</option>
-                  <option value="other">Other</option>
-                </select>
+            {/* Compact Lost-Mode Filters */}
+            {mode === 'lost' && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-[#6B5646] mb-1">Species</label>
+                  <select
+                    value={species}
+                    onChange={(e) => setSpecies(e.target.value as 'all' | 'dog' | 'cat' | 'other')}
+                    aria-label="Species filter"
+                    className="w-full bg-white border border-[#E8DDD4] rounded-xl px-2.5 py-2 text-xs text-[#3C2415] font-semibold"
+                  >
+                    <option value="all">All Species</option>
+                    <option value="dog">Dogs</option>
+                    <option value="cat">Cats</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#6B5646] mb-1">Posted Within</label>
+                  <select
+                    value={timeframe}
+                    onChange={(e) => setTimeframe(e.target.value as 'today' | '3days' | 'week' | 'month' | 'any')}
+                    aria-label="Posted timeframe"
+                    className="w-full bg-white border border-[#E8DDD4] rounded-xl px-2.5 py-2 text-xs text-[#3C2415] font-semibold"
+                  >
+                    <option value="any">Any time</option>
+                    <option value="today">Today</option>
+                    <option value="3days">Last 3 days</option>
+                    <option value="week">Last week</option>
+                    <option value="month">Last month</option>
+                  </select>
+                </div>
+                <div className="col-span-2 sm:col-span-1 flex items-end">
+                  <label className="flex items-center gap-2 bg-white border border-[#E8DDD4] rounded-xl px-3 py-2 w-full text-[11px] font-semibold text-[#3C2415] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(searchCoords && useMapRadius)}
+                      disabled={!searchCoords}
+                      onChange={(e) => setUseMapRadius(e.target.checked)}
+                      className="accent-[#8B5E3C]"
+                    />
+                    <span className="truncate">
+                      {searchCoords
+                        ? `Within ${searchRadiusMiles} mi${activeLocationLabel ? ` (${activeLocationLabel})` : ''}`
+                        : 'All areas (no city set)'}
+                    </span>
+                  </label>
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B5646] mb-1">Posted Within</label>
-                <select
-                  value={timeframe}
-                  onChange={(e) => setTimeframe(e.target.value as 'today' | '3days' | 'week' | 'month' | 'any')}
-                  aria-label="Posted timeframe"
-                  className="w-full bg-white border border-[#E8DDD4] rounded-xl px-2.5 py-2 text-xs text-[#3C2415] font-semibold"
-                >
-                  <option value="any">Any time</option>
-                  <option value="today">Today</option>
-                  <option value="3days">Last 3 days</option>
-                  <option value="week">Last week</option>
-                  <option value="month">Last month</option>
-                </select>
-              </div>
-              <div className="col-span-2 sm:col-span-1 flex items-end">
-                <label className="flex items-center gap-2 bg-white border border-[#E8DDD4] rounded-xl px-3 py-2 w-full text-[11px] font-semibold text-[#3C2415] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(searchCoords && useMapRadius)}
-                    disabled={!searchCoords}
-                    onChange={(e) => setUseMapRadius(e.target.checked)}
-                    className="accent-[#8B5E3C]"
-                  />
-                  <span className="truncate">
-                    {searchCoords
-                      ? `Within ${searchRadiusMiles} mi${activeLocationLabel ? ` (${activeLocationLabel})` : ''}`
-                      : 'All areas (no city set)'}
-                  </span>
-                </label>
-              </div>
-            </div>
+            )}
 
             {errorMsg && (
               <div
@@ -345,22 +483,22 @@ export default function HomePhotoSearchModal({
                 {isSearching ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Checking posts...</span>
+                    <span>{mode === 'adopt' ? 'Checking adoptable pets...' : 'Checking posts...'}</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    <span>Check Possible Matches</span>
+                    <span>{mode === 'adopt' ? 'Find Possible Adoptable Matches' : 'Check Possible Matches'}</span>
                   </>
                 )}
               </button>
             </div>
           </form>
 
-          {/* Results Section */}
-          {searchDone && !isSearching && (
+          {/* Lost Mode Results Section */}
+          {mode === 'lost' && searchDone && !isSearching && (
             <div className="pt-2 border-t border-[#E8DDD4] space-y-3" data-testid="home-photo-results">
-              {matches.length === 0 ? (
+              {lostMatches.length === 0 ? (
                 <div
                   data-testid="home-photo-no-match"
                   className="bg-white border border-[#E8DDD4] rounded-2xl p-5 text-center space-y-3"
@@ -389,9 +527,7 @@ export default function HomePhotoSearchModal({
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold text-[#3C2415] flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4 text-[#C4622A]" />
-                      <span>
-                        Possible Matches ({matches.length})
-                      </span>
+                      <span>Possible Matches ({lostMatches.length})</span>
                     </h3>
                     <button
                       type="button"
@@ -404,7 +540,7 @@ export default function HomePhotoSearchModal({
                   </div>
 
                   <div className="space-y-3">
-                    {matches.map((pet) => {
+                    {lostMatches.map((pet) => {
                       const img = pet.photos?.[0] || pet.photo_url || '';
                       const cityText = formatPublicCity(pet.city) || pet.city || 'Nearby';
                       return (
@@ -472,6 +608,130 @@ export default function HomePhotoSearchModal({
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                               <span>Message</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Adopt Mode Results Section */}
+          {mode === 'adopt' && searchDone && !isSearching && (
+            <div className="pt-2 border-t border-[#E8DDD4] space-y-3" data-testid="home-photo-adopt-results">
+              {adoptMatches.length === 0 ? (
+                <div
+                  data-testid="home-photo-adopt-no-match"
+                  className="bg-white border border-[#E8DDD4] rounded-2xl p-5 text-center space-y-3"
+                >
+                  <Heart className="w-9 h-9 text-[#16A34A] mx-auto" />
+                  <div className="space-y-1">
+                    <h3 className="text-base font-extrabold text-[#3C2415]">
+                      No close adoptable matches right now
+                    </h3>
+                    <p className="text-xs text-[#6B5646] max-w-md mx-auto leading-relaxed">
+                      {adoptEmptyMessage ||
+                        'We did not see a close visual match among local rescues right now. Try the AI Lifestyle Matcher on the Adoption page or browse nearby shelters.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Link
+                      href="/adoption"
+                      onClick={onClose}
+                      className="inline-flex items-center gap-2 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-full no-underline transition-colors"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Try AI Lifestyle Matcher</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-[#3C2415] flex items-center gap-1.5">
+                      <Heart className="w-4 h-4 text-[#16A34A]" />
+                      <span>Possible Adoptable Matches ({adoptMatches.length})</span>
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      data-testid="home-photo-adopt-view-map-btn"
+                      className="text-xs font-bold text-[#16A34A] hover:underline bg-transparent border-none cursor-pointer"
+                    >
+                      View highlighted pins on map &rarr;
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {adoptMatches.map((m) => {
+                      const img = m.pet.photo && m.pet.photo !== '/placeholder-pet.png' ? m.pet.photo : '';
+                      const cityText = formatPublicCity(m.pet.city || '') || m.pet.city || 'Local Rescue';
+                      return (
+                        <div
+                          key={m.pet.id}
+                          data-testid={`home-photo-adopt-card-${m.pet.id}`}
+                          className="bg-white border border-[#E8DDD4] rounded-2xl p-3.5 shadow-2xs space-y-2.5"
+                        >
+                          <div className="flex gap-3 items-start">
+                            <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#FAF6F0] border border-[#E8DDD4] shrink-0 flex items-center justify-center">
+                              {img ? (
+                                <img src={img} alt={m.pet.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <PawPrint className="w-6 h-6 text-[#C1A388]" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="font-extrabold text-sm text-[#3C2415] truncate">
+                                  {m.pet.name}
+                                </span>
+                                <span
+                                  data-testid={`home-photo-adopt-confidence-${m.pet.id}`}
+                                  className="text-[11px] font-extrabold text-[#16A34A] bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full shrink-0"
+                                >
+                                  {m.similarityScore}% match
+                                </span>
+                              </div>
+                              <p
+                                data-testid={`home-photo-adopt-reason-${m.pet.id}`}
+                                className="text-xs font-semibold text-[#3C2415] bg-[#FDFAF7] border border-[#E8DDD4] rounded-lg px-2.5 py-1.5"
+                              >
+                                {m.reason}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6B5646]">
+                                <span className="inline-flex items-center gap-1">
+                                  <Building2 className="w-3 h-3 text-[#8B5E3C]" />
+                                  {m.pet.shelter_name || 'Local Rescue'}
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="w-3 h-3 text-[#16A34A]" />
+                                  {cityText}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <Link
+                              href={`/adoption?pet=${m.pet.id}`}
+                              onClick={onClose}
+                              data-testid={`home-photo-adopt-details-${m.pet.id}`}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] border border-[#E8DDD4] text-[#3C2415] font-bold text-xs py-2 px-3 rounded-full no-underline transition-colors"
+                            >
+                              <span>View Pet</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => onOpenAdoptChat(m)}
+                              data-testid={`home-photo-adopt-chat-${m.pet.id}`}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2 px-3 rounded-full border-none cursor-pointer transition-colors"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              <span>Ask About {m.pet.name}</span>
                             </button>
                           </div>
                         </div>
