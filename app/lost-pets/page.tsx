@@ -20,6 +20,7 @@ import ChatModal from '@/components/ChatModal';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import CityBoardSection from '@/components/CityBoardSection';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
+import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
 
 const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
   ssr: false,
@@ -1632,9 +1633,10 @@ function LostPetsUnifiedMapWrapper({
           species: pet.species,
           petType: isLost ? 'lost' : 'found',
           status: pet.status || 'active',
-          pinColor: isResolved ? '#10B981' : isLost ? '#DC2626' : '#EF4444',
+          // Match homepage: Lost and Found both red, Resolved green (shared colors)
+          pinColor: isResolved ? UNIFIED_MAP_COLORS.resolved : UNIFIED_MAP_COLORS.lost,
           badgeText: isResolved ? 'Resolved' : isLost ? 'LOST' : 'FOUND',
-          badgeClassName: isResolved ? 'bg-emerald-500' : isLost ? 'bg-red-500' : 'bg-blue-500',
+          badgeClassName: isResolved ? 'bg-[#10B981]' : 'bg-[#DC2626]',
           city: pet.city || '',
           lat: typeof pet.latitude === 'number' ? pet.latitude : pet.latitude ? Number(pet.latitude) : null,
           lng: typeof pet.longitude === 'number' ? pet.longitude : pet.longitude ? Number(pet.longitude) : null,

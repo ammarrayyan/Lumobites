@@ -15,6 +15,8 @@ import ScrollToTopButton from '@/components/ScrollToTopButton';
 import MobileFloatingAction from '@/components/MobileFloatingAction';
 import { useScrollLock } from '@/lib/useScrollLock';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
+import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
+import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
 
 const PartnerReviewsListModal = dynamic(() => import('@/components/PartnerReviewsListModal'), { ssr: false });
 const PartnerReviewModal = dynamic(() => import('@/components/PartnerReviewModal'), { ssr: false });
@@ -176,6 +178,9 @@ function AdoptionContent() {
     return true;
   });
   const [rescueGroupsFallbackMessage, setRescueGroupsFallbackMessage] = useState('');
+  // True while local + RescueGroups listings are being (re)fetched, so counts never show a premature "0"
+  const [isFetchingListings, setIsFetchingListings] = useState(true);
+  const listingsRequestSeqRef = useRef(0);
 
   // AI Matcher Modals
   const [isLifestyleModalOpen, setIsLifestyleModalOpen] = useState(false);
@@ -581,6 +586,8 @@ function AdoptionContent() {
   }, []);
 
   const fetchListings = async () => {
+    const reqId = ++listingsRequestSeqRef.current;
+    setIsFetchingListings(true);
     if (localPetsRef.current.length === 0) {
       setLoading(true);
     }
@@ -671,6 +678,9 @@ function AdoptionContent() {
       console.error('Failed to load listings:', err);
     } finally {
       setLoading(false);
+      if (reqId === listingsRequestSeqRef.current) {
+        setIsFetchingListings(false);
+      }
     }
   };
 
@@ -929,8 +939,12 @@ function AdoptionContent() {
         </div>
       </section>
 
-      {/* FILTER & SEARCH BAR */}
-      <section className="sticky top-[calc(env(safe-area-inset-top,0px)+124px)] md:top-[calc(env(safe-area-inset-top,0px)+72px)] z-20 bg-white/95 backdrop-blur-md border-b border-[#E8DDD4] px-4 py-3 shadow-xs">
+      {/* FILTER & SEARCH BAR (in normal flow so it never covers the map title or map controls) */}
+      <section
+        id="adoption-filters"
+        data-testid="adoption-filter-bar"
+        className="relative z-20 bg-white/95 border-b border-[#E8DDD4] px-4 py-3 shadow-xs"
+      >
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 max-w-full shrink-0">
             <span className="font-bold text-gray-500 uppercase text-[10px] tracking-wider flex items-center gap-1 shrink-0">
@@ -1069,8 +1083,19 @@ function AdoptionContent() {
           </div>
 
           <div className="flex items-center gap-2 text-xs font-bold text-gray-500">
-            <span className="bg-amber-100 text-amber-900 px-3 py-1 rounded-full">
-              {localPets.length + rescueGroupsPets.length} adoptable pets listed
+            <span
+              data-testid="adoption-count-badge"
+              aria-live="polite"
+              className="bg-amber-100 text-amber-900 px-3 py-1 rounded-full inline-flex items-center gap-1.5"
+            >
+              {isFetchingListings ? (
+                <>
+                  <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  Loading adoptable pets…
+                </>
+              ) : (
+                `${localPets.length + rescueGroupsPets.length} adoptable ${localPets.length + rescueGroupsPets.length === 1 ? 'pet' : 'pets'} listed`
+              )}
             </span>
           </div>
         </div>
@@ -1078,18 +1103,30 @@ function AdoptionContent() {
         {/* INLINE EXPANDABLE MAP SECTION */}
         {(showMap || hasShownMap) && !loading && (
           <section className={showMap ? 'space-y-3 bg-white p-4 rounded-3xl border border-[#E8DDD4] shadow-2xs mb-6' : 'hidden'}>
-            <div className="flex items-center justify-between px-1">
-              <h3 className="text-sm font-black text-gray-900 flex items-center gap-1.5">
+            <div className="flex flex-col gap-2 px-1">
+              <h3
+                data-testid="adoption-map-title"
+                className="text-sm font-black text-gray-900 flex items-center gap-1.5"
+              >
                 <MapPin className="w-4 h-4 text-[#8B5E3C]" /> Pet Locations Map
               </h3>
-              <div className="flex items-center gap-3 text-[11px] font-bold">
-                <div className="flex items-center gap-1 text-[#8B5E3C]">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#8B5E3C]"></span> Lumo Bites Local
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-600"></span> RescueGroups
-                </div>
-              </div>
+              <UnifiedMapLegendChips
+                testId="adoption-map-legend"
+                items={[
+                  {
+                    label: 'Lumo Bites Local',
+                    dotColor: UNIFIED_MAP_COLORS.adoptLocal,
+                    count: localPets.length,
+                    isLoading: isFetchingListings,
+                  },
+                  {
+                    label: 'RescueGroups',
+                    dotColor: UNIFIED_MAP_COLORS.adoptRescueGroups,
+                    count: rescueGroupsPets.length,
+                    isLoading: isFetchingListings,
+                  },
+                ]}
+              />
             </div>
             <div
               data-testid="adoption-map-container"
@@ -1097,7 +1134,7 @@ function AdoptionContent() {
             >
               <AdoptionUnifiedMapWrapper
                 pets={[...localPets, ...rescueGroupsPets]}
-                citySearch={citySearch}
+                citySearch={debouncedCitySearch}
               />
             </div>
           </section>
@@ -2084,9 +2121,8 @@ function AdoptionUnifiedMapWrapper({
           subtitle: `${pet.breed} • ${pet.sex || 'Unknown'}`,
           species: pet.species,
           status: pet.status || 'available',
-          pinColor: isLocal ? '#8B5E3C' : '#D97706',
           badgeText: isLocal ? 'Local Shelter' : 'RescueGroups Partner',
-          badgeClassName: isLocal ? 'bg-[#8B5E3C]' : 'bg-amber-600',
+          badgeClassName: isLocal ? 'bg-[#16A34A]' : 'bg-[#0D9488]',
           city: pet.city || '',
           lat: typeof rawLat === 'number' ? rawLat : rawLat ? Number(rawLat) : null,
           lng: typeof rawLng === 'number' ? rawLng : rawLng ? Number(rawLng) : null,
@@ -2117,7 +2153,6 @@ function AdoptionUnifiedMapWrapper({
       selectedItem={selectedItem}
       highlightedId={null}
       onSelectItem={setSelectedItem}
-      showAdoptPrivacyCircles={false}
       geocodeMissingCities={true}
       citySearchFallback={citySearch}
       staggerOverlappingCoords={true}

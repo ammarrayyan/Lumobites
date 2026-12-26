@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import type { MapLayerType, UnifiedMapListing } from '@/app/api/map/listings/route';
 import UnifiedMapFilterPanel from '@/components/UnifiedMapFilterPanel';
+import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
+import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import {
   filterUnifiedMapItem,
@@ -543,6 +545,35 @@ export default function UnifiedPetMap({
     };
   }, [itemsAfterExtraFilters]);
 
+  const adoptSourceCounts = useMemo(() => {
+    let local = 0;
+    let rescueGroups = 0;
+    for (const item of itemsAfterExtraFilters) {
+      if (item.layer !== 'adopt') continue;
+      if (item.source === 'rescuegroups') rescueGroups += 1;
+      else local += 1;
+    }
+    return { local, rescueGroups };
+  }, [itemsAfterExtraFilters]);
+
+  const adoptLegendItems = useMemo(
+    () => [
+      {
+        label: 'Lumo Bites Local',
+        dotColor: UNIFIED_MAP_COLORS.adoptLocal,
+        count: adoptSourceCounts.local,
+        isLoading: isLoadingRg,
+      },
+      {
+        label: 'RescueGroups',
+        dotColor: UNIFIED_MAP_COLORS.adoptRescueGroups,
+        count: adoptSourceCounts.rescueGroups,
+        isLoading: isLoadingRg,
+      },
+    ],
+    [adoptSourceCounts.local, adoptSourceCounts.rescueGroups, isLoadingRg]
+  );
+
   const visibleItems = useMemo(() => {
     if (activeLayer === 'all') return itemsAfterExtraFilters;
     return itemsAfterExtraFilters.filter((i) => i.layer === activeLayer);
@@ -630,7 +661,7 @@ export default function UnifiedPetMap({
         [
           { key: 'all', label: 'All', dot: null, count: counts.all },
           { key: 'lost', label: 'Lost', dot: 'bg-red-600', count: counts.lost },
-          { key: 'adopt', label: 'Adopt', dot: 'bg-emerald-600', count: counts.adopt },
+          { key: 'adopt', label: 'Adopt', dot: 'bg-green-600', count: counts.adopt },
           { key: 'sitter', label: 'Sitters', dot: 'bg-blue-600', count: counts.sitter },
         ] as const
       ).map((tab) => {
@@ -803,6 +834,11 @@ export default function UnifiedPetMap({
           </span>
         )}
       </div>
+      {activeLayer === 'adopt' && hasSearched && (
+        <div className="pt-1">
+          <UnifiedMapLegendChips items={adoptLegendItems} testId="adopt-source-legend" />
+        </div>
+      )}
       {widenedFrom !== null && (
         <span className="text-[#5E4B3C] font-semibold bg-[#FDFAF7] border border-[#E8DDD4] px-3 py-0.5 rounded-full">
           No listings within {widenedFrom} miles — widened search to {appliedRadius} miles (max 100 mi)

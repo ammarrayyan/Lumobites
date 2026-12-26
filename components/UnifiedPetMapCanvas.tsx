@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { APIProvider, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
+import { APIProvider, ColorScheme, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
 import { formatDistanceToNow } from 'date-fns';
 import { MapPin, Building2, ShieldCheck, ExternalLink, ArrowRight } from 'lucide-react';
 import {
@@ -17,11 +17,10 @@ import {
   staggerOverlappingCoordinates,
 } from '@/lib/mapUtils';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
+import { UNIFIED_MAP_COLORS, type MapLegendItem } from '@/lib/unifiedMapStyle';
+import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
 
-export interface MapLegendItem {
-  label: string;
-  dotClassName: string;
-}
+export type { MapLegendItem };
 
 interface UnifiedPetMapCanvasProps {
   items: UnifiedMapListing[];
@@ -45,11 +44,19 @@ interface UnifiedPetMapCanvasProps {
 
 const US_CENTER = { lat: 39.8283, lng: -98.5795 };
 
-function getPinColor(layer: UnifiedMapListing['layer'], overrideColor?: string): string {
+function getPinColor(
+  layer: UnifiedMapListing['layer'],
+  overrideColor?: string,
+  source?: UnifiedMapListing['source']
+): string {
   if (overrideColor) return overrideColor;
-  if (layer === 'lost') return '#DC2626';
-  if (layer === 'adopt') return '#16A34A';
-  return '#2563EB';
+  if (layer === 'lost') return UNIFIED_MAP_COLORS.lost;
+  if (layer === 'adopt') {
+    return source === 'rescuegroups'
+      ? UNIFIED_MAP_COLORS.adoptRescueGroups
+      : UNIFIED_MAP_COLORS.adoptLocal;
+  }
+  return UNIFIED_MAP_COLORS.sitter;
 }
 
 function getMarkerSvgUrl(
@@ -57,7 +64,7 @@ function getMarkerSvgUrl(
   selected: boolean,
   privacyMode: 'public' | 'admin'
 ): string {
-  const fill = getPinColor(item.layer, item.pinColor);
+  const fill = getPinColor(item.layer, item.pinColor, item.source);
   if (privacyMode === 'public' && (item.layer === 'lost' || item.layer === 'sitter')) {
     return getRoundPrivacyBadgeSvgUrl(fill, item.layer, selected);
   }
@@ -195,7 +202,7 @@ function MapViewportController({
       }
 
       const isActive = selectedItem?.id === item.id || highlightedId === item.id;
-      const privacyColor = getPinColor(item.layer, item.pinColor);
+      const privacyColor = getPinColor(item.layer, item.pinColor, item.source);
       const areaCircle = new window.google.maps.Circle({
         map,
         center: { lat: item.lat, lng: item.lng },
@@ -316,6 +323,7 @@ export default function UnifiedPetMapCanvas({
           defaultCenter={searchCoords || US_CENTER}
           defaultZoom={searchCoords ? 10 : 4}
           maxZoom={privacyMode === 'public' ? PRIVACY_MAX_ZOOM : undefined}
+          colorScheme={ColorScheme.LIGHT}
           gestureHandling="cooperative"
           disableDefaultUI={false}
           streetViewControl={!compactMobile}
@@ -385,12 +393,12 @@ export default function UnifiedPetMapCanvas({
                         ? resolvedSelectedItem.badgeClassName
                         : resolvedSelectedItem.layer === 'lost'
                         ? resolvedSelectedItem.status === 'resolved'
-                          ? 'bg-emerald-600'
-                          : resolvedSelectedItem.petType === 'found'
-                          ? 'bg-blue-600'
-                          : 'bg-red-600'
+                          ? 'bg-[#10B981]'
+                          : 'bg-[#DC2626]'
                         : resolvedSelectedItem.layer === 'adopt'
-                        ? 'bg-emerald-600'
+                        ? resolvedSelectedItem.source === 'rescuegroups'
+                          ? 'bg-[#0D9488]'
+                          : 'bg-[#16A34A]'
                         : 'bg-blue-600'
                     }`}
                   >
@@ -499,14 +507,9 @@ export default function UnifiedPetMapCanvas({
       {legendItems && legendItems.length > 0 && (
         <div
           data-testid="unified-map-legend"
-          className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-3 py-2 rounded-xl border border-gray-200 shadow-md z-10 flex items-center gap-3 text-[11px] font-bold text-[#4A3E3D] pointer-events-auto"
+          className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs px-2.5 py-2 rounded-2xl border border-[#E8DDD4] shadow-md z-10 flex flex-wrap items-center gap-2 pointer-events-auto max-w-[calc(100%-24px)]"
         >
-          {legendItems.map((leg) => (
-            <div key={leg.label} className="flex items-center gap-1.5">
-              <span className={`w-2.5 h-2.5 rounded-full inline-block shadow-xs ${leg.dotClassName}`} />
-              <span>{leg.label}</span>
-            </div>
-          ))}
+          <UnifiedMapLegendChips items={legendItems} testId="unified-map-legend-overlay-chips" />
         </div>
       )}
     </div>
