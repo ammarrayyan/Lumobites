@@ -21,7 +21,12 @@ export default function PostLostPet() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
-  const [type, setType] = useState<'lost' | 'found'>('lost');
+  const [type, setType] = useState<'lost' | 'found'>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('type') === 'found' ? 'found' : 'lost';
+    }
+    return 'lost';
+  });
   const [species, setSpecies] = useState<'dog' | 'cat' | 'other'>('dog');
   const [petName, setPetName] = useState('');
   const [description, setDescription] = useState('');

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { coarsenCoordinates, roundPrivacyDistanceMiles, sanitizePublicCity } from '@/lib/mapPrivacy';
+import { formatPublicCity } from '@/lib/formatCity';
 import {
   AI_MODELS,
   FRIENDLY_SCAN_UNAVAILABLE_MESSAGE,
@@ -83,6 +85,13 @@ export async function POST(request: NextRequest) {
 
     const userEmail = body.email || body.userEmail;
     const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json(
+        { error: 'Please sign in to use AI features.', requireAuth: true },
+        { status: 401 }
+      );
+    }
+
     const limitCheck = await checkAndTrackAiUsage({
       feature: 'pet_search',
       userEmail,
@@ -208,6 +217,7 @@ Description: "${description}"`
 
     if (dbError || !foundPets) {
       console.error('[AI Match API] Database query error:', dbError);
+      await refundAiUsage(usageLogId);
       return NextResponse.json({ error: 'Failed to query database for found pets' }, { status: 500 });
     }
 
@@ -467,21 +477,38 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
     const cleanScoringText = stripMarkdownJsonFences(scoringTextContent);
     const scoredList: any[] = JSON.parse(cleanScoringText);
 
-    // Map scores back to filtered pets list
+    // Map scores back to strict public-safe fields (never expose emails, phones, ZIPs, edit_tokens, or exact coords)
     let matchedPets = filteredPets.map(pet => {
       const scoreObj = scoredList.find(s => s.id === pet.id);
+      const coarse = coarsenCoordinates(pet.id, pet.latitude, pet.longitude);
+      const publicCity = sanitizePublicCity(pet.city) || formatPublicCity(pet.city) || 'Nearby';
+      const photosList = Array.isArray(pet.photos) && pet.photos.length > 0
+        ? pet.photos
+        : (pet.photo_url ? [pet.photo_url] : []);
       return {
-        ...pet,
+        id: pet.id,
+        type: pet.pet_type || 'found',
+        pet_type: pet.pet_type || 'found',
+        pet_name: pet.pet_name || 'Found Pet',
+        species: pet.species,
+        description: pet.description,
+        photo_url: photosList[0] || '',
+        photos: photosList,
+        city: publicCity,
+        latitude: coarse?.lat ?? null,
+        longitude: coarse?.lng ?? null,
+        is_approximate_location: true,
+        distance: roundPrivacyDistanceMiles(pet.distance),
+        date_lost_found: pet.date_lost_found,
+        created_at: pet.created_at,
+        status: pet.status,
         score: scoreObj ? scoreObj.score : 0,
-        matchSummary: scoreObj ? (scoreObj.summary || scoreObj.reason) : 'No match information'
+        matchSummary: scoreObj ? (scoreObj.summary || scoreObj.reason) : 'Possible visual match'
       };
     });
 
-    console.log('[AI Match API] Scored pets before filtering:', matchedPets.map(p => ({ id: p.id, name: p.pet_name, score: p.score, summary: p.matchSummary })));
-
     // 5. Apply minMatchScore filter and sort
     const minScore = minMatchScore ? parseInt(minMatchScore) : 20;
-    console.log('[AI Match API] Applying minMatchScore filter of:', minScore);
     matchedPets = matchedPets.filter(p => p.score >= minScore);
     matchedPets.sort((a, b) => b.score - a.score);
 

@@ -200,11 +200,12 @@ function LostPetsFeedContent() {
         } catch (e) {}
       }
 
-      // Check URL query parameters for tab selection
+      // Check URL query parameters for tab selection (?tab=ai redirects to homepage /?photo=1)
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
       if (tabParam === 'ai' || tabParam === 'ai-search' || tabParam === 'search') {
-        setActiveTab('ai');
+        router.replace('/?photo=1');
+        return;
       } else if (tabParam === 'community' || tabParam === 'city-board') {
         setActiveTab('community');
       }
@@ -878,18 +879,13 @@ function LostPetsFeedContent() {
                 <PawPrint className="w-4 h-4" />
                 <span>Lost &amp; Found Board</span>
               </button>
-              <button
-                type="button"
-                onClick={() => handleTabSwitch('ai')}
-                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
-                  activeTab === 'ai'
-                    ? 'bg-[#8B5E3C] text-white shadow-sm'
-                    : 'bg-[#FAF6F4] text-[#4A3E3D] hover:bg-[#E8DDD4]'
-                }`}
+              <Link
+                href="/?photo=1"
+                className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors bg-[#FAF6F4] text-[#4A3E3D] hover:bg-[#E8DDD4] no-underline"
               >
                 <Search className="w-4 h-4" />
-                <span>AI Pet Search</span>
-              </button>
+                <span>AI Photo Search</span>
+              </Link>
               <button
                 type="button"
                 data-testid="lost-pets-tab-community"

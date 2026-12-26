@@ -469,7 +469,7 @@ export default function ChatModal({
                 <span className="text-xs">⚠️</span>
               </button>
             )}
-            <button onClick={onClose} className="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors cursor-pointer">
+            <button onClick={onClose} aria-label="Close chat" className="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors cursor-pointer">
               <X size={18} />
             </button>
           </div>

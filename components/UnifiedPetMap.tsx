@@ -30,6 +30,7 @@ import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
 import { UNIFIED_MAP_COLORS } from '@/lib/unifiedMapStyle';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import AiLimitModal from '@/components/AiLimitModal';
+import type { PublicPhotoMatchPet } from '@/components/HomePhotoSearchModal';
 import { getSessionAuthHeaders, getSignedInUserEmail } from '@/lib/authHelper';
 import {
   filterUnifiedMapItem,
@@ -49,6 +50,7 @@ const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanv
 const LazyHomeSitterModal = dynamic(() => import('@/components/HomeSitterModal'), { ssr: false });
 const LazyChatModal = dynamic(() => import('@/components/ChatModal'), { ssr: false });
 const LazyPartnerReviewsListModal = dynamic(() => import('@/components/PartnerReviewsListModal'), { ssr: false });
+const LazyHomePhotoSearchModal = dynamic(() => import('@/components/HomePhotoSearchModal'), { ssr: false });
 
 const PENDING_HOME_ACTION_KEY = 'lumo_pending_home_map_action';
 
@@ -90,6 +92,7 @@ export interface UnifiedPetMapProps {
   enableFilterPanel?: boolean;
   layout?: 'desktop' | 'mobile';
   mobileActions?: React.ReactNode;
+  initialPhotoOpen?: boolean;
 }
 
 export default function UnifiedPetMap({
@@ -106,6 +109,7 @@ export default function UnifiedPetMap({
   enableFilterPanel = true,
   layout = 'desktop',
   mobileActions,
+  initialPhotoOpen = false,
 }: UnifiedPetMapProps) {
   const router = useRouter();
   const isMobileLayout = layout === 'mobile';
@@ -245,6 +249,64 @@ export default function UnifiedPetMap({
   const [isAiLimitOpen, setIsAiLimitOpen] = useState(false);
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
   const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
+  const [isPhotoSearchOpen, setIsPhotoSearchOpen] = useState(initialPhotoOpen);
+  const [lostChatPet, setLostChatPet] = useState<PublicPhotoMatchPet | null>(null);
+  const prevInitialPhotoRef = useRef(initialPhotoOpen);
+  useEffect(() => {
+    if (initialPhotoOpen && !prevInitialPhotoRef.current) {
+      setIsPhotoSearchOpen(true);
+    }
+    prevInitialPhotoRef.current = initialPhotoOpen;
+  }, [initialPhotoOpen]);
+
+  const handlePhotoMatchesFound = useCallback((found: PublicPhotoMatchPet[]) => {
+    if (!Array.isArray(found) || found.length === 0) return;
+    const matchIds = found.map((m) => `lost-${m.id}`);
+    const matchListings: UnifiedMapListing[] = found.map((m) => ({
+      id: `lost-${m.id}`,
+      layer: 'lost',
+      title: m.pet_name || `${m.type === 'found' ? 'Found' : 'Lost'} ${m.species || 'Pet'}`,
+      subtitle: `${m.type === 'found' ? 'Found' : 'Lost'} ${m.species || 'pet'} • ${m.city}`,
+      species: (m.species || 'other').toLowerCase(),
+      petType: m.type === 'found' ? 'found' : 'lost',
+      status: m.status || 'active',
+      city: m.city || 'Nearby',
+      lat: m.latitude,
+      lng: m.longitude,
+      distance: m.distance,
+      photo: m.photos?.[0] || m.photo_url || '',
+      href: `/lost-pets/${m.id}`,
+      actionLabel: 'I saw this pet',
+      updatedAt: m.date_lost_found || m.created_at || null,
+      createdAt: m.created_at || null,
+      dateLostFound: m.date_lost_found || m.created_at || null,
+      isApproximateLocation: true,
+    }));
+
+    setBaseItems((prev) => {
+      const merged = new Map<string, UnifiedMapListing>();
+      for (const item of prev) {
+        if (item?.id) merged.set(item.id, item);
+      }
+      for (const m of matchListings) {
+        merged.set(m.id, m);
+      }
+      return Array.from(merged.values());
+    });
+    setMapInView(true);
+    setHasSearched(true);
+    if (!lockedLayer) {
+      setActiveLayer('lost');
+    }
+    setFilters((prev) => ({
+      ...prev,
+      lostSpecies: 'all',
+      lostType: 'all',
+    }));
+    setAiMatchedIds(matchIds);
+    setAiSummary(`Showing ${found.length} possible photo match${found.length === 1 ? '' : 'es'} on map`);
+    setSelectedItem(matchListings[0] || null);
+  }, [lockedLayer]);
 
   // RescueGroups items exist ONLY while the Adopt layer is active; All/Lost/Sitters see baseItems only.
   // Dedupe defensively by ID across baseItems + rgItems so no card or marker can repeat.
@@ -1137,17 +1199,18 @@ export default function UnifiedPetMap({
             {isAiSearching ? 'Thinking…' : 'Ask AI'}
           </button>
         </div>
-        <Link
-          href="/lost-pets?tab=ai"
+        <button
+          type="button"
+          onClick={() => setIsPhotoSearchOpen(true)}
           data-testid="unified-ai-photo-link"
           title="Search by pet photo"
-          className={`inline-flex items-center gap-1 bg-white hover:bg-[#FAF3EC] border border-[#E8DDD4] text-[#3C2415] font-bold rounded-full no-underline shrink-0 transition-colors ${
+          className={`inline-flex items-center gap-1 bg-white hover:bg-[#FAF3EC] border border-[#E8DDD4] text-[#3C2415] font-bold rounded-full shrink-0 cursor-pointer transition-colors ${
             isMobileLayout ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'
           }`}
         >
           <Camera className="w-3.5 h-3.5 text-[#C4622A]" />
           <span>Photo</span>
-        </Link>
+        </button>
       </form>
       {aiSummary && (
         <div
@@ -1485,13 +1548,15 @@ export default function UnifiedPetMap({
         >
           <span>Report Lost / Found</span>
         </Link>
-        <Link
-          href="/lost-pets?tab=ai"
-          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
+        <button
+          type="button"
+          onClick={() => setIsPhotoSearchOpen(true)}
+          data-testid="unified-lost-layer-photo-btn"
+          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full cursor-pointer transition-colors"
         >
           <Camera className="w-3.5 h-3.5 text-[#C4622A]" />
           <span>AI Photo Match</span>
-        </Link>
+        </button>
         <Link
           href="/lost-pets?tab=community"
           className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
@@ -1537,6 +1602,7 @@ export default function UnifiedPetMap({
           searchRadiusMiles={filters.distanceMiles}
           selectedItem={selectedItem}
           highlightedId={hoveredId}
+          matchedIds={aiMatchedIds}
           onSelectItem={setSelectedItem}
           onActionItem={handleUnifiedActionItem}
           compactMobile={isMobileLayout}
@@ -1989,6 +2055,65 @@ export default function UnifiedPetMap({
         reason={aiLimitReason}
         isPro={aiLimitIsPro}
       />
+      {isPhotoSearchOpen && (
+        <LazyHomePhotoSearchModal
+          isOpen={isPhotoSearchOpen}
+          onClose={() => setIsPhotoSearchOpen(false)}
+          searchCoords={searchCoords}
+          activeLocationLabel={activeLocationLabel}
+          searchRadiusMiles={filters.distanceMiles}
+          onRequireSignIn={() => {
+            setIsPhotoSearchOpen(false);
+            setAiLimitReason('Please sign in to use AI features.');
+            setAiLimitIsPro(undefined);
+            setIsAiLimitOpen(true);
+          }}
+          onLimitReached={(reason, isPro) => {
+            setIsPhotoSearchOpen(false);
+            setAiLimitReason(reason);
+            setAiLimitIsPro(isPro);
+            setIsAiLimitOpen(true);
+          }}
+          onMatchesFound={handlePhotoMatchesFound}
+          onOpenChat={(pet) => {
+            const signedIn = getSignedInUserEmail();
+            if (!signedIn) {
+              setIsPhotoSearchOpen(false);
+              setAiLimitReason('Please sign in to message this finder.');
+              setAiLimitIsPro(undefined);
+              setIsAiLimitOpen(true);
+              return;
+            }
+            setIsPhotoSearchOpen(false);
+            setLostChatPet(pet);
+          }}
+        />
+      )}
+      {lostChatPet && (
+        <LazyChatModal
+          isOpen={true}
+          onClose={() => setLostChatPet(null)}
+          bookingId={lostChatPet.id}
+          bookingDetails={`${lostChatPet.type === 'lost' ? 'Lost' : 'Found'} ${lostChatPet.species} • ${lostChatPet.city}`}
+          currentUserEmail={currentUserEmail || getSignedInUserEmail()}
+          otherUserName={lostChatPet.type === 'lost' ? 'Pet Owner' : 'Finder'}
+          otherUserEmail=""
+          otherUserType="user"
+          chatType="lost_pets"
+          petDetails={{
+            id: lostChatPet.id,
+            pet_name: lostChatPet.pet_name,
+            species: lostChatPet.species,
+            type: lostChatPet.type,
+            city: lostChatPet.city,
+            description: lostChatPet.description,
+            photo_url: lostChatPet.photo_url,
+            photos: lostChatPet.photos,
+            status: lostChatPet.status,
+          }}
+          onReport={() => {}}
+        />
+      )}
       {sitterModalState && (
         <LazyHomeSitterModal
           item={sitterModalState.item}

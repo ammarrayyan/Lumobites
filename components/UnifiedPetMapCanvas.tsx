@@ -30,6 +30,7 @@ interface UnifiedPetMapCanvasProps {
   searchRadiusMiles: number;
   selectedItem: UnifiedMapListing | null;
   highlightedId: string | null;
+  matchedIds?: string[];
   onSelectItem: (item: UnifiedMapListing | null) => void;
   onActionItem?: (item: UnifiedMapListing) => void;
   onGoogleGeocodeReady?: (geocodeFn: (query: string) => Promise<{ lat: number; lng: number; label: string } | null>) => void;
@@ -295,6 +296,7 @@ export default function UnifiedPetMapCanvas({
   searchRadiusMiles,
   selectedItem,
   highlightedId,
+  matchedIds = [],
   onSelectItem,
   onActionItem,
   onGoogleGeocodeReady,
@@ -411,7 +413,10 @@ export default function UnifiedPetMapCanvas({
               (highlightedId && spot.items.find((i) => i.id === highlightedId)) ||
               spot.items[0];
             const isSelected = spot.items.some(
-              (i) => i.id === resolvedSelectedItem?.id || i.id === highlightedId
+              (i) =>
+                i.id === resolvedSelectedItem?.id ||
+                i.id === highlightedId ||
+                matchedIds.includes(i.id)
             );
             const isRoundBadge =
               privacyMode === 'public' && (primaryItem.layer === 'lost' || primaryItem.layer === 'sitter');

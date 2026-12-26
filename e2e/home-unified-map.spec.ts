@@ -1234,8 +1234,11 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
-    // Photo button routes to /lost-pets?tab=ai
-    await expect(page.getByTestId('unified-ai-photo-link')).toHaveAttribute('href', '/lost-pets?tab=ai');
+    // Photo button opens in-page Photo Search modal without navigating away from /
+    await page.getByTestId('unified-ai-photo-link').click();
+    await expect(page.getByTestId('home-photo-search-modal')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await page.getByTestId('home-photo-search-close').click();
 
     // 1. Signed-out user gets sign-in prompt without hitting /api/map/ai-search
     await page.getByTestId('unified-ai-search-input').fill('calm senior cat to adopt in Louisville');

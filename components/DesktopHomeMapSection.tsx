@@ -13,11 +13,14 @@ interface DesktopHomeMapSectionProps {
 
 function DesktopHomeLayerSync({
   onLayerChange,
+  onPhotoParam,
 }: {
   onLayerChange: (layer: ActiveLayerFilter) => void;
+  onPhotoParam: (open: boolean) => void;
 }) {
   const searchParams = useSearchParams();
   const rawLayer = (searchParams.get('layer') || '').toLowerCase();
+  const rawPhoto = (searchParams.get('photo') || '').toLowerCase();
 
   useEffect(() => {
     const resolved: ActiveLayerFilter =
@@ -28,6 +31,10 @@ function DesktopHomeLayerSync({
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [rawLayer, onLayerChange]);
+
+  useEffect(() => {
+    onPhotoParam(rawPhoto === '1' || rawPhoto === 'true');
+  }, [rawPhoto, onPhotoParam]);
 
   return null;
 }
@@ -40,6 +47,7 @@ const MORE_ITEMS = [
 
 export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSectionProps) {
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
+  const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
 
   return (
     <section
@@ -48,7 +56,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
       className="w-full bg-[#FDFAF7] pt-7 pb-14 px-8 lg:px-12"
     >
       <Suspense fallback={null}>
-        <DesktopHomeLayerSync onLayerChange={setUrlLayer} />
+        <DesktopHomeLayerSync onLayerChange={setUrlLayer} onPhotoParam={setUrlPhotoOpen} />
       </Suspense>
       <div className="max-w-[1240px] mx-auto space-y-6">
         {/* Two-Column Compact Hero */}
@@ -133,7 +141,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
         </div>
 
         {/* 3-Layer Unified Map & Synced List */}
-        <UnifiedPetMap initialLayer={urlLayer} />
+        <UnifiedPetMap initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} />
 
         {/* Compact "More" Row (Food Scan, Supplies, Membership) */}
         <div

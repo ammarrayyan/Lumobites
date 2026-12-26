@@ -12,11 +12,14 @@ interface MobileHomeMapSectionProps {
 
 function MobileHomeLayerSync({
   onLayerChange,
+  onPhotoParam,
 }: {
   onLayerChange: (layer: ActiveLayerFilter) => void;
+  onPhotoParam: (open: boolean) => void;
 }) {
   const searchParams = useSearchParams();
   const rawLayer = (searchParams.get('layer') || '').toLowerCase();
+  const rawPhoto = (searchParams.get('photo') || '').toLowerCase();
 
   useEffect(() => {
     const resolved: ActiveLayerFilter =
@@ -24,11 +27,16 @@ function MobileHomeLayerSync({
     onLayerChange(resolved);
   }, [rawLayer, onLayerChange]);
 
+  useEffect(() => {
+    onPhotoParam(rawPhoto === '1' || rawPhoto === 'true');
+  }, [rawPhoto, onPhotoParam]);
+
   return null;
 }
 
 export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectionProps) {
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
+  const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
   const actionButtons = (
     <div
       className="flex flex-col gap-1.5 w-full"
@@ -83,7 +91,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
       className="lg:hidden w-full min-h-[calc(100dvh-72px)] bg-[#FDFAF7] px-3.5 pt-2 pb-[112px] overflow-x-hidden"
     >
       <Suspense fallback={null}>
-        <MobileHomeLayerSync onLayerChange={setUrlLayer} />
+        <MobileHomeLayerSync onLayerChange={setUrlLayer} onPhotoParam={setUrlPhotoOpen} />
       </Suspense>
       <div className="max-w-[540px] mx-auto space-y-2">
         {/* Compact Hero Header */}
@@ -100,7 +108,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
         </div>
 
         {/* Search, compact CTAs, Layer Pills, Map, Scan quick-link, Filters & List */}
-        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} mobileActions={actionButtons} />
+        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} mobileActions={actionButtons} />
       </div>
     </main>
   );
