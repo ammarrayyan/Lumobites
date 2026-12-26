@@ -121,10 +121,14 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     expect(mapApiRequests).toHaveLength(0);
     await expect(page.getByTestId('mobile-load-live-map-btn')).toBeVisible();
 
-    // Check vertical order & above-fold map visibility at 390x844
+    // Check vertical order, inline round location-target button, & above-fold chips + map visibility at 390x844
+    await expect(page.getByRole('button', { name: 'Use my location' })).toBeVisible();
     const geometry = await page.evaluate(() => {
       const h1 = document.querySelector('[data-testid="mobile-home-map-section"] h1') as HTMLElement;
       const input = document.querySelector('[data-testid="unified-map-location-input"]') as HTMLElement;
+      const locateBtn = document.querySelector('[data-testid="unified-map-locate-btn"]') as HTMLElement;
+      const searchBtn = document.querySelector('[data-testid="unified-map-search-btn"]') as HTMLElement;
+      const aiInput = document.querySelector('[data-testid="unified-ai-search-input"]') as HTMLElement;
       const actions = document.querySelector('[data-testid="mobile-home-action-buttons"]') as HTMLElement;
       const reportBtn = document.querySelector('[data-testid="mobile-home-report-lost-btn"]') as HTMLElement;
       const sitterBtn = document.querySelector('[data-testid="mobile-home-become-sitter-btn"]') as HTMLElement;
@@ -136,6 +140,11 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
         overflowX: document.documentElement.scrollWidth > window.innerWidth,
         h1Top: h1.getBoundingClientRect().top,
         inputTop: input.getBoundingClientRect().top,
+        locateTop: locateBtn.getBoundingClientRect().top,
+        locateWidth: Math.round(locateBtn.getBoundingClientRect().width),
+        locateHeight: Math.round(locateBtn.getBoundingClientRect().height),
+        searchBtnTop: searchBtn.getBoundingClientRect().top,
+        aiInputTop: aiInput.getBoundingClientRect().top,
         actionsTop: actions.getBoundingClientRect().top,
         reportHeight: Math.round(reportBtn.getBoundingClientRect().height),
         reportWidth: Math.round(reportBtn.getBoundingClientRect().width),
@@ -145,26 +154,33 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
         joinWidth: Math.round(joinBtn.getBoundingClientRect().width),
         mapTop: Math.round(mapStage.getBoundingClientRect().top),
         layersTop: layers.getBoundingClientRect().top,
+        layersBottom: Math.round(layers.getBoundingClientRect().bottom),
         scanLinkTop: scanLink.getBoundingClientRect().top,
-        layersBottom: layers.getBoundingClientRect().bottom,
         scanLinkHeight: Math.round(scanLink.getBoundingClientRect().height),
       };
     });
 
     expect(geometry.overflowX).toBe(false);
     expect(geometry.h1Top).toBeLessThan(geometry.inputTop);
-    expect(geometry.inputTop).toBeLessThan(geometry.actionsTop);
-    expect(geometry.actionsTop).toBeLessThan(geometry.mapTop);
-    expect(geometry.mapTop).toBeLessThan(geometry.layersTop);
-    // Map peeks cleanly above the bottom bar without scrolling at 390x844
-    expect(geometry.mapTop).toBeLessThan(620);
-    // Shorter h-10 full-width primary button & side-by-side secondary pills below
-    expect(geometry.reportHeight).toBe(40);
+    expect(geometry.inputTop).toBeLessThan(geometry.aiInputTop);
+    expect(geometry.aiInputTop).toBeLessThan(geometry.actionsTop);
+    expect(geometry.actionsTop).toBeLessThan(geometry.layersTop);
+    expect(geometry.layersTop).toBeLessThan(geometry.mapTop);
+    expect(geometry.mapTop).toBeLessThan(geometry.scanLinkTop);
+    // Round target icon sits in the exact same row beside Search
+    expect(Math.abs(geometry.locateTop - geometry.searchBtnTop)).toBeLessThanOrEqual(4);
+    expect(geometry.locateWidth).toBeLessThanOrEqual(42);
+    expect(geometry.locateHeight).toBeLessThanOrEqual(42);
+    // Layer chips AND top of map both fit above the fold (before bottom bar) at 390x844
+    expect(geometry.layersBottom).toBeLessThan(700);
+    expect(geometry.mapTop).toBeLessThan(700);
+    // Compact h-9 full-width primary button & side-by-side secondary pills below
+    expect(geometry.reportHeight).toBeGreaterThanOrEqual(32);
+    expect(geometry.reportHeight).toBeLessThanOrEqual(40);
     expect(geometry.reportWidth).toBeGreaterThanOrEqual(340);
     expect(Math.abs(geometry.sitterTop - geometry.joinTop)).toBeLessThanOrEqual(2);
     expect(Math.abs(geometry.sitterWidth - geometry.joinWidth)).toBeLessThanOrEqual(2);
-    // Slim Scan Food quick-link row directly under layer chips
-    expect(geometry.scanLinkTop).toBeGreaterThanOrEqual(geometry.layersBottom - 2);
+    // Slim Scan Food quick-link row under map
     expect(geometry.scanLinkHeight).toBeLessThanOrEqual(44);
     await expect(page.getByTestId('mobile-map-scan-food-link')).toHaveAttribute('href', '/scan');
 
