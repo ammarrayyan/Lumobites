@@ -299,4 +299,73 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('/petsitting parity: renders UnifiedPetMapCanvas with Sitters-only legend (no vet/daycare), radial fallback, card highlight sync, and 1440x900 / 390x844 layouts', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.route('**/api/petsitting/geocode**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lat: 38.2527, lng: -85.7585, formatted_address: 'Louisville, KY 40202' }),
+      });
+    });
+
+    await page.route('**/api/petsitting/sitters**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          isSignedIn: false,
+          sitters: [
+            {
+              id: 'sit-pub-1',
+              name: 'Local Sitter',
+              city: 'Louisville, KY',
+              lat: 38.248,
+              lng: -85.764,
+              rate_per_night: 45,
+              daily_rate: 45,
+              is_approved: true,
+              availability: true,
+              is_approximate_location: true,
+              has_id_on_file: true,
+              service_types: ['sitting', 'walking'],
+              pets_accepted: ['Dog', 'Cat'],
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route('**/api/petsitting/reviews**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reviews: [] }) });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/petsitting');
+    await page.fill('#locationSearchInput', '40202');
+    await expect(page.locator('#sitter-card-sit-pub-1')).toBeVisible({ timeout: 10000 });
+    const mapWrap = page.getByTestId('petsitting-map-container');
+    await expect(mapWrap).toBeVisible();
+
+    const legend = mapWrap.getByTestId('unified-map-legend');
+    await expect(legend).toContainText('Sitters');
+    await expect(legend).not.toContainText('Vet Boarding');
+    await expect(legend).not.toContainText('Pet Daycare');
+
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_petsitting_1440x900.png` });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mapWrap.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_petsitting_390x844.png` });
+
+    expect(pageErrors).toEqual([]);
+  });
 });

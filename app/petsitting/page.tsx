@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -20,8 +20,9 @@ import ScrollToTopButton from '@/components/ScrollToTopButton';
 import { useScrollLock } from '@/lib/useScrollLock';
 import { useSwipeBack } from '@/lib/useSwipeBack';
 import { FEATURES_ENABLED } from '@/lib/featureFlags';
+import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
-const SitterMap = dynamic(() => import('@/components/SitterMap'), {
+const UnifiedPetMapCanvas = dynamic(() => import('@/components/UnifiedPetMapCanvas'), {
   ssr: false,
   loading: () => (
     <div className="w-full h-full min-h-[400px] bg-[#FAF6F4] rounded-3xl border border-[#E8DDD4] flex items-center justify-center text-xs font-bold text-[#8B7E7D] gap-2 animate-pulse">
@@ -4629,16 +4630,16 @@ export function PetSittingContent() {
                 </div>
 
                 {/* Map (Right on desktop, Above on mobile) */}
-                <div className="w-full md:w-[45%] md:sticky md:top-24 h-[300px] md:h-[calc(100vh-140px)] order-1 md:order-2 rounded-3xl overflow-hidden shadow-sm border border-[#E8DDD4] relative z-0" style={{ zIndex: 0 }}>
-                  <SitterMap 
+                <div
+                  data-testid="petsitting-map-container"
+                  className="w-full md:w-[45%] md:sticky md:top-24 h-[300px] md:h-[calc(100vh-140px)] order-1 md:order-2 rounded-3xl overflow-hidden shadow-sm border border-[#E8DDD4] relative z-0"
+                  style={{ zIndex: 0 }}
+                >
+                  <PetsittingUnifiedMapWrapper
                     sitters={filteredSitters}
-                    vetClinics={showVetSection ? filteredVetClinics : []}
-                    petDaycares={showDaycareSection ? filteredPetDaycares : []}
                     searchCoords={searchCoords}
                     searchRadius={searchRadius}
                     onSelectSitter={handleSelectSitterFromMap}
-                    onSelectVetClinic={(clinic) => setInquiringClinic(clinic)}
-                    onSelectDaycare={(daycare) => setInquiringDaycare(daycare)}
                     highlightedSitterId={highlightedSitterId}
                   />
                 </div>
@@ -8073,5 +8074,90 @@ export default function PetSitting() {
     }>
       <PetSittingContent />
     </Suspense>
+  );
+}
+
+interface PetsittingMapSitter {
+  id: string;
+  name?: string;
+  city?: string;
+  lat?: number | string | null;
+  lng?: number | string | null;
+  distance?: number | null;
+  profile_photo_url?: string;
+  photo_url?: string;
+  has_id_on_file?: boolean;
+  approval_status?: string;
+  rate_per_night?: number | null;
+}
+
+function PetsittingUnifiedMapWrapper({
+  sitters,
+  searchCoords,
+  searchRadius,
+  onSelectSitter,
+  highlightedSitterId,
+}: {
+  sitters: Sitter[];
+  searchCoords: { lat: number; lng: number } | null;
+  searchRadius: string;
+  onSelectSitter: (sitter: Sitter) => void;
+  highlightedSitterId: string | null;
+}) {
+  const [selectedItem, setSelectedItem] = useState<UnifiedMapListing | null>(null);
+
+  const sitterById = useMemo(() => {
+    const map = new Map<string, Sitter>();
+    for (const s of sitters) map.set(s.id, s);
+    return map;
+  }, [sitters]);
+
+  const mapItems = useMemo<UnifiedMapListing[]>(
+    () =>
+      (sitters as unknown as PetsittingMapSitter[]).map((s) => ({
+        id: s.id,
+        layer: 'sitter',
+        title: formatSitterName(s.name),
+        subtitle: s.rate_per_night ? `From $${s.rate_per_night}/night` : '',
+        badgeText: '🐾 Pet Sitter',
+        badgeClassName: 'bg-[#8B5E3C]',
+        status: s.approval_status || 'approved',
+        city: s.city || '',
+        lat: typeof s.lat === 'number' ? s.lat : s.lat ? Number(s.lat) : null,
+        lng: typeof s.lng === 'number' ? s.lng : s.lng ? Number(s.lng) : null,
+        distance: typeof s.distance === 'number' ? s.distance : null,
+        photo: s.profile_photo_url || s.photo_url || '',
+        href: `/petsitting?sitter=${encodeURIComponent(s.id)}`,
+        actionLabel: 'View Details',
+        updatedAt: null,
+        isApproximateLocation: true,
+        isIdChecked: Boolean(s.has_id_on_file || s.approval_status === 'approved'),
+      })),
+    [sitters]
+  );
+
+  const radiusNum = searchRadius === 'any' ? 0 : parseFloat(searchRadius) || 0;
+
+  return (
+    <UnifiedPetMapCanvas
+      items={mapItems}
+      searchCoords={searchCoords}
+      searchRadiusMiles={radiusNum}
+      selectedItem={selectedItem}
+      highlightedId={highlightedSitterId}
+      fallbackRadialSearchCoords={true}
+      legendItems={[{ label: 'Sitters', dotClassName: 'bg-blue-600' }]}
+      onSelectItem={(item) => {
+        setSelectedItem(item);
+        if (item) {
+          const original = sitterById.get(item.id);
+          if (original) onSelectSitter(original);
+        }
+      }}
+      onActionItem={(item) => {
+        const original = sitterById.get(item.id);
+        if (original) onSelectSitter(original);
+      }}
+    />
   );
 }
