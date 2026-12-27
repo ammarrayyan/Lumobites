@@ -36,9 +36,12 @@ test.describe('Security Step 2', () => {
 
     // 4. Per-email rate limit on authenticated /api/phone/send-code (max 5/hr)
     const ts = Date.now();
-    const phoneTestEmail = `phone-rl-${ts}@example.com`;
+    const seed = ts ^ Math.floor(Math.random() * 0xffffff);
+    const uniqueIp = (offset: number) =>
+      `10.${((seed + offset) >> 16) & 255}.${((seed + offset) >> 8) & 255}.${((seed + offset) & 254) || 1}`;
+    const phoneTestEmail = `phone-rl-${ts}-${seed}@example.com`;
     const phoneToken = createTestSessionToken(phoneTestEmail);
-    const phoneTestIp = `198.51.100.${(ts % 200) + 1}`;
+    const phoneTestIp = uniqueIp(1);
     for (let i = 0; i < 5; i++) {
       const r = await request.post('/api/phone/send-code', {
         headers: { 'x-account-session': phoneToken, 'x-forwarded-for': phoneTestIp },
@@ -53,8 +56,8 @@ test.describe('Security Step 2', () => {
     expect(phoneRateLimited.status()).toBe(429);
 
     // 5. Per-email rate limit on /api/stripe/send-code (max 10/hr)
-    const stripeEmail = `stripe-rl-${ts}@example.com`;
-    const stripeIp = `198.51.100.${((ts + 17) % 200) + 1}`;
+    const stripeEmail = `stripe-rl-${ts}-${seed}@example.com`;
+    const stripeIp = uniqueIp(17);
     for (let i = 0; i < 10; i++) {
       const r = await request.post('/api/stripe/send-code', {
         headers: { 'x-forwarded-for': stripeIp },
@@ -69,7 +72,7 @@ test.describe('Security Step 2', () => {
     expect(stripeRateLimited.status()).toBe(429);
 
     // 6. Per-IP rate limit on /api/petsitting/auth/send-code (max 20/hr across distinct emails)
-    const petsittingIp = `198.51.100.${((ts + 33) % 200) + 1}`;
+    const petsittingIp = uniqueIp(33);
     for (let i = 0; i < 20; i++) {
       const r = await request.post('/api/petsitting/auth/send-code', {
         headers: { 'x-forwarded-for': petsittingIp },
