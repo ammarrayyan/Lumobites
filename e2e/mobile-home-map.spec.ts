@@ -135,7 +135,6 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
       const joinBtn = document.querySelector('[data-testid="mobile-home-join-free-btn"]') as HTMLElement;
       const mapStage = document.querySelector('[data-testid="unified-map-stage"]') as HTMLElement;
       const layers = document.querySelector('[aria-label="Map layers"]') as HTMLElement;
-      const scanLink = document.querySelector('[data-testid="mobile-map-scan-food-link"]') as HTMLElement;
       return {
         overflowX: document.documentElement.scrollWidth > window.innerWidth,
         h1Top: h1.getBoundingClientRect().top,
@@ -157,8 +156,6 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
         mapTop: Math.round(mapStage.getBoundingClientRect().top),
         layersTop: layers.getBoundingClientRect().top,
         layersBottom: Math.round(layers.getBoundingClientRect().bottom),
-        scanLinkTop: scanLink.getBoundingClientRect().top,
-        scanLinkHeight: Math.round(scanLink.getBoundingClientRect().height),
       };
     });
 
@@ -168,7 +165,6 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     expect(geometry.aiInputTop).toBeLessThan(geometry.actionsTop);
     expect(geometry.actionsTop).toBeLessThan(geometry.layersTop);
     expect(geometry.layersTop).toBeLessThan(geometry.mapTop);
-    expect(geometry.mapTop).toBeLessThan(geometry.scanLinkTop);
     // Round target icon sits in the exact same row beside Search
     expect(Math.abs(geometry.locateTop - geometry.searchBtnTop)).toBeLessThanOrEqual(4);
     expect(geometry.locateWidth).toBeLessThanOrEqual(42);
@@ -182,9 +178,8 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     expect(geometry.reportWidth).toBeGreaterThanOrEqual(340);
     expect(Math.abs(geometry.sitterTop - geometry.joinTop)).toBeLessThanOrEqual(2);
     expect(Math.abs(geometry.sitterWidth - geometry.joinWidth)).toBeLessThanOrEqual(2);
-    // Slim Scan Food quick-link row under map
-    expect(geometry.scanLinkHeight).toBeLessThanOrEqual(44);
-    await expect(page.getByTestId('mobile-map-scan-food-link')).toHaveAttribute('href', '/scan');
+    // Scan Food row under the map was removed (Pet Food is in the bottom bar)
+    await expect(page.getByTestId('mobile-map-scan-food-link')).toHaveCount(0);
 
     // Buttons link cleanly & Scan Food is 1 tap away in MobileBottomNav
     expect(
@@ -213,7 +208,6 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     await expect(page.getByTestId('unified-map-card-lost-1')).toHaveCount(0);
 
     await page.getByTestId('unified-map-layer-all').click();
-    await page.getByTestId('mobile-map-scan-food-link').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${ARTIFACT_DIR}/mobile_map_results_390x844.png` });
 
     // Scrolling past the map shows floating "↑ Map" pill strictly above MobileBottomNav without covering it
