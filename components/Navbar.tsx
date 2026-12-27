@@ -602,19 +602,6 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                 Pet Supplies
               </Link>
 
-              {/* Pet Twin */}
-              <Link href="/twin" className="text-[#8B5E3C] font-bold hover:underline transition-all flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-                <svg className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 21l-.813-5.096L3 15l5.096-.813L9 9l.813 5.096L15 15l-5.096.813zM19.071 4.929l-.244 1.533-.244-1.533L17.05 4.685l1.533-.244.244-1.533.244 1.533 1.533.244-1.533.244z" />
-                </svg>
-                Pet Twin
-              </Link>
-
-              {/* Explore */}
-              <Link href="/explore" className="text-[#666666] font-medium hover:text-[#8B5E3C] transition-colors flex items-center nav-link whitespace-nowrap" style={{ fontSize: 'var(--text-nav)' }}>
-                <Globe className="w-4 h-4 inline-block mr-1.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
-                Explore
-              </Link>
             </>
           )}
 

@@ -361,17 +361,6 @@ export default function PhotoPage() {
                     Try Another Photo
                   </button>
 
-                  <div className="mt-6 pt-6 border-t border-[#EEEEEE] w-full text-center">
-                    <p className="text-sm text-gray-500 font-medium">
-                      Looking for YOUR pet twin instead? 
-                    </p>
-                    <Link 
-                      href="/twin" 
-                      className="inline-flex items-center gap-1.5 text-[#8B5E3C] hover:underline font-bold text-sm mt-1.5 animate-pulse"
-                    >
-                      Try our Pet Twin feature! <Footprints className="w-4 h-4 text-[#8B5E3C]" />
-                    </Link>
-                  </div>
                 </div>
               ) : detectedPetType === 'none' ? (
                 <div className="w-full flex flex-col gap-4 items-center">

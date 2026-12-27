@@ -11,7 +11,11 @@ export async function middleware(request: NextRequest) {
     if (url.pathname === '/how-lost-pets-works' || url.pathname === '/lost-pets' || url.pathname === '/lost-pets/') {
       return NextResponse.redirect(new URL('/?layer=lost', request.url), 307);
     }
-    if (url.pathname === '/city-board' || url.pathname.startsWith('/city-board/')) {
+    if (
+      url.pathname === '/city-board' || url.pathname.startsWith('/city-board/') ||
+      url.pathname === '/explore' || url.pathname.startsWith('/explore/') ||
+      url.pathname === '/twin' || url.pathname.startsWith('/twin/')
+    ) {
       return NextResponse.redirect(new URL('/', request.url), 307);
     }
 
@@ -19,10 +23,6 @@ export async function middleware(request: NextRequest) {
       if (url.pathname === '/chat') {
         const scanUrl = new URL('/scan', request.url);
         return NextResponse.redirect(scanUrl, 307);
-      }
-      if (url.pathname === '/explore') {
-        const homeUrl = new URL('/', request.url);
-        return NextResponse.redirect(homeUrl, 307);
       }
     }
 
