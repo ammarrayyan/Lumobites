@@ -231,6 +231,36 @@ test.describe('Item A: Map Popups, Grouped Sheet, and Adopt Chip Count', () => {
     expect(navMetrics?.bg).toBe('rgb(251, 248, 244)');
     expect(navMetrics?.coveredByNav).toBe(true);
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_top_band_scrolled_390x844.png` });
+
+    // Simulated iPhone 59px safe-area-inset-top: status strip must be solid 59px above nav
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--lumo-safe-top', '59px');
+    });
+    await page.waitForTimeout(150);
+
+    const safeAreaMetrics = await page.evaluate(() => {
+      const strip = document.querySelector('[data-testid="status-bar-safe-area-strip"]') as HTMLElement | null;
+      const nav = document.querySelector('nav.fixed.top-0') as HTMLElement | null;
+      if (!strip || !nav) return null;
+      const stripStyle = window.getComputedStyle(strip);
+      const navStyle = window.getComputedStyle(nav);
+      return {
+        stripHeight: Math.round(strip.getBoundingClientRect().height),
+        stripBg: stripStyle.backgroundColor,
+        stripZ: stripStyle.zIndex,
+        navPaddingTop: navStyle.paddingTop,
+        navBg: navStyle.backgroundColor,
+      };
+    });
+
+    expect(safeAreaMetrics).toEqual({
+      stripHeight: 59,
+      stripBg: 'rgb(251, 248, 244)',
+      stripZ: '999999',
+      navPaddingTop: '59px',
+      navBg: 'rgb(251, 248, 244)',
+    });
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_iphone_59px_safearea_390x844.png` });
   });
 
   test('homepage headline uses Plus Jakarta Sans weight 800 and body uses Inter at 390x844', async ({ page }) => {

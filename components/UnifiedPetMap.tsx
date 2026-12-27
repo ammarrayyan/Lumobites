@@ -258,6 +258,8 @@ export default function UnifiedPetMap({
   const [aiQuery, setAiQuery] = useState('');
   const [isAiSearching, setIsAiSearching] = useState(false);
   const [aiMatchedIds, setAiMatchedIds] = useState<string[]>([]);
+  const [aiSearchActive, setAiSearchActive] = useState(false);
+  const [aiRequestedLabel, setAiRequestedLabel] = useState<string | null>(null);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [isAiLimitOpen, setIsAiLimitOpen] = useState(false);
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
@@ -941,6 +943,19 @@ export default function UnifiedPetMap({
       }
 
       const matched = Array.isArray(data.matchedIds) ? data.matchedIds.map(String) : [];
+      const qLower = trimmed.toLowerCase();
+      const wantsSitter = /\b(sitter|sitters|sitting|boarding|walking|walker|walkers|drop[- ]?in|overnight|daycare|care)\b/.test(qLower);
+      const wantsDog = /\b(dog|dogs|puppy|puppies|lab|retriever|shepherd|terrier|beagle|hound|bulldog|poodle)\b/.test(qLower);
+      const wantsCat = /\b(cat|cats|kitten|kittens|tabby|siamese|feline)\b/.test(qLower);
+      const reqLabel = wantsSitter
+        ? 'sitters'
+        : wantsDog && !wantsCat
+          ? 'dogs'
+          : wantsCat && !wantsDog
+            ? 'cats'
+            : null;
+      setAiSearchActive(true);
+      setAiRequestedLabel(reqLabel);
       setAiMatchedIds(matched);
       setAiSummary(typeof data.summary === 'string' && data.summary ? data.summary : 'Map filters updated for your search.');
 
@@ -1048,13 +1063,22 @@ export default function UnifiedPetMap({
     });
   }, [rawItems, enableFilterPanel, filters, itemFilterPredicate]);
 
-  // While an AI search is active and found real matches, only those listings stay
-  // visible (and counted). With no matches, nothing is badged and the normal list shows.
+  // While an AI search is active:
+  // - With matchedIds, show only those matches (and never sitters for dog/cat-only queries).
+  // - With 0 matchedIds on an active text AI search, return [] so it shows the empty state
+  //   ("No dogs found near <place>") and NEVER falls back to sitters or all listings.
   const aiScopedItems = useMemo(() => {
-    if (aiMatchedIds.length === 0) return itemsAfterExtraFilters;
+    if (!aiSearchActive && aiMatchedIds.length === 0) return itemsAfterExtraFilters;
+    if (aiSearchActive && aiMatchedIds.length === 0) return [];
     const matched = new Set(aiMatchedIds);
-    return itemsAfterExtraFilters.filter((i) => matched.has(i.id));
-  }, [itemsAfterExtraFilters, aiMatchedIds]);
+    return itemsAfterExtraFilters.filter((i) => {
+      if (!matched.has(i.id)) return false;
+      if ((aiRequestedLabel === 'dogs' || aiRequestedLabel === 'cats') && i.layer === 'sitter') {
+        return false;
+      }
+      return true;
+    });
+  }, [itemsAfterExtraFilters, aiMatchedIds, aiSearchActive, aiRequestedLabel]);
 
   const counts = useMemo(() => {
     return {
@@ -1319,6 +1343,8 @@ export default function UnifiedPetMap({
             onClick={() => {
               setAiSummary(null);
               setAiMatchedIds([]);
+              setAiSearchActive(false);
+              setAiRequestedLabel(null);
               setAiQuery('');
             }}
             aria-label="Clear AI search"
@@ -1773,7 +1799,9 @@ export default function UnifiedPetMap({
           <div className="max-w-md bg-white border border-[#E8DDD4] rounded-[20px] p-5 sm:p-6 text-center shadow-[0_12px_36px_-10px_rgba(60,36,21,0.18)] space-y-3">
             <PawPrint className="w-8 h-8 text-[#C4622A] mx-auto" />
             <h3 className="text-base font-extrabold text-brand-espresso">
-              No {activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : 'sitters'} found within {appliedRadius} miles
+              {aiSearchActive && aiRequestedLabel
+                ? `No ${aiRequestedLabel} found${activeLocationLabel && activeLocationLabel !== 'Not set' ? ` near ${activeLocationLabel}` : ` within ${appliedRadius} miles`}`
+                : `No ${activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : 'sitters'} found within ${appliedRadius} miles`}
             </h3>
             <p className="text-xs text-[#6B5646] leading-relaxed">
               {appliedRadius < 100
@@ -1788,6 +1816,10 @@ export default function UnifiedPetMap({
                   onClick={() => {
                     setFilters({ ...INITIAL_UNIFIED_MAP_FILTERS, distanceMiles: appliedRadius });
                     setActiveLayer('all');
+                    setAiMatchedIds([]);
+                    setAiSummary(null);
+                    setAiSearchActive(false);
+                    setAiRequestedLabel(null);
                   }}
                   className="bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#DFC9B4] text-[#3C2415] font-bold text-xs px-4 py-2 rounded-full cursor-pointer transition-colors"
                 >

@@ -174,4 +174,94 @@ test.describe('Map AI search: matches must fit the query', () => {
     await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
     await expect(page.getByTestId('unified-map-list').getByText('AI Match')).toHaveCount(0);
   });
+
+  test('Ask AI "dog" with no matching dogs shows "No dogs found near <place>" and never shows sitters or all listings', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('lumo_terms_accepted', 'true');
+      localStorage.setItem('lumo_pro_email', 'ai-dog-tester@example.com');
+      localStorage.setItem('lumo_account_session_token', 'mock-token');
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.route('**/api/account/session**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ signedIn: true, email: 'ai-dog-tester@example.com', isSitter: false, sitterId: null }),
+      });
+    });
+
+    await page.route('**/api/map/listings**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          center: { lat: 38.2527, lng: -85.7585, label: 'Louisville, KY' },
+          radiusUsed: 25,
+          widened: false,
+          items: [
+            {
+              id: 'lost-cat-only',
+              layer: 'lost',
+              source: 'local',
+              title: 'Shadow',
+              subtitle: 'Lost cat • Black',
+              city: 'Louisville, KY',
+              lat: 38.25,
+              lng: -85.75,
+              distance: 1.2,
+              species: 'cat',
+              status: 'Lost',
+              href: '/lost-pets/lost-cat-only',
+              ctaLabel: 'I saw this pet',
+            },
+            {
+              id: 'sitter-only-1',
+              layer: 'sitter',
+              source: 'local',
+              title: 'Aula S.',
+              subtitle: 'ID-checked Sitter',
+              city: 'Louisville, KY',
+              lat: 38.27,
+              lng: -85.77,
+              distance: 0.9,
+              rating: 5,
+              href: '/petsitting?sitter=sitter-only-1',
+              ctaLabel: 'Request sitter',
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route('**/api/map/ai-search', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          layer: 'all',
+          filterPatch: { lostSpecies: 'dog', adoptSpecies: 'dog' },
+          matchedIds: [],
+          summary: 'Showing dogs near Louisville, KY',
+        }),
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'I am 18 or older' }).click({ timeout: 4000 }).catch(() => {});
+    await page.getByTestId('unified-map-location-input').fill('40202');
+    await page.getByTestId('unified-map-search-btn').click();
+    await expect(page.getByTestId('unified-map-list')).toContainText('Aula S.');
+
+    await page.getByTestId('unified-ai-search-input').fill('dog');
+    await page.getByTestId('unified-ai-search-btn').click();
+
+    await expect(page.getByTestId('unified-map-empty-state')).toBeVisible();
+    await expect(page.getByTestId('unified-map-empty-state')).toContainText('No dogs found near 40202');
+    await expect(page.getByTestId('unified-map-card-sitter-only-1')).toHaveCount(0);
+    await expect(page.getByTestId('unified-map-card-lost-cat-only')).toHaveCount(0);
+    await expect(page.getByText('Aula S.')).toHaveCount(0);
+  });
 });

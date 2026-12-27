@@ -101,18 +101,19 @@ export default async function RootLayout({
         </Script>
       </head>
       <body className={inter.className}>
-        {/* Status bar background - solid white */}
-        <div 
+        {/* Status bar background - solid opaque page background */}
+        <div
+          data-testid="status-bar-safe-area-strip"
           style={{
             position: 'fixed',
             top: 0,
             left: 0,
             right: 0,
-            height: 'env(safe-area-inset-top, 0px)',
+            height: 'var(--lumo-safe-top, env(safe-area-inset-top, 0px))',
             backgroundColor: '#FBF8F4',
             zIndex: 999999,
             pointerEvents: 'none'
-          }} 
+          }}
         />
         <MobileLongPressProtection />
         <TermsModal />
@@ -124,7 +125,7 @@ export default async function RootLayout({
         <div 
           className="min-h-[calc(100vh-72px)] flex flex-col justify-between"
           style={{
-            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 72px)'
+            paddingTop: 'calc(var(--lumo-safe-top, env(safe-area-inset-top, 0px)) + 72px)'
           }}
         >
           <div className="flex-grow pb-28 lg:pb-8">
