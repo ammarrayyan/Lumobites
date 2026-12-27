@@ -18,9 +18,7 @@ export default function MobileCommunityNav() {
       className="md:hidden fixed left-0 right-0 h-[52px] z-40 flex items-center justify-between gap-2 p-2 shadow-xs border-b border-stone-200/60"
       style={{
         top: 'calc(env(safe-area-inset-top, 0px) + 72px)',
-        backgroundColor: 'rgba(250, 246, 240, 0.75)',
-        backdropFilter: 'blur(16px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(16px) saturate(180%)',
+        backgroundColor: '#FBF8F4',
       }}
     >
       {items.map((item) => {

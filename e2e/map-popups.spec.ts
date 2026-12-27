@@ -199,4 +199,37 @@ test.describe('Item A: Map Popups, Grouped Sheet, and Adopt Chip Count', () => {
     await page.getByTestId('unified-map-spot-item-adopt-g2').click();
     await expect(page).toHaveURL(/\/adoption\?pet=adopt-g2/);
   });
+
+  test('phone top band stays opaque and covers scrolled content at 390x844', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('lumo_terms_accepted', 'true');
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'I am 18 or older' }).click({ timeout: 4000 }).catch(() => {});
+    await page.waitForLoadState('domcontentloaded');
+
+    await page.evaluate(() => window.scrollTo(0, 220));
+    await page.waitForTimeout(250);
+
+    const navMetrics = await page.evaluate(() => {
+      const nav = document.querySelector('nav.fixed.top-0') as HTMLElement | null;
+      if (!nav) return null;
+      const style = window.getComputedStyle(nav);
+      const rect = nav.getBoundingClientRect();
+      const topEl = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return {
+        bg: style.backgroundColor,
+        top: rect.top,
+        bottom: rect.bottom,
+        coveredByNav: topEl ? nav.contains(topEl) : false,
+      };
+    });
+
+    expect(navMetrics).not.toBeNull();
+    // Solid rgb(251, 248, 244) (#FBF8F4), never rgba(..., 0.78)
+    expect(navMetrics?.bg).toBe('rgb(251, 248, 244)');
+    expect(navMetrics?.coveredByNav).toBe(true);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_top_band_scrolled_390x844.png` });
+  });
 });

@@ -447,7 +447,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
       className="fixed top-0 left-0 right-0 z-50 border-b border-[#EEEEEE]"
       style={{ 
         paddingTop: 'env(safe-area-inset-top, 0px)',
-        backgroundColor: 'white',
+        backgroundColor: '#FBF8F4',
       }}
     >
       {/* Desktop & Mobile Header Container */}

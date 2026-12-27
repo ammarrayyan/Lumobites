@@ -110,7 +110,7 @@ export default async function RootLayout({
             left: 0,
             right: 0,
             height: 'env(safe-area-inset-top, 0px)',
-            backgroundColor: '#ffffff',
+            backgroundColor: '#FBF8F4',
             zIndex: 999999,
             pointerEvents: 'none'
           }} 
