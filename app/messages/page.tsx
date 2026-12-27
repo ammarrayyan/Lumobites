@@ -265,7 +265,9 @@ function MessagesInboxContent() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setSendError(data.error || 'Could not remove this conversation right now.');
+        const msg = data.error || `Could not remove this conversation (error ${res.status}).`;
+        setSendError(msg);
+        window.alert(msg);
         return;
       }
       setThreads(prev => prev.filter(t => t.threadKey !== thread.threadKey));
@@ -276,6 +278,7 @@ function MessagesInboxContent() {
       }
     } catch {
       setSendError('Could not remove this conversation right now.');
+      window.alert('Could not remove this conversation right now. Please check your connection.');
     }
   };
 

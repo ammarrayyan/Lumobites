@@ -900,7 +900,11 @@ export async function DELETE(request: NextRequest) {
         { onConflict: 'viewer_email,thread_type,target_id,counterpart_email' }
       );
     if (error) {
-      return NextResponse.json({ error: 'Could not remove this conversation right now.' }, { status: 500, headers: NO_CACHE });
+      console.error('[Inbox hide] upsert failed:', error.code, error.message);
+      return NextResponse.json(
+        { error: `Could not remove this conversation (${error.code || 'db'}: ${(error.message || '').slice(0, 120)})` },
+        { status: 500, headers: NO_CACHE }
+      );
     }
     return NextResponse.json({ success: true }, { headers: NO_CACHE });
   } catch {
