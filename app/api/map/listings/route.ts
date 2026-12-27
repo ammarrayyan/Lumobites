@@ -53,6 +53,7 @@ export interface UnifiedMapListing {
   avgRating?: number | null;
   reviewCount?: number;
   serviceTypes?: string[];
+  sitterGender?: string;
   availableDays?: string[];
   blockedDates?: string[];
   isIdChecked?: boolean;
@@ -527,7 +528,7 @@ export async function GET(request: NextRequest) {
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('sitters')
-        .select('id, name, photo_url, cover_photo_url, cover_photo_position, bio, city, country, lat, lng, rate_per_night, rate_dropins, rate_walking, rate_overnight, rate_boarding, rate_daycare, approval_status, availability, avg_rating, review_count, available_days, available_times, service_types, pet_types, completed_bookings, created_at')
+        .select('id, name, photo_url, cover_photo_url, cover_photo_position, bio, city, country, lat, lng, rate_per_night, rate_dropins, rate_walking, rate_overnight, rate_boarding, rate_daycare, approval_status, availability, avg_rating, review_count, available_days, available_times, service_types, pet_types, completed_bookings, created_at, gender')
         .eq('approval_status', 'approved')
         .eq('availability', true)
         .order('created_at', { ascending: false }),
@@ -696,6 +697,7 @@ export async function GET(request: NextRequest) {
         avgRating: normalizeSitterRating(sitter.avg_rating, sitter.review_count),
         reviewCount: Number(sitter.review_count) || 0,
         serviceTypes: Array.isArray(sitter.service_types) ? sitter.service_types : [],
+        sitterGender: typeof (sitter as { gender?: unknown }).gender === 'string' ? String((sitter as { gender?: string }).gender).toLowerCase() : undefined,
         availableDays: Array.isArray(sitter.available_days) ? sitter.available_days : [],
         availableTimes: Array.isArray((sitter as { available_times?: unknown }).available_times)
           ? ((sitter as { available_times?: unknown[] }).available_times as string[])

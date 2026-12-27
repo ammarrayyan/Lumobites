@@ -22,6 +22,7 @@ export interface SafeItemSummary {
   distance: number | null;
   shelterName?: string;
   serviceTypes?: string[];
+  sitterGender?: string;
   ratePerNight?: number | null;
   avgRating?: number | null;
   isIdChecked?: boolean;
@@ -125,6 +126,14 @@ const PET_INTENT =
  * - A sitter query ("sitter for two dogs") keeps only sitters.
  * - A cat-only or dog-only query drops pets of the other species.
  */
+/** Returns 'male' or 'female' when the query asks for a sitter of one gender. */
+export function wantedSitterGender(q: string): 'male' | 'female' | null {
+  const s = q.toLowerCase();
+  if (/\b(female|woman|women|lady|ladies|girl)\b/.test(s)) return 'female';
+  if (/\b(male|man|men|guy|gentleman)\b/.test(s)) return 'male';
+  return null;
+}
+
 export function filterMatchedByIntent(
   query: string,
   matchedIds: string[],
@@ -137,11 +146,17 @@ export function filterMatchedByIntent(
   const wantsCat = /\b(cat|cats|kitten|kittens|tabby|siamese|feline)\b/.test(q);
   const wantsDog = /\b(dog|dogs|puppy|puppies|lab|retriever|shepherd|terrier|beagle|hound|bulldog|poodle)\b/.test(q);
   const byId = new Map(items.map((i) => [i.id, i]));
+  const wantedGender = wantedSitterGender(q);
 
   return matchedIds.filter((id) => {
     const item = byId.get(id);
     if (!item) return false;
     if (item.layer === 'sitter') {
+      // "male sitter" / "female sitter": only show sitters who said so on their profile.
+      if (wantedGender) {
+        const g = String(item.sitterGender || '').toLowerCase();
+        if (g !== wantedGender) return false;
+      }
       return wantsSitter || !wantsPet;
     }
     if (wantsSitter && !explicitPetLayer) return false;
@@ -296,6 +311,7 @@ export async function executeMapAiSearch({
         distance: typeof item.distance === 'number' ? item.distance : null,
         shelterName: typeof item.shelterName === 'string' ? item.shelterName.slice(0, 80) : undefined,
         serviceTypes: Array.isArray(item.serviceTypes) ? item.serviceTypes.map(String).slice(0, 6) : undefined,
+        sitterGender: typeof item.sitterGender === 'string' ? item.sitterGender.slice(0, 20) : undefined,
         ratePerNight: typeof item.ratePerNight === 'number' ? item.ratePerNight : null,
         avgRating: typeof item.avgRating === 'number' ? item.avgRating : null,
         isIdChecked: typeof item.isIdChecked === 'boolean' ? item.isIdChecked : undefined,

@@ -894,6 +894,7 @@ export default function UnifiedPetMap({
         distance: item.distance,
         shelterName: item.shelterName,
         serviceTypes: item.serviceTypes,
+        sitterGender: item.sitterGender,
         ratePerNight: item.ratePerNight,
         avgRating: item.avgRating,
         isIdChecked: item.isIdChecked,
@@ -1332,9 +1333,9 @@ export default function UnifiedPetMap({
       {aiSummary && (
         <div
           data-testid="unified-ai-summary"
-          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8DDD4] text-[11px] text-[#3C2415]"
+          className="flex items-start justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#E8DDD4] text-[11px] text-[#3C2415]"
         >
-          <span className="truncate font-medium">
+          <span className="font-medium leading-snug">
             <Sparkles className="w-3 h-3 inline mr-1 text-[#C4622A]" />
             {aiSummary}
           </span>
