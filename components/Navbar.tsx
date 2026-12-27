@@ -879,7 +879,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
 
             <Link 
               href="/scan" 
-              className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center animate-fade-in text-decoration-none"
+              className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors hidden lg:flex items-center animate-fade-in text-decoration-none"
               onClick={() => setIsOpen(false)}
             >
               <svg className="w-4 h-4 inline-block mr-2.5 align-middle" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
