@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Star, X, Loader2, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useScrollLock } from '@/lib/useScrollLock';
+import { getSessionAuthHeaders } from '@/lib/authHelper';
 
 interface PartnerReviewModalProps {
   isOpen: boolean;
@@ -72,7 +73,7 @@ export default function PartnerReviewModal({
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           [partnerIdField]: partnerId,
           owner_email: currentUserEmail,
@@ -94,7 +95,7 @@ export default function PartnerReviewModal({
       } else {
         setError(data.error || 'Failed to submit review. Please try again.');
       }
-    } catch (err: any) {
+    } catch {
       setError('Network error. Please try again.');
     } finally {
       setSubmitting(false);

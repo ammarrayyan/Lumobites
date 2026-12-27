@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { formatPublicCity } from '@/lib/formatCity';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { checkAndRecordOtpRateLimit } from '@/lib/rateLimit';
 import { coarsenCoordinates, roundPrivacyDistanceMiles, sanitizePublicCity } from '@/lib/mapPrivacy';
 import {
   AI_MODELS,
@@ -177,6 +178,20 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    // Open to signed-out users, protected by per-IP rate limit and basic spam checks
+    const rate = await checkAndRecordOtpRateLimit({
+      request,
+      routeKey: 'lost-pets-report',
+      email: null,
+      maxPerIp: 8,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Too many reports from this connection. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     console.log('[Lost Pets POST] Received body elements...');
     
@@ -185,6 +200,24 @@ export async function POST(request: NextRequest) {
       city, zip_code, contact_email, contact_phone, date_lost_found,
       latitude, longitude, notify_matches
     } = body;
+
+    // Basic spam & length checks
+    const cleanDesc = typeof description === 'string' ? description.trim() : '';
+    const cleanCity = typeof city === 'string' ? city.trim() : '';
+    const cleanPetName = typeof pet_name === 'string' ? pet_name.trim() : '';
+    if (cleanDesc.length > 3000 || cleanCity.length > 100 || cleanPetName.length > 80) {
+      return NextResponse.json(
+        { error: 'Report text exceeds maximum allowed length.' },
+        { status: 400 }
+      );
+    }
+    const urlCount = (cleanDesc.match(/https?:\/\/|www\./gi) || []).length;
+    if (urlCount > 2) {
+      return NextResponse.json(
+        { error: 'Please remove extra links from the pet description.' },
+        { status: 400 }
+      );
+    }
 
     // Parse incoming photo targets: supports single and array formats
     const incomingUrls = Array.isArray(photo_urls)

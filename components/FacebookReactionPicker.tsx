@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ThumbsUp, Heart } from 'lucide-react';
 import { hapticLight } from '@/lib/haptics';
+import { getSignedInUserEmail, getSessionAuthHeaders } from '@/lib/authHelper';
 
 export type ReactionType = 'like' | 'love' | 'care' | 'sad';
 
@@ -157,6 +158,11 @@ export default function FacebookReactionPicker({
     setPickerOpen(false);
 
     // Provide immediate native/web haptic feedback on reaction tap
+    if (typeof window !== 'undefined' && !getSignedInUserEmail()) {
+      window.dispatchEvent(new Event('lumo-open-signin'));
+      return;
+    }
+
     hapticLight();
 
     setReactionState(prev => {
@@ -194,7 +200,7 @@ export default function FacebookReactionPicker({
         if (isLostPet) {
           fetch('/api/lost-pets/reactions', {
             method: nextReaction ? 'POST' : 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               post_id: itemId,
               reaction: 'love',
@@ -205,7 +211,7 @@ export default function FacebookReactionPicker({
           // City Board, Pet Twin, and generic items
           fetch('/api/city-board/helpful', {
             method: nextReaction ? 'POST' : 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               post_id: itemId,
               device_cookie: cityCookie

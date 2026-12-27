@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { checkAndRecordOtpRateLimit } from '@/lib/rateLimit';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
 
 const ADMIN_EMAILS = ['ammar-rayyan@hotmail.com'];
@@ -31,19 +32,40 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { lost_pet_id, author_name, comment_text, author_email, photo_url } = body;
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required. Please sign in to comment.' }, { status: 401 });
+    }
 
-    if (!lost_pet_id || !author_name || !comment_text) {
+    const rate = await checkAndRecordOtpRateLimit({
+      request,
+      routeKey: 'lost-pets-comment',
+      email: verifiedEmail,
+      maxPerEmail: 30,
+      maxPerIp: 60,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Too many comments. Please try again later.' }, { status: 429 });
+    }
+
+    const body = await request.json();
+    const { lost_pet_id, author_name, comment_text, photo_url } = body;
+    const cleanName = typeof author_name === 'string' ? author_name.trim() : '';
+    const cleanComment = typeof comment_text === 'string' ? comment_text.trim() : '';
+
+    if (!lost_pet_id || !cleanName || !cleanComment) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+    if (cleanName.length > 80 || cleanComment.length > 1000) {
+      return NextResponse.json({ error: 'Comment exceeds maximum allowed length (1,000 characters).' }, { status: 400 });
     }
 
     const insertPayload: Record<string, any> = {
       lost_pet_id,
-      author_name,
-      comment_text,
+      author_name: cleanName,
+      comment_text: cleanComment,
+      author_email: verifiedEmail,
     };
-    if (author_email) insertPayload.author_email = author_email;
     if (photo_url) insertPayload.photo_url = photo_url;
 
     // First try inserting full payload with author_email & photo_url
@@ -81,7 +103,7 @@ export async function POST(request: NextRequest) {
 
       if (pet && pet.contact_email) {
         const ownerEmail = pet.contact_email.toLowerCase().trim();
-        const commenterEmail = (author_email || '').toLowerCase().trim();
+        const commenterEmail = verifiedEmail;
 
         // Do not notify if owner is commenting on their own post
         if (ownerEmail !== commenterEmail) {

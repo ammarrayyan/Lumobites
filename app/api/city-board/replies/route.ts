@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { checkAndRecordOtpRateLimit } from '@/lib/rateLimit';
 
 
 export async function GET(req: NextRequest) {
@@ -30,19 +31,40 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { post_id, content, device_cookie, photo_url, author_email } = body;
+    const verifiedEmail = await getVerifiedSessionEmail(req);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required. Please sign in to reply.' }, { status: 401 });
+    }
 
-    if (!post_id || !content || !device_cookie) {
+    const rate = await checkAndRecordOtpRateLimit({
+      request: req,
+      routeKey: 'city-board-reply',
+      email: verifiedEmail,
+      maxPerEmail: 40,
+      maxPerIp: 80,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Too many replies. Please try again later.' }, { status: 429 });
+    }
+
+    const body = await req.json();
+    const { post_id, content, device_cookie, photo_url } = body;
+    const cleanContent = typeof content === 'string' ? content.trim() : '';
+    const ownerCookie = typeof device_cookie === 'string' && device_cookie.trim() ? device_cookie.trim() : `user:${verifiedEmail}`;
+
+    if (!post_id || !cleanContent) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+    if (cleanContent.length > 1000) {
+      return NextResponse.json({ error: 'Reply exceeds maximum allowed length (1,000 characters).' }, { status: 400 });
     }
 
     const insertPayload: Record<string, any> = {
       post_id,
-      content,
-      device_cookie
+      content: cleanContent,
+      device_cookie: ownerCookie,
+      author_email: verifiedEmail,
     };
-    if (author_email) insertPayload.author_email = author_email;
     if (photo_url) insertPayload.photo_url = photo_url;
 
     let data = null;
@@ -105,7 +127,7 @@ export async function DELETE(req: NextRequest) {
     const isAdmin = isAuthorizedAdmin(req) || cleanEmail === 'ammar-rayyan@hotmail.com';
 
     if (!isAdmin) {
-      if (!device_cookie && !cleanEmail) {
+      if (!cleanEmail) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
 

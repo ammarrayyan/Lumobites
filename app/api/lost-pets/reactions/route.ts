@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { checkAndRecordOtpRateLimit } from '@/lib/rateLimit';
 
 export async function GET(req: Request) {
   try {
@@ -40,9 +42,26 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const { post_id, reaction, device_id } = await req.json();
+    const verifiedEmail = await getVerifiedSessionEmail(req);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required. Please sign in to react.' }, { status: 401 });
+    }
 
-    if (!post_id || !reaction || !device_id) {
+    const rate = await checkAndRecordOtpRateLimit({
+      request: req,
+      routeKey: 'lost-pets-reaction',
+      email: verifiedEmail,
+      maxPerEmail: 120,
+      maxPerIp: 240,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 });
+    }
+
+    const { post_id, reaction, device_id } = await req.json();
+    const actorDeviceId = typeof device_id === 'string' && device_id.trim() ? device_id.trim() : `user:${verifiedEmail}`;
+
+    if (!post_id || !reaction) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
 
@@ -51,7 +70,7 @@ export async function POST(req: Request) {
       .from('post_reactions')
       .select('id, reaction')
       .eq('post_id', post_id)
-      .eq('device_id', device_id)
+      .eq('device_id', actorDeviceId)
       .maybeSingle();
 
     if (existing) {
@@ -69,7 +88,7 @@ export async function POST(req: Request) {
       .insert({
         post_id,
         reaction,
-        device_id
+        device_id: actorDeviceId
       });
 
     if (error) throw error;
@@ -147,9 +166,15 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const { post_id, device_id } = await req.json();
+    const verifiedEmail = await getVerifiedSessionEmail(req);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!post_id || !device_id) {
+    const { post_id, device_id } = await req.json();
+    const actorDeviceId = typeof device_id === 'string' && device_id.trim() ? device_id.trim() : `user:${verifiedEmail}`;
+
+    if (!post_id) {
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
     }
 
@@ -157,7 +182,7 @@ export async function DELETE(req: Request) {
       .from('post_reactions')
       .delete()
       .eq('post_id', post_id)
-      .eq('device_id', device_id);
+      .eq('device_id', actorDeviceId);
 
     if (error) throw error;
 

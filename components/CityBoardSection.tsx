@@ -498,6 +498,10 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!userEmail) {
+      window.dispatchEvent(new Event('lumo-open-signin'));
+      return;
+    }
     if (!newCity.trim() || !newContent.trim()) {
       setPostError('City and content are required.');
       return;
@@ -512,7 +516,7 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
     try {
       const res = await fetch('/api/city-board/posts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           city: newCity,
           category: newCategory,
@@ -547,11 +551,15 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
   const [submittingReport, setSubmittingReport] = useState(false);
 
   const handleMarkHelpful = async (postId: string) => {
+    if (!userEmail) {
+      window.dispatchEvent(new Event('lumo-open-signin'));
+      return;
+    }
     if (!deviceCookie) return;
     try {
       const res = await fetch('/api/city-board/helpful', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ post_id: postId, device_cookie: deviceCookie })
       });
       if (res.ok) {
@@ -821,6 +829,7 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
                 value={newContent} 
                 onChange={e => setNewContent(e.target.value)} 
                 rows={3} 
+                maxLength={2000}
                 placeholder="What's on your mind? Ask a question or share local pet tips..." 
                 className="w-full bg-[#FAF6F4] border border-[#E8DDD4] rounded-xl px-4 py-3 text-xs sm:text-sm text-[#191919] focus:outline-none focus:border-[#8B5E3C] focus:bg-white transition-all resize-y font-medium placeholder:text-[#8B7E7D]"
                 required
@@ -830,13 +839,25 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
             {postError && <div className="text-rose-600 text-xs font-bold px-1">{postError}</div>}
             
             <div className="flex justify-end pt-1">
-              <button 
-                type="submit" 
-                disabled={isPosting} 
-                className="bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-3 px-8 rounded-xl text-xs sm:text-sm transition-all disabled:opacity-50 shadow-sm hover:shadow-md cursor-pointer border-none"
-              >
-                {isPosting ? 'Posting...' : 'Post Discussion'}
-              </button>
+              {userEmail ? (
+                <button 
+                  type="submit" 
+                  disabled={isPosting} 
+                  data-testid="city-board-post-submit-btn"
+                  className="bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-3 px-8 rounded-xl text-xs sm:text-sm transition-all disabled:opacity-50 shadow-sm hover:shadow-md cursor-pointer border-none"
+                >
+                  {isPosting ? 'Posting...' : 'Post Discussion'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="city-board-signin-to-post-btn"
+                  onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
+                  className="bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-3 px-8 rounded-xl text-xs sm:text-sm transition-all shadow-sm hover:shadow-md cursor-pointer border-none"
+                >
+                  Sign in to post
+                </button>
+              )}
             </div>
           </form>
         </div>
@@ -1104,7 +1125,7 @@ export default function CityBoardSection({ embeddedInLostPets = false }: { embed
 
                                 const res = await fetch('/api/city-board/replies', {
                                   method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
+                                  headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
                                   body: JSON.stringify({
                                     post_id: post.post_id,
                                     content: payloadText,

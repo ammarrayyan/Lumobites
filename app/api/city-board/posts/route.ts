@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import crypto from 'crypto';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { checkAndRecordOtpRateLimit } from '@/lib/rateLimit';
 
 export async function GET(req: NextRequest) {
   try {
@@ -144,18 +145,40 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const verifiedEmail = await getVerifiedSessionEmail(req);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required. Please sign in to post.' }, { status: 401 });
+    }
+
+    const rate = await checkAndRecordOtpRateLimit({
+      request: req,
+      routeKey: 'city-board-post',
+      email: verifiedEmail,
+      maxPerEmail: 20,
+      maxPerIp: 40,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Too many posts. Please try again later.' }, { status: 429 });
+    }
+
     const body = await req.json();
     const { city, category, content, device_cookie } = body;
+    const cleanCity = typeof city === 'string' ? city.trim() : '';
+    const cleanContent = typeof content === 'string' ? content.trim() : '';
+    const ownerCookie = typeof device_cookie === 'string' && device_cookie.trim() ? device_cookie.trim() : `user:${verifiedEmail}`;
 
-    if (!city || !content || !device_cookie) {
+    if (!cleanCity || !cleanContent) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+    if (cleanCity.length > 100 || cleanContent.length > 2000) {
+      return NextResponse.json({ error: 'Post exceeds maximum allowed length (2,000 characters).' }, { status: 400 });
     }
 
     // Check if device_cookie is banned
     const { data: isBanned, error: banError } = await supabaseAdmin
       .from('banned_cookies')
       .select('cookie')
-      .eq('cookie', device_cookie)
+      .eq('cookie', ownerCookie)
       .maybeSingle();
 
     if (banError) {
@@ -174,10 +197,10 @@ export async function POST(req: NextRequest) {
       .insert([
         {
           post_id,
-          city,
+          city: cleanCity,
           category: category || 'General',
-          content,
-          device_cookie
+          content: cleanContent,
+          device_cookie: ownerCookie
         }
       ])
       .select()
@@ -205,6 +228,9 @@ export async function DELETE(req: NextRequest) {
     const isAdmin = isAuthorizedAdmin(req) || verifiedEmail === 'ammar-rayyan@hotmail.com';
 
     if (!isAdmin) {
+      if (!verifiedEmail) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
       if (!device_cookie) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
