@@ -213,6 +213,24 @@ export default function ShelterRegistrationPage() {
     signOutUser({ redirectTo: '/adoption/shelter', reload: true });
   };
 
+  const handleLogoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setErrorMsg('Logo must be a JPG, PNG or WebP image.');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setErrorMsg('Logo is too large. Please choose an image under 2 MB.');
+      return;
+    }
+    setErrorMsg('');
+    const reader = new FileReader();
+    reader.onload = () => setForm(prev => ({ ...prev, org_photo_url: String(reader.result || '') }));
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -521,25 +539,37 @@ export default function ShelterRegistrationPage() {
                     Website or Social URL
                   </label>
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     value={form.website}
                     onChange={e => setForm(prev => ({ ...prev, website: e.target.value }))}
-                    placeholder="https://myshelter.org"
+                    placeholder="myshelter.org"
                     className="w-full bg-[#FAF6F0] border border-gray-200 rounded-xl p-3 text-sm text-gray-900 focus:outline-none focus:border-[#8B5E3C]"
                   />
                 </div>
 
                 <div>
                   <label className="font-bold text-gray-700 block mb-1 uppercase tracking-wider">
-                    Logo / Photo URL (Optional)
+                    Logo (Optional)
                   </label>
-                  <input
-                    type="url"
-                    value={form.org_photo_url}
-                    onChange={e => setForm(prev => ({ ...prev, org_photo_url: e.target.value }))}
-                    placeholder="https://example.com/logo.png"
-                    className="w-full bg-[#FAF6F0] border border-gray-200 rounded-xl p-3 text-sm text-gray-900 focus:outline-none focus:border-[#8B5E3C]"
-                  />
+                  <div className="flex items-center gap-3">
+                    {form.org_photo_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={form.org_photo_url} alt="Logo preview" className="w-14 h-14 rounded-xl object-cover border border-gray-200 bg-white" />
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl border border-dashed border-gray-300 bg-[#FAF6F0] flex items-center justify-center text-gray-400 text-[10px] font-bold">LOGO</div>
+                    )}
+                    <label className="cursor-pointer bg-[#FAF6F0] border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold text-[#8B5E3C]">
+                      {form.org_photo_url ? 'Change logo' : 'Upload logo'}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleLogoPick} />
+                    </label>
+                    {form.org_photo_url && (
+                      <button type="button" onClick={() => setForm(prev => ({ ...prev, org_photo_url: '' }))} className="text-xs font-bold text-gray-500 underline">Remove</button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-gray-500 mt-1">JPG, PNG or WebP, up to 2 MB. Shown publicly only after Lumo Bites approves your shelter.</p>
                 </div>
               </div>
 
@@ -556,7 +586,7 @@ export default function ShelterRegistrationPage() {
                 />
               </div>
 
-              <div className="pt-4">
+              <div className="pt-4 pb-24 scroll-mb-24">
                 <button
                   type="submit"
                   disabled={submitting}

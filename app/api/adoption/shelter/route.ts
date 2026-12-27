@@ -6,8 +6,28 @@ import { extractOgImage } from '@/lib/og-fetcher';
 import { getUserProStatusDetails } from '@/lib/aiLimiter';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { randomUUID } from 'crypto';
+import { normalizeWebsite, parseLogoDataUrl } from '@/lib/shelterForm';
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+
+// Uploads an owner-supplied logo (data URL) to storage under a random name.
+// Returns the stored URL, '' if the file is not allowed, or the input if it is already a normal https URL.
+async function storeShelterLogo(input: unknown): Promise<string> {
+  if (typeof input !== 'string' || !input.trim()) return '';
+  if (!input.startsWith('data:')) return /^https:\/\//i.test(input.trim()) ? input.trim() : '';
+  const parsed = parseLogoDataUrl(input);
+  if (!parsed) return '';
+  const fileName = `shelter-logos/${randomUUID()}.${parsed.ext}`;
+  const { error } = await supabaseAdmin.storage
+    .from('adoption-pets')
+    .upload(fileName, parsed.buffer, { contentType: parsed.contentType, upsert: false });
+  if (error) {
+    console.warn('[Shelter API] logo upload failed');
+    return '';
+  }
+  return supabaseAdmin.storage.from('adoption-pets').getPublicUrl(fileName).data.publicUrl;
+}
 
 async function geocodeLocation(fullAddress: string) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_VISION_API_KEY;
@@ -108,8 +128,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { org_name, tax_id, email, phone, address, city, state, zip, website } = body;
-    let { org_photo_url } = body;
+    const { org_name, tax_id, email, phone, address, city, state, zip } = body;
+    const website = normalizeWebsite(body.website);
+    let org_photo_url = await storeShelterLogo(body.org_photo_url);
 
     if (!org_name || !email || (!city && !address)) {
       return NextResponse.json({ error: 'Missing required organization details (org_name, email, city)' }, { status: 400 });
@@ -261,8 +282,6 @@ export async function PATCH(request: NextRequest) {
       org_name,
       tax_id,
       phone,
-      org_photo_url,
-      website,
       address,
       city,
       state,
@@ -275,6 +294,8 @@ export async function PATCH(request: NextRequest) {
       pricing_type,
       pricing_note,
     } = body;
+    const website: string | undefined = body.website === undefined ? undefined : normalizeWebsite(body.website);
+    const org_photo_url: string | undefined = body.org_photo_url === undefined ? undefined : await storeShelterLogo(body.org_photo_url);
 
     if (!id && !email) {
       return NextResponse.json({ error: 'Missing shelter id or email' }, { status: 400 });
