@@ -77,7 +77,7 @@ test.describe('Shelter Sign-In Landing, /adoption Redirects, Old Deep Links & AI
     });
 
     await page.goto('/adoption/shelter');
-    await expect(page.getByRole('heading', { name: 'Continue with email' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Partner Shelter sign-in' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
     await expect(page.getByText(/Sign In \/ Register/i)).toHaveCount(0);
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_shelter_portal_390x844.png` });

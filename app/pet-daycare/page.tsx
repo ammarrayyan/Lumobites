@@ -282,7 +282,7 @@ export default function DaycareRegistrationPage() {
             onClick={handleSignOutAndReset}
             className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-3.5 rounded-xl transition-all shadow-md cursor-pointer text-sm flex items-center justify-center gap-2 border-none"
           >
-            <LogOut className="w-4 h-4" /> Sign Out / Switch Account
+            <LogOut className="w-4 h-4" /> Sign Out
           </button>
         </div>
       </div>

@@ -319,7 +319,7 @@ export default function ShelterRegistrationPage() {
                     onClick={handleSignOut}
                     className="bg-[#FAF6F2] hover:bg-[#F0E6DD] text-gray-700 font-bold py-2.5 px-5 rounded-xl text-xs border border-[#DFD3C7] cursor-pointer transition-all"
                   >
-                    Switch Account
+                    Sign Out
                   </button>
                 </div>
               </div>
@@ -340,7 +340,7 @@ export default function ShelterRegistrationPage() {
                     onClick={handleSignOut}
                     className="bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-5 rounded-xl text-xs transition-all border-none cursor-pointer"
                   >
-                    Sign In with Different Account
+                    Sign Out
                   </button>
                 </div>
               </div>
@@ -361,7 +361,7 @@ export default function ShelterRegistrationPage() {
             <div className="w-14 h-14 bg-orange-50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-100">
               <Mail className="w-7 h-7 text-[#8B5E3C]" />
             </div>
-            <h2 className="text-xl font-black text-[#191919] mb-1.5">Continue with email</h2>
+            <h2 className="text-xl font-black text-[#191919] mb-1.5">Partner Shelter sign-in</h2>
             <p className="text-xs text-[#8B7E7D] leading-relaxed mb-6">
               Enter your organization email to receive a 6-digit code.
             </p>

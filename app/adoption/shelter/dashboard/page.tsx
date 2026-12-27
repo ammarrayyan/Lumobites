@@ -879,7 +879,7 @@ function ShelterDashboardContent() {
                 onClick={handleSwitchAccount}
                 className="bg-[#FAF6F2] hover:bg-[#F0E6DD] text-gray-700 font-bold py-3 px-5 rounded-xl text-xs border border-[#DFD3C7] cursor-pointer transition-all"
               >
-                Sign Out / Switch Account
+                Sign Out
               </button>
             </div>
           </div>

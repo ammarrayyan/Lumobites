@@ -5200,7 +5200,7 @@ export function PetSittingContent() {
                 {sitterSubTab === 'availability' && (
                   <>
                 {/* Sitter Status & Availability Calendar Section */}
-                <div className="border-t border-[#F0E8E0] pt-6 mt-4 text-left w-full" data-testid="sitter-availability-panel">
+                <div className="pt-2 text-left w-full" data-testid="sitter-availability-panel">
                   <div className="mb-5 bg-[#FAF6F4] border border-[#E8DDD4] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-black text-[#4A3E3D]">
@@ -5211,15 +5211,6 @@ export function PetSittingContent() {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {sitterApprovalStatus === 'approved' && (
-                        <button
-                          type="button"
-                          onClick={handleToggleSitterAvailabilityStatus}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-[#EFE7DF] text-[#4A3E3D] border border-[#E8DDD4] cursor-pointer transition-colors"
-                        >
-                          {sitterAvailable ? 'Pause Profile' : 'Activate Profile'}
-                        </button>
-                      )}
                       <button
                         type="button"
                         onClick={() => {
