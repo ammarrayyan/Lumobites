@@ -90,6 +90,8 @@ function MessagesInboxContent() {
   const legacyParticipant =
     searchParams.get('participant') || searchParams.get('adopter') || searchParams.get('user_email') || '';
 
+  // /messages?tab=alerts is the bell's "Alerts" page; plain /messages is the chat inbox (no alerts mixed in).
+  const alertsOnly = initialTab === 'alerts';
   const [activeGroup, setActiveGroup] = useState<FilterGroup>(() =>
     initialTab === 'alerts' ? 'alerts' : 'all'
   );
@@ -410,18 +412,20 @@ function MessagesInboxContent() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-[#3C2415] tracking-tight flex items-center gap-2.5">
               <MessageSquare className="w-6 h-6 text-[#8B5E3C]" />
-              <span>Messages</span>
-              {counts.totalUnread > 0 && (
+              <span>{alertsOnly ? 'Alerts' : 'Messages'}</span>
+              {(alertsOnly ? counts.alertUnread : counts.chatUnread) > 0 && (
                 <span
                   data-testid="inbox-total-unread-badge"
                   className="bg-red-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full"
                 >
-                  {counts.totalUnread} unread
+                  {alertsOnly ? counts.alertUnread : counts.chatUnread} unread
                 </span>
               )}
             </h1>
             <p className="text-xs sm:text-sm text-[#6B5646] mt-0.5">
-              Private conversations across Sitters, Shelters, and Lost &amp; Found Pets. Emails and phone numbers stay hidden.
+              {alertsOnly
+                ? 'Updates about your bookings, reports and account.'
+                : 'Private conversations across Sitters, Shelters, and Lost &amp; Found Pets. Emails and phone numbers stay hidden.'}
             </p>
           </div>
           <Link
@@ -434,6 +438,7 @@ function MessagesInboxContent() {
         </div>
 
         {/* Grouped Filter Tabs */}
+        {!alertsOnly && (
         <div className="flex flex-wrap items-center gap-2 mb-5" role="tablist" aria-label="Message groups">
           {(
             [
@@ -441,7 +446,6 @@ function MessagesInboxContent() {
               { key: 'sitter', label: 'Sitters', badge: counts.sitterUnread },
               { key: 'adoption', label: 'Adoption', badge: counts.adoptionUnread },
               { key: 'lost', label: 'Lost Pets', badge: counts.lostUnread },
-              { key: 'alerts', label: 'Alerts', badge: counts.alertUnread },
             ] as const
           ).map((tab) => {
             const isSelected = activeGroup === tab.key;
@@ -454,7 +458,6 @@ function MessagesInboxContent() {
                 data-testid={`inbox-group-${tab.key}`}
                 onClick={() => {
                   setActiveGroup(tab.key);
-                  if (tab.key === 'alerts') setMobileShowThread(false);
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition-colors cursor-pointer border ${
                   isSelected
@@ -476,6 +479,7 @@ function MessagesInboxContent() {
             );
           })}
         </div>
+        )}
 
         {/* Alerts View */}
         {activeGroup === 'alerts' ? (
