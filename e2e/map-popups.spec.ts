@@ -227,9 +227,10 @@ test.describe('Item A: Map Popups, Grouped Sheet, and Adopt Chip Count', () => {
     });
 
     expect(navMetrics).not.toBeNull();
-    // Solid rgb(251, 248, 244) (#FBF8F4), never rgba(..., 0.78)
-    expect(navMetrics?.bg).toBe('rgb(251, 248, 244)');
+    // The nav wrapper is transparent; the floating glass bar inside it carries the look.
+    expect(navMetrics?.bg).toBe('rgba(0, 0, 0, 0)');
     expect(navMetrics?.coveredByNav).toBe(true);
+    await expect(page.getByTestId('floating-top-bar')).toBeVisible();
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_top_band_scrolled_390x844.png` });
 
     // Simulated iPhone 59px safe-area-inset-top: status strip must be solid 59px above nav
@@ -258,7 +259,7 @@ test.describe('Item A: Map Popups, Grouped Sheet, and Adopt Chip Count', () => {
       stripBg: 'rgb(251, 248, 244)',
       stripZ: '999999',
       navPaddingTop: '59px',
-      navBg: 'rgb(251, 248, 244)',
+      navBg: 'rgba(0, 0, 0, 0)',
     });
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_iphone_59px_safearea_390x844.png` });
   });

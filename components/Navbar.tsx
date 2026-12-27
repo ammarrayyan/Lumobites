@@ -444,14 +444,15 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
   return (
     <>
     <nav 
-      className="fixed top-0 left-0 right-0 z-50 border-b border-[#EEEEEE]"
+      className="fixed top-0 left-0 right-0 z-50 pointer-events-none"
       style={{ 
         paddingTop: 'var(--lumo-safe-top, env(safe-area-inset-top, 0px))',
-        backgroundColor: '#FBF8F4',
       }}
     >
-      {/* Desktop & Mobile Header Container */}
-      <div className="px-4 md:px-6 xl:px-[48px] h-[72px] flex items-center justify-between">
+      {/* Floating glass bar (the solid strip above it keeps the phone clock readable) */}
+      <div
+        data-testid="floating-top-bar"
+        className="pointer-events-auto mx-2.5 md:mx-4 mt-2 px-3 md:px-5 xl:px-[40px] h-[64px] rounded-2xl bg-[#FBF8F4]/80 backdrop-blur-xl border border-white/70 shadow-[0_6px_20px_rgba(60,36,21,0.12)] flex items-center justify-between">
         <div className="flex items-center">
           {/* Hamburger Menu Toggle */}
           <button 
@@ -854,8 +855,9 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
       {/* Mobile Menu Dropdown */}
       {isOpen && (
         <div 
-          className="xl:hidden absolute top-[72px] left-0 w-full bg-white border-b border-[#EEEEEE] shadow-lg z-50 animate-fade-in"
+          className="xl:hidden pointer-events-auto absolute left-0 w-full bg-white border-b border-[#EEEEEE] shadow-lg z-50 animate-fade-in"
           style={{
+            top: 'calc(var(--lumo-safe-top, env(safe-area-inset-top, 0px)) + 72px)',
             paddingBottom: 'env(safe-area-inset-bottom, 20px)'
           }}
         >
