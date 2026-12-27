@@ -98,7 +98,7 @@ test.describe('Shelter Sign-In Landing, /adoption Redirects, Old Deep Links & AI
     await expect(page).toHaveURL(/\/adoption\/shelter\/dashboard/);
   });
 
-  test('/adoption redirects to /?layer=adopt and legacy tabs still redirect; Adopt layer shows AI Match pill', async ({
+  test('/adoption redirects to /?layer=adopt and legacy tabs still redirect; Adopt layer has no AI Match pill', async ({
     page,
   }) => {
     await bypassTerms(page);
@@ -106,14 +106,8 @@ test.describe('Shelter Sign-In Landing, /adoption Redirects, Old Deep Links & AI
 
     await page.goto('/adoption');
     await expect(page).toHaveURL(/\/\?layer=adopt/);
-    await expect(page.getByTestId('adopt-ai-match-pill')).toBeVisible();
+    await expect(page.getByTestId('adopt-ai-match-pill')).toHaveCount(0);
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_adoption_redirect_390x844.png` });
-    await page.screenshot({ path: `${ARTIFACT_DIR}/after_adopt_ai_match_390x844.png` });
-
-    // Clicking AI Match opens extracted AdoptionLifestyleModal
-    await page.getByTestId('adopt-ai-match-pill').click();
-    await expect(page.getByTestId('adoption-lifestyle-modal')).toBeVisible();
-    await page.getByTestId('adoption-lifestyle-close').click();
 
     // Legacy ?tab=visual & ?tab=photo redirect to /?photo=adopt
     await page.goto('/adoption?tab=visual');

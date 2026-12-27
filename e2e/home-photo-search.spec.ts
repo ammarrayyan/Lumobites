@@ -378,9 +378,9 @@ test.describe('Homepage In-Page Photo Search', () => {
     await page.getByTestId('home-photo-submit-btn').click();
     await expect(page.getByRole('link', { name: /Upgrade to Membership/i })).toBeVisible();
 
-    // 4. Verify /adoption redirects to /?layer=adopt where AI Match pill is visible
+    // 4. Verify /adoption redirects to /?layer=adopt (the AI Match pill was removed)
     await page.goto('/adoption');
     await expect(page).toHaveURL(/\/\?layer=adopt/);
-    await expect(page.getByTestId('adopt-ai-match-pill')).toBeVisible();
+    await expect(page.getByTestId('adopt-ai-match-pill')).toHaveCount(0);
   });
 });
