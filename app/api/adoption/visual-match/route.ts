@@ -130,13 +130,7 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) {
       await refundAiUsage(usageLogId);
-      // Return local pets with visual similarity fallback
-      const matches = candidates.slice(0, 4).map((pet) => ({
-        pet: { ...pet, photo: pet.photo || '/placeholder-pet.png' },
-        similarityScore: 82,
-        reason: 'Similar coat color and breed characteristics'
-      }));
-      return NextResponse.json({ matches, empty: false });
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     // Perform visual feature comparison
@@ -182,12 +176,7 @@ Return a JSON object:
     if (!res.ok) {
       console.error('[AI Visual Matcher] Anthropic error:', res.status, res.statusText);
       await refundAiUsage(usageLogId);
-      const fallbackMatches = candidates.slice(0, 4).map((c) => ({
-        pet: c,
-        similarityScore: 80,
-        reason: 'Visual match candidate based on breed profile'
-      }));
-      return NextResponse.json({ matches: fallbackMatches, empty: false });
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     const data = await res.json();
@@ -207,12 +196,7 @@ Return a JSON object:
       return NextResponse.json({ matches: rankedMatches, empty: false });
     } catch {
       await refundAiUsage(usageLogId);
-      const fallbackMatches = candidates.slice(0, 4).map((c) => ({
-        pet: c,
-        similarityScore: 78,
-        reason: 'Visually similar shelter candidate'
-      }));
-      return NextResponse.json({ matches: fallbackMatches, empty: false });
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
   } catch (err) {
     console.error('[AI Visual Matcher] Error:', err);

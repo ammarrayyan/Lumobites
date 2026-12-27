@@ -81,6 +81,31 @@ export interface HomePhotoSearchModalProps {
   onOpenAdoptChat: (match: PublicAdoptVisualMatch) => void;
 }
 
+/** Downscale a photo to at most 1280px on the long side and re-encode as JPEG (keeps it well under 1 MB). */
+function shrinkPhoto(dataUrl: string, maxSide = 1280, quality = 0.82): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(dataUrl);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 export default function HomePhotoSearchModal({
   isOpen,
   initialMode = 'lost',
@@ -138,9 +163,11 @@ export default function HomePhotoSearchModal({
     }
     setErrorMsg(null);
     const reader = new FileReader();
-    reader.onloadend = () => {
+    reader.onloadend = async () => {
       if (typeof reader.result === 'string') {
-        setPhotoDataUrl(reader.result);
+        // Shrink big phone photos first so they always fit the server upload limit (about 4.5 MB).
+        const small = await shrinkPhoto(reader.result);
+        setPhotoDataUrl(small);
         setSearchDone(false);
         setLostMatches([]);
         setAdoptMatches([]);

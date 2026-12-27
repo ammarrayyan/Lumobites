@@ -154,7 +154,7 @@ JSON Format MUST be:
     if (!res.ok) {
       console.error('[AI Lifestyle Matcher] Anthropic error:', res.status, res.statusText);
       await refundAiUsage(usageLogId);
-      return NextResponse.json({ matches: formattedLocalPets.slice(0, 6).map((c: any) => ({ pet: c, score: 85, reason: 'Great match for your lifestyle preferences' })) });
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
 
     const data = await res.json();
@@ -172,7 +172,7 @@ JSON Format MUST be:
       return NextResponse.json({ matches: rankedMatches });
     } catch {
       await refundAiUsage(usageLogId);
-      return NextResponse.json({ matches: formattedLocalPets.slice(0, 6).map((c: any) => ({ pet: c, score: 80, reason: 'Matches your pet criteria' })) });
+      return NextResponse.json({ error: FRIENDLY_SCAN_UNAVAILABLE_MESSAGE }, { status: 503 });
     }
   } catch (err) {
     console.error('[AI Lifestyle Matcher] Error:', err);
