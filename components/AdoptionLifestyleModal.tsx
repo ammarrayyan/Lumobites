@@ -118,7 +118,7 @@ export default function AdoptionLifestyleModal({
               data-testid="adoption-lifestyle-prompt"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g. 2-bedroom apartment, toddler at home. Looking for a calm, low-energy dog."
+              placeholder="e.g. I live in a small apartment and want a calm cat."
               className="w-full bg-[#FAF6F0] border border-[#E8DDD4] rounded-xl p-3 text-xs text-gray-800 focus:outline-none focus:border-[#8B5E3C]"
             />
 
