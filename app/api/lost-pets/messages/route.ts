@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { sendPushNotification } from '@/lib/push';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { isAuthorizedAdmin } from '@/lib/adminAuth';
+import { sealParticipantToken } from '@/lib/inboxThreads';
 
 export const dynamic = 'force-dynamic';
 
@@ -196,11 +197,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: insertError.message }, { status: 500 });
     }
 
-    // 2. Dispatch Notifications (In-App & Push)
+    // 2. Dispatch Notifications (In-App & Push) using opaque participant token (no email in URL)
     const petLabel = pet?.pet_name ? `${pet.pet_name} (${pet.species || 'pet'})` : (pet?.species || 'Lost Pet');
     const notifTitle = `New message about ${petLabel} 🐾`;
     const snippet = message.length > 90 ? `${message.slice(0, 90)}...` : message;
-    const deepLink = `/lost-pets/${lost_pet_id}?chat=1&participant=${encodeURIComponent(sender_email)}`;
+    const pt = sealParticipantToken(receiver_email, sender_email);
+    const deepLink = `/messages?type=lost&id=${encodeURIComponent(String(lost_pet_id))}&pt=${encodeURIComponent(pt)}`;
 
     try {
       await supabaseAdmin.from('notifications').insert({

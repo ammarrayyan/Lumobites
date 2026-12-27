@@ -88,6 +88,13 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('chat') === '1') {
+        const participant = params.get('participant') || '';
+        const query = new URLSearchParams({ type: 'lost', id: String(id) });
+        if (participant) query.set('participant', participant);
+        router.replace(`/messages?${query.toString()}`);
+        return;
+      }
       if (params.get('donation') === 'success') {
         setShowDonationSuccessToast(true);
         // Clean URL parameter without refresh
@@ -96,7 +103,7 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
         window.history.replaceState({}, '', url.toString());
       }
     }
-  }, []);
+  }, [id, router]);
 
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [touchStart, setTouchStart] = useState<number | null>(null);
