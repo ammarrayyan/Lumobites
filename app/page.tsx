@@ -669,6 +669,7 @@ export default function Home() {
             <div style={{ flex: '1 1 150px' }}>
               <h4 className="font-bold mb-4" style={{ color: '#FFFFFF' }}>Support</h4>
               <ul className="space-y-3 text-sm" style={{ color: '#AAAAAA', listStyle: 'none', padding: 0, margin: 0 }}>
+                <li><Link href="/lost-pets/support" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Support Our Mission</Link></li>
                 <li><Link href="/contact" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Help Center</Link></li>
                 <li><Link href="/contact" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Contact Us</Link></li>
                 <li className="hidden"><Link href="/affiliate" style={{ color: '#AAAAAA', textDecoration: 'none' }}>Affiliate Program</Link></li>

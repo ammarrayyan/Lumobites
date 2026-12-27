@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { MapPin, MessageSquare, PawPrint, Heart, ArrowRight } from 'lucide-react';
+import { MapPin, MessageSquare, PawPrint, ArrowRight } from 'lucide-react';
 import MobileFloatingAction from '@/components/MobileFloatingAction';
 import ScrollToTopButton from '@/components/ScrollToTopButton';
 import CityBoardSection from '@/components/CityBoardSection';
@@ -85,13 +85,6 @@ function LostPetsFeedContent() {
                 <span>Browse on Map</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
-              <Link
-                href="/lost-pets/support"
-                className="bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] hover:text-[#7A5234] border border-[#E8DDD4] font-bold py-2.5 px-4 md:py-3.5 md:px-5 text-xs md:text-sm rounded-xl transition-all shadow-2xs hover:shadow-xs flex items-center gap-1.5"
-              >
-                <Heart className="w-4 h-4 fill-amber-500 text-amber-500" />
-                <span>Support Our Mission</span>
-              </Link>
             </div>
           </div>
 
@@ -108,24 +101,6 @@ function LostPetsFeedContent() {
 
           <div data-testid="lost-pets-community-panel">
             <CityBoardSection embeddedInLostPets />
-          </div>
-
-          {/* Community Support Note */}
-          <div className="mt-10 mb-6 p-4 sm:p-5 rounded-2xl bg-white border border-[#E8DDD4] flex flex-col sm:flex-row items-center justify-between gap-3.5 text-center sm:text-left shadow-xs">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
-                <Heart className="w-4 h-4 fill-amber-500 text-amber-500" />
-              </div>
-              <p className="text-xs sm:text-sm text-[#7A6B69] font-medium">
-                <strong className="text-[#4A3E3D]">🐾 Lumo Bites Pet Community</strong> &amp; free lost pet reports for all pet parents. Want to help keep it running?
-              </p>
-            </div>
-            <Link
-              href="/lost-pets/support"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#8B5E3C] hover:text-[#7A5234] hover:underline px-3.5 py-2 rounded-xl bg-[#FAF6F4] hover:bg-[#F5ECE5] border border-[#E8DDD4] transition-colors shrink-0"
-            >
-              <span>Support our mission →</span>
-            </Link>
           </div>
 
           <MobileFloatingAction bottomOffset="92px">

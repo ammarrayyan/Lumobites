@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import NotificationBell from './NotificationBell';
 import ShareButton from './ShareButton';
-import { Footprints, MessageSquare, Settings, LogOut, Sparkles, Utensils, Bell, Check, Globe, Menu, X, Building2, HelpCircle, User, MapPin, ChevronDown, Calendar, PawPrint, Crown } from 'lucide-react';
+import { Footprints, MessageSquare, Settings, LogOut, Sparkles, Utensils, Bell, Check, Globe, Menu, X, Building2, HelpCircle, User, MapPin, ChevronDown, Calendar, PawPrint, Crown, Heart } from 'lucide-react';
 import { app, getToken, getMessaging } from '@/lib/firebase';
 import { getSignedInUserEmail, getSessionAuthHeaders, clearStaleClientAuth, signOutUser } from '@/lib/authHelper';
 import { useScrollLock } from '@/lib/useScrollLock';
@@ -536,6 +536,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                         { href: '/?layer=sitter', label: 'Pet Sitters Map' },
                         { href: '/supplies', label: 'Pet Supplies' },
                         { href: '/adoption/shelter', label: 'Partner Shelter' },
+                        { href: '/lost-pets/support', label: 'Support Our Mission' },
                         { href: '/contact', label: 'Help & Support' },
                       ].map((item) => (
                         <Link
@@ -914,6 +915,16 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
             >
               <Building2 className="w-4 h-4 inline-block mr-2.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
               Partner Shelter
+            </Link>
+
+            {/* Support Our Mission (mobile) */}
+            <Link 
+              href="/lost-pets/support" 
+              className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center animate-fade-in text-decoration-none"
+              onClick={() => setIsOpen(false)}
+            >
+              <Heart className="w-4 h-4 inline-block mr-2.5 align-middle text-[#8B5E3C]" strokeWidth={2.5} />
+              Support Our Mission
             </Link>
 
             {/* Help & Support (mobile) */}

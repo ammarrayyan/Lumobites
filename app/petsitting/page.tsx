@@ -3544,7 +3544,7 @@ export function PetSittingContent() {
     <div className="min-h-screen bg-[#F7F3EE] font-sans selection:bg-[#8B5E3C] selection:text-white flex flex-col relative">
       
       <div 
-        className="flex-1 flex flex-col pt-2 md:pt-24 pb-12 w-full relative"
+        className="flex-1 flex flex-col pt-2 md:pt-24 pb-28 lg:pb-12 w-full relative"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}

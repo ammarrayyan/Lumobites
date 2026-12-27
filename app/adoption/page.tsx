@@ -689,7 +689,7 @@ function AdoptionContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F3EE] text-[#2B231D] font-sans font-inter">
+    <div className="min-h-screen bg-[#F7F3EE] text-[#2B231D] font-sans font-inter pb-28 lg:pb-12">
       {/* HERO SECTION */}
       <section className="bg-gradient-to-b from-[#FAF5EE] to-[#FDFAF7] border-b border-[#E8DDD4] px-6 py-12">
         <div className="max-w-5xl mx-auto text-center space-y-4">

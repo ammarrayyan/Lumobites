@@ -140,6 +140,16 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
 
         {/* Search, compact CTAs, Layer Pills, Map, Scan quick-link, Filters & List */}
         <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} mobileActions={actionButtons} />
+
+        <div className="pt-2 pb-2 text-center">
+          <Link
+            href="/lost-pets/support"
+            data-testid="mobile-home-support-mission-link"
+            className="text-xs font-medium text-[#6B5646] hover:text-[#8B5E3C] hover:underline no-underline"
+          >
+            Support Our Mission →
+          </Link>
+        </div>
       </div>
     </main>
   );

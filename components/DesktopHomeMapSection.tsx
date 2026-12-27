@@ -198,6 +198,16 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
             })}
           </div>
         </div>
+
+        <div className="flex justify-center pt-1">
+          <Link
+            href="/lost-pets/support"
+            data-testid="home-support-mission-link"
+            className="text-xs font-medium text-[#6B5646] hover:text-[#8B5E3C] hover:underline no-underline"
+          >
+            Support Our Mission →
+          </Link>
+        </div>
       </div>
     </section>
   );

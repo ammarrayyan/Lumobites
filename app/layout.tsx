@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
 import Script from "next/script";
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { verifyAccountSessionToken } from "@/lib/accountAuth";
 import Navbar from "@/components/Navbar";
@@ -126,7 +127,7 @@ export default async function RootLayout({
             paddingTop: 'calc(env(safe-area-inset-top, 0px) + 72px)'
           }}
         >
-          <div className="flex-grow pb-12 lg:pb-6">
+          <div className="flex-grow pb-28 lg:pb-8">
             {children}
           </div>
           <footer 
@@ -149,6 +150,9 @@ export default async function RootLayout({
               <a href="/partnerships" className="text-xs text-gray-500 hover:text-[#8B5E3C]">
                 Partnerships & Press
               </a>
+              <Link href="/lost-pets/support" className="text-xs text-gray-500 hover:text-[#8B5E3C]">
+                Support Our Mission
+              </Link>
             </div>
           </footer>
         </div>
