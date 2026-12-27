@@ -1037,26 +1037,34 @@ export default function UnifiedPetMap({
     });
   }, [rawItems, enableFilterPanel, filters, itemFilterPredicate]);
 
+  // While an AI search is active and found real matches, only those listings stay
+  // visible (and counted). With no matches, nothing is badged and the normal list shows.
+  const aiScopedItems = useMemo(() => {
+    if (aiMatchedIds.length === 0) return itemsAfterExtraFilters;
+    const matched = new Set(aiMatchedIds);
+    return itemsAfterExtraFilters.filter((i) => matched.has(i.id));
+  }, [itemsAfterExtraFilters, aiMatchedIds]);
+
   const counts = useMemo(() => {
     return {
       // "All" counts only Lost + Sitters + local shelter pets (never RescueGroups)
-      all: itemsAfterExtraFilters.filter((i) => i.source !== 'rescuegroups').length,
-      lost: itemsAfterExtraFilters.filter((i) => i.layer === 'lost').length,
-      adopt: itemsAfterExtraFilters.filter((i) => i.layer === 'adopt').length,
-      sitter: itemsAfterExtraFilters.filter((i) => i.layer === 'sitter').length,
+      all: aiScopedItems.filter((i) => i.source !== 'rescuegroups').length,
+      lost: aiScopedItems.filter((i) => i.layer === 'lost').length,
+      adopt: aiScopedItems.filter((i) => i.layer === 'adopt').length,
+      sitter: aiScopedItems.filter((i) => i.layer === 'sitter').length,
     };
-  }, [itemsAfterExtraFilters]);
+  }, [aiScopedItems]);
 
   const adoptSourceCounts = useMemo(() => {
     let local = 0;
     let rescueGroups = 0;
-    for (const item of itemsAfterExtraFilters) {
+    for (const item of aiScopedItems) {
       if (item.layer !== 'adopt') continue;
       if (item.source === 'rescuegroups') rescueGroups += 1;
       else local += 1;
     }
     return { local, rescueGroups };
-  }, [itemsAfterExtraFilters]);
+  }, [aiScopedItems]);
 
   const adoptLegendItems = useMemo(
     () => [
@@ -1079,8 +1087,8 @@ export default function UnifiedPetMap({
   const visibleItems = useMemo(() => {
     const base =
       activeLayer === 'all'
-        ? itemsAfterExtraFilters
-        : itemsAfterExtraFilters.filter((i) => i.layer === activeLayer);
+        ? aiScopedItems
+        : aiScopedItems.filter((i) => i.layer === activeLayer);
     if (aiMatchedIds.length === 0) return base;
     const rankMap = new Map(aiMatchedIds.map((id, idx) => [id, idx]));
     return [...base].sort((a, b) => {
@@ -1091,7 +1099,7 @@ export default function UnifiedPetMap({
       if (rb !== undefined) return 1;
       return 0;
     });
-  }, [itemsAfterExtraFilters, activeLayer, aiMatchedIds]);
+  }, [aiScopedItems, activeLayer, aiMatchedIds]);
 
   const petCount = counts.lost + counts.adopt;
   const sitterCount = counts.sitter;

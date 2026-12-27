@@ -115,6 +115,45 @@ export function buildSpecificMapSummary({
   return `Showing ${allParts.join(' ')}${whereSuffix}`;
 }
 
+const SITTER_INTENT = /\b(sitter|sitters|sitting|boarding|walking|walker|walkers|drop[- ]?in|overnight|daycare|care)\b/i;
+const PET_INTENT =
+  /\b(cat|cats|kitten|kittens|dog|dogs|puppy|puppies|lost|missing|found|stray|adopt|adoption|senior|tabby|siamese|lab|retriever|shepherd|terrier|beagle|bulldog|poodle)\b/i;
+
+/**
+ * Keep only AI-matched listings that really fit what the person asked for.
+ * - A pet query ("cat black", "calm senior cat to adopt") never keeps sitters.
+ * - A sitter query ("sitter for two dogs") keeps only sitters.
+ * - A cat-only or dog-only query drops pets of the other species.
+ */
+export function filterMatchedByIntent(
+  query: string,
+  matchedIds: string[],
+  items: SafeItemSummary[]
+): string[] {
+  const q = query.toLowerCase();
+  const wantsSitter = SITTER_INTENT.test(q);
+  const wantsPet = PET_INTENT.test(q);
+  const explicitPetLayer = /\b(lost|missing|found|stray|adopt|adoption)\b/.test(q);
+  const wantsCat = /\b(cat|cats|kitten|kittens|tabby|siamese|feline)\b/.test(q);
+  const wantsDog = /\b(dog|dogs|puppy|puppies|lab|retriever|shepherd|terrier|beagle|hound|bulldog|poodle)\b/.test(q);
+  const byId = new Map(items.map((i) => [i.id, i]));
+
+  return matchedIds.filter((id) => {
+    const item = byId.get(id);
+    if (!item) return false;
+    if (item.layer === 'sitter') {
+      return wantsSitter || !wantsPet;
+    }
+    if (wantsSitter && !explicitPetLayer) return false;
+    const species = String(item.species || item.petType || '').toLowerCase();
+    if (species) {
+      if (wantsCat && !wantsDog && species.includes('dog')) return false;
+      if (wantsDog && !wantsCat && species.includes('cat')) return false;
+    }
+    return true;
+  });
+}
+
 export function heuristicParseMapQuery(
   query: string,
   currentLocation?: string | null
@@ -370,9 +409,13 @@ Return ONLY valid JSON with these exact keys:
         typeof parsed.locationQuery === 'string' && parsed.locationQuery.trim()
           ? parsed.locationQuery.trim().slice(0, 60)
           : fallback.locationQuery;
-      const matchedIds = Array.isArray(parsed.matchedIds)
-        ? parsed.matchedIds.map(String).filter((id: string) => validIds.has(id)).slice(0, 10)
-        : [];
+      const matchedIds = filterMatchedByIntent(
+        rawQuery,
+        Array.isArray(parsed.matchedIds)
+          ? parsed.matchedIds.map(String).filter((id: string) => validIds.has(id))
+          : [],
+        safeItems
+      ).slice(0, 10);
       const filterPatch: Partial<UnifiedMapFiltersState> =
         parsed.filterPatch && typeof parsed.filterPatch === 'object'
           ? parsed.filterPatch
