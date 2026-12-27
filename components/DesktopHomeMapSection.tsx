@@ -124,16 +124,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
                 <span>{isKnownSitter ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
               </Link>
 
-              {isSignedIn ? (
-                <Link
-                  href="/account"
-                  data-testid="desktop-home-join-free-btn"
-                  className="h-11 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] hover:border-[#8B5E3C] font-bold text-sm px-5 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-all inline-flex items-center gap-2 no-underline"
-                >
-                  <UserPlus className="w-4 h-4 text-[#8B5E3C]" />
-                  <span>My Account</span>
-                </Link>
-              ) : (
+              {!isSignedIn && (
                 <button
                   type="button"
                   data-testid="desktop-home-join-free-btn"

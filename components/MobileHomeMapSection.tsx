@@ -76,26 +76,17 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
         <span>Report Lost/Found</span>
       </Link>
 
-      <div className="grid grid-cols-2 gap-2 w-full">
-        <Link
-          href="/petsitting?tab=sitter"
-          data-testid="mobile-home-become-sitter-btn"
-          className="w-full h-9 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] font-bold text-xs sm:text-sm px-3 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-colors inline-flex items-center justify-center gap-1.5 no-underline"
-        >
-          <PawPrint className="w-3.5 h-3.5 text-[#C4622A] shrink-0" />
-          <span className="truncate">{isKnownSitter ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
-        </Link>
-
-        {isSignedIn ? (
+      {!isSignedIn && (
+        <div className="grid grid-cols-2 gap-2 w-full">
           <Link
-            href="/account"
-            data-testid="mobile-home-join-free-btn"
+            href="/petsitting?tab=sitter"
+            data-testid="mobile-home-become-sitter-btn"
             className="w-full h-9 bg-white hover:bg-[#FAF3EC] text-[#3C2415] border border-[#DFC9B4] font-bold text-xs sm:text-sm px-3 rounded-full shadow-[0_2px_8px_-2px_rgba(60,36,21,0.06)] transition-colors inline-flex items-center justify-center gap-1.5 no-underline"
           >
-            <UserPlus className="w-3.5 h-3.5 text-[#8B5E3C] shrink-0" />
-            <span className="truncate">My Account</span>
+            <PawPrint className="w-3.5 h-3.5 text-[#C4622A] shrink-0" />
+            <span className="truncate">{isKnownSitter ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
           </Link>
-        ) : (
+
           <button
             type="button"
             data-testid="mobile-home-join-free-btn"
@@ -105,8 +96,8 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
             <UserPlus className="w-3.5 h-3.5 text-[#8B5E3C] shrink-0" />
             <span className="truncate">Join Free</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 
