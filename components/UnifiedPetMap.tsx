@@ -1469,7 +1469,7 @@ export default function UnifiedPetMap({
           className={`${isMobileLayout ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'} rounded-full font-bold flex items-center gap-1 transition-all cursor-pointer border border-[#DFC9B4] bg-[#FFF4EC] text-[#C4622A] hover:bg-[#FCE8D8] shrink-0`}
         >
           <Sparkles className="w-3 h-3" aria-hidden="true" />
-          <span>AI Match</span>
+          <span>Find my match</span>
         </button>
       )}
     </div>
