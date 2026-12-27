@@ -758,77 +758,80 @@ export function PetSittingContent() {
     } catch {}
 
     const initializeSession = async () => {
-      let email = getSignedInUserEmail();
-      if (!email) {
-        // Yield briefly in case another component is setting localStorage
-        await new Promise(resolve => setTimeout(resolve, 50));
-        email = getSignedInUserEmail();
-      }
+      try {
+        const sessionRes = await fetch('/api/account/session', {
+          headers: getSessionAuthHeaders(),
+          cache: 'no-store',
+        });
+        const sessionData = sessionRes.ok ? await sessionRes.json() : null;
+        const email = sessionData?.signedIn && sessionData?.email
+          ? String(sessionData.email).trim().toLowerCase()
+          : '';
 
-      if (email && email !== 'undefined' && email.trim() !== '') {
-        setReqEmail(email);
-        fetchSitters(email);
-        loadOwnerProfile(email);
+        if (email) {
+          setReqEmail(email);
+          fetchSitters(email);
+          loadOwnerProfile(email);
 
-        // Owner session validation check
-        fetch('/api/stripe/status', {
-          method: 'POST',
-          headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ email })
-        })
-        .then(res => res.json())
-        .then(data => {
-          if (data && data.session_invalidated_at) {
-            const sessionStarted = localStorage.getItem('lumo_session_started_at');
-            if (sessionStarted) {
-              const startedDate = new Date(sessionStarted);
-              const invalidatedDate = new Date(data.session_invalidated_at);
-              if (invalidatedDate > startedDate) {
-                localStorage.clear();
-                alert("You have been signed out of all devices for security.");
-                window.location.href = "/";
+          // Owner session validation check
+          fetch('/api/stripe/status', {
+            method: 'POST',
+            headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ email })
+          })
+          .then(res => res.json())
+          .then(data => {
+            if (data && data.session_invalidated_at) {
+              const sessionStarted = localStorage.getItem('lumo_session_started_at');
+              if (sessionStarted) {
+                const startedDate = new Date(sessionStarted);
+                const invalidatedDate = new Date(data.session_invalidated_at);
+                if (invalidatedDate > startedDate) {
+                  localStorage.clear();
+                  alert("You have been signed out of all devices for security.");
+                  window.location.href = "/";
+                }
               }
             }
-          }
-        })
-        .catch(err => console.error('[Page Owner Check] error:', err));
-
-        // Logged in user session active.
-        const sitterKeyEmail = localStorage.getItem('lumo_sitter_email');
-        setSitterEmail(sitterKeyEmail || email);
-        setSitterAuthMode('form');
-
-        // Always check profile status
-        fetch(`/api/petsitting/profile?email=${encodeURIComponent(sitterKeyEmail || email)}&t=${Date.now()}`, {
-          headers: getSessionAuthHeaders(),
-        })
-          .then(res => res.json())
-          .then(profileData => {
-            if (profileData && profileData.id) {
-              localStorage.setItem('lumo_sitter_id', String(profileData.id));
-              localStorage.setItem('lumo_sitter_email', (sitterKeyEmail || email).toLowerCase().trim());
-              loadSitterProfile(email);
-              // Any existing sitter opens ONE unified sitter dashboard by default
-              setProfilePreviewMode(true);
-            } else {
-              // No profile found — member has never applied
-              localStorage.removeItem('lumo_sitter_id');
-              setProfilePreviewMode(false);
-              setSitterApprovalStatus('none');
-            }
           })
-          .catch(err => {
-            console.error('Failed to auto-load sitter profile:', err);
+          .catch(err => console.error('[Page Owner Check] error:', err));
+
+          // Logged in user session active: rely strictly on server session isSitter & sitterId.
+          setSitterEmail(email);
+          setSitterAuthMode('form');
+
+          if (sessionData?.isSitter && sessionData?.sitterId) {
+            const verifiedSitterId = String(sessionData.sitterId);
+            localStorage.setItem('lumo_sitter_id', verifiedSitterId);
+            localStorage.setItem('lumo_sitter_email', email);
+            setSitterId(verifiedSitterId);
+            loadSitterProfile(email);
+            // Any existing sitter opens ONE unified sitter dashboard by default
+            setProfilePreviewMode(true);
+          } else {
+            localStorage.removeItem('lumo_sitter_id');
+            localStorage.removeItem('lumo_sitter_email');
+            setSitterId('');
             setProfilePreviewMode(false);
-          });
-      } else {
-        setReqEmail('');
-        setIsOwnerPro(false);
-        setSitterAuthMode('email');
-        setSitterEmail('');
-        localStorage.removeItem('lumo_sitter_id');
-        setProfilePreviewMode(false);
+            setSitterApprovalStatus('none');
+          }
+          return;
+        }
+      } catch (err) {
+        console.error('[Petsitting Session Check] error:', err);
       }
+
+      // Signed out (ignore any stale localStorage sitter flags/emails)
+      setReqEmail('');
+      setIsOwnerPro(false);
+      setSitterAuthMode('email');
+      setSitterEmail('');
+      setSitterId('');
+      localStorage.removeItem('lumo_sitter_id');
+      localStorage.removeItem('lumo_sitter_email');
+      localStorage.removeItem('lumo_known_sitter');
+      setProfilePreviewMode(false);
+      setSitterApprovalStatus('none');
     };
 
     initializeSession();
@@ -938,11 +941,10 @@ export function PetSittingContent() {
       setActiveTab('become');
       if (section === 'requests' || section === 'sitter-requests') {
         setSitterSubTab('requests');
-        setProfilePreviewMode(true);
       } else if (section === 'availability') {
         setSitterSubTab('availability');
-        setProfilePreviewMode(true);
-      } else if (section === 'sitter-dashboard') {
+      }
+      if (sitterAuthMode === 'form' && sitterId && (section === 'requests' || section === 'sitter-requests' || section === 'availability' || section === 'sitter-dashboard')) {
         setProfilePreviewMode(true);
       }
     } else if (tabParam === 'owner' || section === 'history' || section === 'owner-dashboard' || section === 'owner-bookings') {
@@ -4889,7 +4891,7 @@ export function PetSittingContent() {
                 &larr; Back to Find a Sitter
               </button>
             </div>
-            {profilePreviewMode ? (
+            {profilePreviewMode && sitterAuthMode === 'form' && Boolean(sitterId) ? (
               <div className="animate-fade-in text-center" data-testid="sitter-unified-dashboard">
                 {/* Unified Sitter Dashboard Status & Quick Toggle Header */}
                 <div
@@ -5734,21 +5736,32 @@ export function PetSittingContent() {
                 </div>
 
             {sitterAuthMode === 'email' && (
-              <div className="text-center space-y-6 animate-fade-in bg-white p-8 rounded-2xl border border-[#E8DDD4] shadow-sm max-w-md mx-auto">
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[#FAF6F4] mb-2">
+              <div data-testid="sitter-signedout-screen" className="text-center space-y-5 animate-fade-in bg-white p-8 rounded-2xl border border-[#E8DDD4] shadow-sm max-w-md mx-auto">
+                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[#FAF6F4] mb-1">
                   <Lock className="w-8 h-8 text-[#8B5E3C]" />
                 </div>
-                <h3 className="text-xl font-black text-[#4A3E3D]">Sign In Required</h3>
-                <p className="text-[#8B7E7D] text-sm leading-relaxed">
-                  You must be signed in to your free member account to apply or manage your pet sitter profile.
+                <h3 className="text-xl font-black text-[#4A3E3D]">Sign in to Become a Sitter</h3>
+                <p className="text-[#6B5E5D] text-sm leading-relaxed">
+                  Sign in to your free member account to apply as an ID-checked pet sitter or manage your sitter profile.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
-                  className="w-full bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-sm"
-                >
-                  <Key className="w-4 h-4" /> Sign In to Continue
-                </button>
+                <div className="flex flex-col gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    data-testid="sitter-signedout-signin-btn"
+                    onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
+                    className="w-full bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-sm"
+                  >
+                    <Key className="w-4 h-4" /> Sign In
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sitter-signedout-become-btn"
+                    onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
+                    className="w-full bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold py-3 px-6 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
+                  >
+                    Become a Sitter
+                  </button>
+                </div>
               </div>
             )}
 

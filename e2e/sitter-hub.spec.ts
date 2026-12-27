@@ -178,4 +178,49 @@ test.describe('Commit 2: Unified Sitter Hub', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('Signed-out visitor and signed-in non-sitter never see Pending Review / New Sitter / $0 placeholders', async ({
+    page,
+  }) => {
+    await bypassTerms(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    let signedIn = false;
+    await page.route('**/api/account/session**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          signedIn
+            ? { signedIn: true, email: TEST_USER_EMAIL, isSitter: false, sitterId: null }
+            : { signedIn: false, email: null, isSitter: false, sitterId: null },
+        ),
+      });
+    });
+
+    // Poison localStorage with stale sitter flags and visit ?tab=sitter&section=sitter-dashboard
+    await page.addInitScript(() => {
+      localStorage.setItem('lumo_known_sitter', 'true');
+      localStorage.setItem('lumo_sitter_id', 'stale-sitter-999');
+      localStorage.setItem('lumo_sitter_email', 'stale@example.com');
+    });
+
+    await page.goto('/petsitting?tab=sitter&section=sitter-dashboard');
+    await expect(page.getByTestId('sitter-signedout-screen')).toBeVisible();
+    await expect(page.getByTestId('sitter-signedout-signin-btn')).toBeVisible();
+    await expect(page.getByTestId('sitter-signedout-become-btn')).toBeVisible();
+    await expect(page.getByTestId('sitter-unified-dashboard')).toHaveCount(0);
+    await expect(page.getByText('Pending Review')).toHaveCount(0);
+    await expect(page.getByText('$0/night')).toHaveCount(0);
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_sitter_signedout_390x844.png` });
+
+    // Signed-in non-sitter sees Become a Sitter form, never Sitter Dashboard placeholders
+    signedIn = true;
+    await injectAuthSession(page, TEST_USER_EMAIL);
+    await page.goto('/petsitting?tab=sitter&section=sitter-dashboard');
+    await expect(page.getByRole('heading', { name: 'Join as a Pet Sitter' })).toBeVisible();
+    await expect(page.getByTestId('sitter-unified-dashboard')).toHaveCount(0);
+    await expect(page.getByText('Pending Review')).toHaveCount(0);
+    await expect(page.getByText('$0/night')).toHaveCount(0);
+  });
 });
