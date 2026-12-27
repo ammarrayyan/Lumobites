@@ -3657,7 +3657,29 @@ export function PetSittingContent() {
               </div>
             )}
 
-            <div className={ownerSubTab === 'search' ? 'block animate-fade-in' : 'hidden'}>
+            {ownerSubTab === 'search' && (
+              <div
+                data-testid="petsitting-search-moved-card"
+                className="bg-white p-6 rounded-2xl shadow-sm border border-[#DFD3C7] text-center max-w-lg mx-auto animate-fade-in"
+              >
+                <MapPin className="w-8 h-8 text-[#2563EB] mx-auto mb-2" />
+                <h2 className="text-lg font-black text-[#2B231D] mb-1">Find sitters on the map</h2>
+                <p className="text-sm text-[#6B5646] mb-4">
+                  Search by place, distance, service, price, rating, dates, pets and time of day, or just ask AI.
+                </p>
+                <Link
+                  href="/?layer=sitter"
+                  data-testid="petsitting-search-on-map-btn"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold bg-[#C17D3C] hover:bg-[#B06D2B] text-white no-underline"
+                >
+                  <span>Open the map</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            )}
+
+            {/* The old in-page sitter search is hidden: all sitter search now happens on the home map. */}
+            <div className="hidden" aria-hidden="true">
               {/* Search Bar */}
               <div className="bg-white p-4 rounded-2xl shadow-sm border border-[#DFD3C7] mb-1 flex flex-col gap-4 relative">
               {/* Row 1: Location & Search Radius */}

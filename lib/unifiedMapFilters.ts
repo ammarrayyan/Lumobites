@@ -17,6 +17,8 @@ export interface UnifiedMapFiltersState {
   sitterService: string; // 'all' or service name
   sitterMaxPrice: number | null; // null = any
   sitterMinRating: number | null; // null = any
+  sitterPetType: 'all' | 'dog' | 'cat';
+  sitterTimeSlot: 'all' | 'morning' | 'afternoon' | 'evening';
   sitterStartDate: string; // YYYY-MM-DD or ''
   sitterEndDate: string; // YYYY-MM-DD or ''
 }
@@ -35,6 +37,8 @@ export const INITIAL_UNIFIED_MAP_FILTERS: UnifiedMapFiltersState = {
   sitterService: 'all',
   sitterMaxPrice: null,
   sitterMinRating: null,
+  sitterPetType: 'all',
+  sitterTimeSlot: 'all',
   sitterStartDate: '',
   sitterEndDate: '',
 };
@@ -176,6 +180,19 @@ export function filterUnifiedMapItem(
     }
     if (filters.sitterMinRating !== null) {
       if (item.avgRating === null || item.avgRating === undefined || item.avgRating < filters.sitterMinRating) {
+        return false;
+      }
+    }
+    if (filters.sitterPetType !== 'all') {
+      // Sitters take dogs, cats or both. Unknown/empty = don't hide.
+      const types = (item.petTypes || []).map((t) => String(t).toLowerCase());
+      if (types.length > 0 && !types.includes('both') && !types.some((t) => t.startsWith(filters.sitterPetType))) {
+        return false;
+      }
+    }
+    if (filters.sitterTimeSlot !== 'all') {
+      const times = (item.availableTimes || []).map((t) => String(t).toLowerCase());
+      if (times.length > 0 && !times.some((t) => t.startsWith(filters.sitterTimeSlot))) {
         return false;
       }
     }

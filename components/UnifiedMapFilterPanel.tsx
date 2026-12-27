@@ -248,6 +248,31 @@ export default function UnifiedMapFilterPanel({
             <option value="4.5">4.5+ stars</option>
           </select>
 
+          <select
+            aria-label="Sitter pet type filter"
+            data-testid="filter-sitter-pet-type"
+            value={filters.sitterPetType}
+            onChange={(e) => onChange({ sitterPetType: e.target.value as 'all' | 'dog' | 'cat' })}
+            className={selectClass}
+          >
+            <option value="all">All Pets</option>
+            <option value="dog">Dogs</option>
+            <option value="cat">Cats</option>
+          </select>
+
+          <select
+            aria-label="Sitter time slot filter"
+            data-testid="filter-sitter-time-slot"
+            value={filters.sitterTimeSlot}
+            onChange={(e) => onChange({ sitterTimeSlot: e.target.value as 'all' | 'morning' | 'afternoon' | 'evening' })}
+            className={selectClass}
+          >
+            <option value="all">Any Time</option>
+            <option value="morning">Morning</option>
+            <option value="afternoon">Afternoon</option>
+            <option value="evening">Evening</option>
+          </select>
+
           <div className="flex items-center gap-1.5">
             <input
               type="date"
