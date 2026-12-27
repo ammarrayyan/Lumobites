@@ -1336,14 +1336,11 @@ export default function UnifiedPetMap({
       ).map((tab) => {
         const isSelected = activeLayer === tab.key;
         const isAdoptChipLoading = tab.key === 'adopt' && isLoadingRg;
-        const hideUnloadedZeroAdoptCount =
-          tab.key === 'adopt' && !isSelected && !isAdoptChipLoading && tab.count === 0;
         const isEmpty =
           hasSearched &&
           tab.key !== 'all' &&
           tab.count === 0 &&
-          !isAdoptChipLoading &&
-          !hideUnloadedZeroAdoptCount;
+          !isAdoptChipLoading;
         return (
           <button
             key={tab.key}
@@ -1409,7 +1406,7 @@ export default function UnifiedPetMap({
           >
             {tab.dot && <span className={`w-2 h-2 rounded-full ${tab.dot}`} />}
             <span>{tab.label}</span>
-            {hasSearched && !hideUnloadedZeroAdoptCount && (
+            {hasSearched && (
               <span
                 data-testid={isAdoptChipLoading ? 'adopt-count-loading' : undefined}
                 className={`text-[11px] inline-flex items-center gap-0.5 ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}
@@ -1694,6 +1691,7 @@ export default function UnifiedPetMap({
           onSelectItem={setSelectedItem}
           onActionItem={handleUnifiedActionItem}
           compactMobile={isMobileLayout}
+          staggerOverlappingCoords={false}
           onGoogleGeocodeReady={(fn) => {
             googleGeocodeRef.current = fn;
           }}

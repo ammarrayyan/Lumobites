@@ -1104,7 +1104,7 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await expect(page.getByTestId('unified-map-layer-all')).toContainText('(2)');
     await expect(page.getByTestId('unified-map-layer-lost')).toContainText('(1)');
     await expect(page.getByTestId('unified-map-layer-sitter')).toContainText('(1)');
-    await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(0)');
+    await expect(page.getByTestId('unified-map-layer-adopt')).toContainText('(0)');
     await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
     await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
     await expect(page.getByTestId('unified-map-card-rg-cycle-1')).toHaveCount(0);
@@ -1127,7 +1127,7 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.getByTestId('unified-map-layer-all').click();
     await expect(page.getByTestId('unified-map-layer-all')).toContainText('(2)');
     await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(3)');
-    await expect(page.getByTestId('unified-map-layer-adopt')).not.toContainText('(0)');
+    await expect(page.getByTestId('unified-map-layer-adopt')).toContainText('(0)');
     await expect(page.getByTestId('unified-map-card-lost-1')).toBeVisible();
     await expect(page.getByTestId('unified-map-card-sitter-1')).toBeVisible();
     await expect(page.getByTestId('unified-map-card-rg-cycle-1')).toHaveCount(0);

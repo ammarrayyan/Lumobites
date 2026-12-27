@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { APIProvider, ColorScheme, Map, Marker, InfoWindow, useMap } from '@vis.gl/react-google-maps';
-import { formatDistanceToNow } from 'date-fns';
-import { MapPin, Building2, ShieldCheck, ExternalLink, ArrowRight } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { APIProvider, ColorScheme, Map, Marker, useMap } from '@vis.gl/react-google-maps';
+import { ExternalLink, ArrowRight, X, PawPrint } from 'lucide-react';
 import {
   HALF_MILE_METERS,
   PRIVACY_MAX_ZOOM,
@@ -290,6 +289,43 @@ function formatUpdatedAgo(ts: string | null): string {
   }
 }
 
+export function getPopupDetailHref(item: UnifiedMapListing): string {
+  if (item.layer === 'lost') return `/lost-pets/${encodeURIComponent(item.id)}`;
+  if (item.layer === 'sitter') return `/petsitting/${encodeURIComponent(item.id)}`;
+  return item.href || `/adoption?pet=${encodeURIComponent(item.id)}`;
+}
+
+function getPopupBadgeInfo(item: UnifiedMapListing): { label: string; className: string } {
+  if (item.layer === 'lost') {
+    if (item.status === 'resolved') return { label: 'RESOLVED', className: 'bg-[#10B981]' };
+    if (item.petType === 'found') return { label: 'FOUND', className: 'bg-[#DC2626]' };
+    return { label: 'LOST PET', className: 'bg-[#DC2626]' };
+  }
+  if (item.layer === 'adopt') {
+    return {
+      label: 'ADOPT',
+      className: item.source === 'rescuegroups' ? 'bg-[#0D9488]' : 'bg-[#16A34A]',
+    };
+  }
+  return { label: 'SITTER', className: 'bg-[#2563EB]' };
+}
+
+function getPopupShortLine(item: UnifiedMapListing): string {
+  const cityPart = item.city || '';
+  if (item.layer === 'lost') {
+    const prefix = item.petType === 'found' ? 'Found' : 'Lost';
+    const species = (item.species || 'pet').toLowerCase();
+    return cityPart ? `${prefix} ${species} · ${cityPart}` : `${prefix} ${species}`;
+  }
+  if (item.layer === 'adopt') {
+    const species = item.species ? item.species.charAt(0).toUpperCase() + item.species.slice(1).toLowerCase() : 'Pet';
+    const parts = [species, item.age, item.shelterName || cityPart].filter(Boolean);
+    return parts.join(' · ');
+  }
+  const parts = [item.isIdChecked ? 'ID-checked sitter' : 'Pet sitter', cityPart].filter(Boolean);
+  return parts.join(' · ');
+}
+
 export default function UnifiedPetMapCanvas({
   items,
   searchCoords,
@@ -298,7 +334,6 @@ export default function UnifiedPetMapCanvas({
   highlightedId,
   matchedIds = [],
   onSelectItem,
-  onActionItem,
   onGoogleGeocodeReady,
   compactMobile = false,
   privacyMode = 'public',
@@ -310,12 +345,14 @@ export default function UnifiedPetMapCanvas({
   fallbackRadialSearchCoords = false,
   legendItems,
 }: UnifiedPetMapCanvasProps) {
+  const router = useRouter();
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
   const [geocodedState, setGeocodedState] = useState<{
     source: UnifiedMapListing[];
     resolved: UnifiedMapListing[];
   } | null>(null);
   const [mapZoom, setMapZoom] = useState<number>(searchCoords ? 10 : 8);
+  const [clickedSpot, setClickedSpot] = useState<MapSpotGroup | null>(null);
 
   useEffect(() => {
     if (!geocodeMissingCities) {
@@ -360,9 +397,37 @@ export default function UnifiedPetMapCanvas({
   );
 
   const activeSpot = useMemo(() => {
+    if (clickedSpot && resolvedSelectedItem && clickedSpot.items.some((i) => i.id === resolvedSelectedItem.id)) {
+      return clickedSpot;
+    }
     if (!resolvedSelectedItem) return null;
     return spots.find((s) => s.items.some((i) => i.id === resolvedSelectedItem.id)) ?? null;
-  }, [spots, resolvedSelectedItem]);
+  }, [clickedSpot, spots, resolvedSelectedItem]);
+
+  const handleSelectSpot = (spot: MapSpotGroup) => {
+    const primary = spot.items[0];
+    if (!primary) return;
+    if (spot.items.length > 1) {
+      setClickedSpot(spot);
+    } else {
+      setClickedSpot(null);
+    }
+    onSelectItem(primary);
+  };
+
+  const handleClosePopup = () => {
+    setClickedSpot(null);
+    onSelectItem(null);
+  };
+
+  const openDetail = (item: UnifiedMapListing) => {
+    const href = getPopupDetailHref(item);
+    if (item.externalHref) {
+      window.open(href, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    router.push(href);
+  };
 
   const circlesEnabled = showPrivacyCircles ?? privacyMode === 'public';
 
@@ -453,7 +518,7 @@ export default function UnifiedPetMapCanvas({
                     ? `${spotCount} ${primaryItem.layer === 'sitter' ? 'sitters' : 'pets'} at this location`
                     : primaryItem.title
                 }
-                onClick={() => onSelectItem(primaryItem)}
+                onClick={() => handleSelectSpot(spot)}
                 zIndex={isSelected ? 500 : spotCount > 1 ? 30 : 10}
                 icon={{
                   url: getMarkerSvgUrl(primaryItem, isSelected, privacyMode, spotCount),
@@ -473,226 +538,212 @@ export default function UnifiedPetMapCanvas({
             );
           })}
 
-          {resolvedSelectedItem && resolvedSelectedItem.lat !== null && resolvedSelectedItem.lng !== null && (
-            <InfoWindow
-              position={{
-                lat: activeSpot?.lat ?? resolvedSelectedItem.lat,
-                lng: activeSpot?.lng ?? resolvedSelectedItem.lng,
-              }}
-              onCloseClick={() => onSelectItem(null)}
-            >
-              <div className="max-w-[245px] p-1 text-left font-sans" data-testid="unified-map-infowindow">
-                {activeSpot && activeSpot.items.length > 1 && (
-                  <div
-                    className="mb-2 pb-2 border-b border-[#E8DDD4]"
-                    data-testid="unified-map-spot-switcher"
-                  >
-                    <div className="flex items-center justify-between gap-1.5 mb-1.5">
-                      <span
-                        className="text-[11px] font-extrabold text-[#3C2415]"
-                        data-testid="unified-map-spot-count"
-                      >
-                        {activeSpot.items.length}{' '}
-                        {resolvedSelectedItem.layer === 'sitter' ? 'sitters' : 'pets'} near here
-                      </span>
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label="Previous listing at this location"
-                          data-testid="unified-map-spot-prev"
-                          onClick={() => {
-                            const idx = activeSpot.items.findIndex(
-                              (i) => i.id === resolvedSelectedItem.id
-                            );
-                            const prev =
-                              activeSpot.items[
-                                (idx - 1 + activeSpot.items.length) % activeSpot.items.length
-                              ];
-                            onSelectItem(prev);
-                          }}
-                          className="w-5 h-5 rounded-full border border-[#DFC9B4] bg-[#FDFAF7] hover:bg-[#FAF3EC] text-[#3C2415] font-bold text-xs inline-flex items-center justify-center cursor-pointer"
-                        >
-                          ‹
-                        </button>
-                        <span className="text-[10px] font-bold text-[#6B5646] tabular-nums">
-                          {activeSpot.items.findIndex((i) => i.id === resolvedSelectedItem.id) + 1}/
-                          {activeSpot.items.length}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="Next listing at this location"
-                          data-testid="unified-map-spot-next"
-                          onClick={() => {
-                            const idx = activeSpot.items.findIndex(
-                              (i) => i.id === resolvedSelectedItem.id
-                            );
-                            const next = activeSpot.items[(idx + 1) % activeSpot.items.length];
-                            onSelectItem(next);
-                          }}
-                          className="w-5 h-5 rounded-full border border-[#DFC9B4] bg-[#FDFAF7] hover:bg-[#FAF3EC] text-[#3C2415] font-bold text-xs inline-flex items-center justify-center cursor-pointer"
-                        >
-                          ›
-                        </button>
-                      </div>
-                    </div>
-                    <div
-                      className="max-h-[112px] overflow-y-auto space-y-1 pr-0.5"
-                      data-testid="unified-map-spot-list"
-                    >
-                      {activeSpot.items.map((entry) => {
-                        const isCurrent = entry.id === resolvedSelectedItem.id;
-                        return (
-                          <button
-                            key={entry.id}
-                            type="button"
-                            data-testid={`unified-map-spot-item-${entry.id}`}
-                            onClick={() => onSelectItem(entry)}
-                            className={`w-full text-left px-2 py-1 rounded-lg text-[11px] flex items-center justify-between gap-1.5 transition-colors cursor-pointer border ${
-                              isCurrent
-                                ? 'bg-[#3C2415] text-white border-[#3C2415] font-bold'
-                                : 'bg-[#FDFAF7] hover:bg-[#FAF3EC] text-[#3C2415] border-[#E8DDD4] font-semibold'
-                            }`}
-                          >
-                            <span className="truncate">{entry.title}</span>
-                            {entry.species && (
-                              <span
-                                className={`text-[9px] uppercase shrink-0 ${
-                                  isCurrent ? 'text-white/80' : 'text-[#6B5646]'
-                                }`}
-                              >
-                                {entry.species}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-                {resolvedSelectedItem.photo && (
-                  <img
-                    src={resolvedSelectedItem.photo}
-                    alt={resolvedSelectedItem.title}
-                    className="w-full h-24 object-cover rounded-lg mb-2 border border-gray-200"
-                  />
-                )}
-                <div className="flex items-center justify-between gap-1.5 mb-1">
-                  <span
-                    className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full text-white ${
-                      resolvedSelectedItem.badgeClassName
-                        ? resolvedSelectedItem.badgeClassName
-                        : resolvedSelectedItem.layer === 'lost'
-                        ? resolvedSelectedItem.status === 'resolved'
-                          ? 'bg-[#10B981]'
-                          : 'bg-[#DC2626]'
-                        : resolvedSelectedItem.layer === 'adopt'
-                        ? resolvedSelectedItem.source === 'rescuegroups'
-                          ? 'bg-[#0D9488]'
-                          : 'bg-[#16A34A]'
-                        : 'bg-blue-600'
-                    }`}
-                  >
-                    {resolvedSelectedItem.badgeText ??
-                      (resolvedSelectedItem.layer === 'lost'
-                        ? resolvedSelectedItem.status === 'resolved'
-                          ? 'Resolved'
-                          : resolvedSelectedItem.petType === 'found'
-                          ? 'Found Pet'
-                          : 'Lost Pet'
-                        : resolvedSelectedItem.layer === 'adopt'
-                        ? 'Adoptable'
-                        : 'ID-checked Sitter')}
-                  </span>
-                  {resolvedSelectedItem.distance !== null && (
-                    <span className="text-[10px] font-bold text-[#6E6158]">
-                      ~{resolvedSelectedItem.distance.toFixed(1)} mi
-                    </span>
-                  )}
-                </div>
-
-                <h4 className="font-extrabold text-sm text-[#191919] truncate">{resolvedSelectedItem.title}</h4>
-                {resolvedSelectedItem.subtitle && (
-                  <p className="text-[11px] text-[#6E6158] truncate">{resolvedSelectedItem.subtitle}</p>
-                )}
-                {resolvedSelectedItem.city && (
-                  <p className="text-[11px] text-[#5B4F45] flex items-center gap-1 mt-0.5 truncate">
-                    <MapPin className="w-3 h-3 text-[#8B5E3C] shrink-0" />
-                    <span>{resolvedSelectedItem.city}</span>
-                  </p>
-                )}
-
-                {privacyMode === 'public' &&
-                  (resolvedSelectedItem.layer === 'sitter' || resolvedSelectedItem.layer === 'lost') && (
-                    <p className="text-[10px] text-[#7A6B5E] mt-0.5">
-                      Approximate area (~0.5 mi radius shown)
-                    </p>
-                  )}
-
-                {resolvedSelectedItem.layer === 'adopt' && (
-                  <div className="mt-1 space-y-0.5 text-[10px] text-[#5B4F45]">
-                    {resolvedSelectedItem.shelterName && (
-                      <p className="font-bold text-[#8B5E3C] flex items-center gap-1 truncate">
-                        <Building2 className="w-3 h-3 shrink-0" /> {resolvedSelectedItem.shelterName}
-                      </p>
-                    )}
-                    {resolvedSelectedItem.source === 'rescuegroups' && (
-                      <p className="text-[10px] font-semibold text-amber-800">
-                        via RescueGroups Partner
-                      </p>
-                    )}
-                    <p className="text-[#7A6B5E]">{formatUpdatedAgo(resolvedSelectedItem.updatedAt)}</p>
-                    {resolvedSelectedItem.trackerImageUrl && (
-                      <img src={resolvedSelectedItem.trackerImageUrl} width={0} height={0} alt="" aria-hidden="true" className="hidden" />
-                    )}
-                  </div>
-                )}
-
-                {resolvedSelectedItem.layer === 'sitter' && resolvedSelectedItem.isIdChecked && (
-                  <p className="text-[10px] font-bold text-emerald-700 flex items-center gap-1 mt-1">
-                    <ShieldCheck className="w-3 h-3 shrink-0" /> ID-checked
-                  </p>
-                )}
-
-                {resolvedSelectedItem.actionLabel && (
-                  <div className="mt-2.5">
-                    {onActionItem ? (
-                      <button
-                        type="button"
-                        onClick={() => onActionItem(resolvedSelectedItem)}
-                        data-testid="unified-map-infowindow-cta"
-                        className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg border-none cursor-pointer transition-colors"
-                      >
-                        <span>{resolvedSelectedItem.actionLabel}</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    ) : resolvedSelectedItem.externalHref ? (
-                      <a
-                        href={resolvedSelectedItem.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-testid="unified-map-infowindow-cta"
-                        className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg no-underline transition-colors"
-                      >
-                        <span>{resolvedSelectedItem.actionLabel}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : (
-                      <Link
-                        href={resolvedSelectedItem.href}
-                        data-testid="unified-map-infowindow-cta"
-                        className="w-full inline-flex items-center justify-center gap-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-1.5 px-3 rounded-lg no-underline transition-colors"
-                      >
-                        <span>{resolvedSelectedItem.actionLabel}</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </div>
-            </InfoWindow>
-          )}
         </Map>
       </APIProvider>
+
+      {/* Screen-reader & keyboard-accessible pin list matching rendered markers */}
+      {spots.length > 0 && (
+        <div className="sr-only" role="region" aria-label="Map pins">
+          {spots.map((spot) => (
+            <button
+              key={`sr-${spot.id}`}
+              type="button"
+              data-testid={`map-pin-${spot.id}`}
+              data-pin-count={spot.items.length}
+              onClick={() => handleSelectSpot(spot)}
+            >
+              {spot.items.length > 1
+                ? `${spot.items.length} listings at ${spot.items[0]?.city || 'this location'}`
+                : spot.items[0]?.title || 'Map listing'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Single-pin Clean & Bright Popup */}
+      {resolvedSelectedItem && activeSpot && activeSpot.items.length === 1 && (
+        <div
+          data-testid="unified-map-single-popup"
+          role="button"
+          tabIndex={0}
+          onClick={() => openDetail(resolvedSelectedItem)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openDetail(resolvedSelectedItem);
+            }
+          }}
+          className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[310px] z-30 bg-white rounded-2xl border border-[#E8DDD4] shadow-2xl overflow-hidden cursor-pointer text-left transition-transform active:scale-[0.99]"
+        >
+          <button
+            type="button"
+            aria-label="Close popup"
+            data-testid="unified-map-popup-close"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleClosePopup();
+            }}
+            className="absolute top-2 right-2 z-10 w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-full bg-white/95 hover:bg-white text-[#24160E] border border-[#E8DDD4] shadow-md flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          {resolvedSelectedItem.photo ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={resolvedSelectedItem.photo}
+              alt={resolvedSelectedItem.title}
+              className="w-full h-36 object-cover object-center block"
+            />
+          ) : (
+            <div className="w-full h-16 bg-[#FAF3EC] flex items-center justify-center">
+              <PawPrint className="w-6 h-6 text-[#8B5E3C]" />
+            </div>
+          )}
+
+          <div className="p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white ${
+                  getPopupBadgeInfo(resolvedSelectedItem).className
+                }`}
+              >
+                {getPopupBadgeInfo(resolvedSelectedItem).label}
+              </span>
+              {resolvedSelectedItem.distance !== null && (
+                <span className="text-[11px] font-bold text-[#6B5646]">
+                  ~{resolvedSelectedItem.distance.toFixed(1)} mi
+                </span>
+              )}
+            </div>
+
+            <div>
+              <h4 className="font-extrabold text-base text-[#24160E] truncate leading-tight">
+                {resolvedSelectedItem.title}
+              </h4>
+              <p className="text-xs text-[#6B5646] truncate mt-0.5">
+                {getPopupShortLine(resolvedSelectedItem)}
+              </p>
+            </div>
+
+            {resolvedSelectedItem.trackerImageUrl && (
+              <img
+                src={resolvedSelectedItem.trackerImageUrl}
+                width={0}
+                height={0}
+                alt=""
+                aria-hidden="true"
+                className="hidden"
+              />
+            )}
+
+            <button
+              type="button"
+              data-testid="unified-map-popup-cta"
+              onClick={(e) => {
+                e.stopPropagation();
+                openDetail(resolvedSelectedItem);
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-xs py-2.5 px-4 rounded-xl border-none cursor-pointer transition-colors"
+            >
+              <span>View details</span>
+              {resolvedSelectedItem.externalHref ? (
+                <ExternalLink className="w-3.5 h-3.5" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Grouped-pin Sheet: Bottom sheet on phone (< lg), Side card on desktop (>= lg) */}
+      {activeSpot && activeSpot.items.length > 1 && (
+        <>
+          <div
+            className="lg:hidden fixed inset-0 bg-black/35 z-[90]"
+            onClick={handleClosePopup}
+            aria-hidden="true"
+          />
+          <div
+            data-testid="unified-map-grouped-sheet"
+            className="fixed inset-x-0 bottom-0 z-[95] lg:absolute lg:inset-x-auto lg:top-3 lg:right-3 lg:bottom-3 lg:w-[340px] lg:z-30 bg-white rounded-t-3xl lg:rounded-2xl border border-[#E8DDD4] shadow-2xl flex flex-col max-h-[72dvh] lg:max-h-none overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-[#F0E8E0] bg-[#FAF6F4] flex items-center justify-between gap-2 shrink-0">
+              <h4
+                data-testid="unified-map-grouped-header"
+                className="text-sm font-black text-[#24160E]"
+              >
+                {activeSpot.items.length}{' '}
+                {activeSpot.items[0]?.layer === 'adopt'
+                  ? 'adoptable pets here'
+                  : activeSpot.items[0]?.layer === 'sitter'
+                  ? 'sitters here'
+                  : 'pets here'}
+              </h4>
+              <button
+                type="button"
+                aria-label="Close grouped list"
+                data-testid="unified-map-grouped-close"
+                onClick={handleClosePopup}
+                className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] rounded-full bg-white hover:bg-[#FAF3EC] text-[#24160E] border border-[#E8DDD4] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div
+              data-testid="unified-map-grouped-list"
+              className="flex-1 overflow-y-auto divide-y divide-[#F0E8E0]"
+            >
+              {activeSpot.items.map((entry) => (
+                <div
+                  key={entry.id}
+                  role="button"
+                  tabIndex={0}
+                  data-testid={`unified-map-spot-item-${entry.id}`}
+                  onClick={() => openDetail(entry)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openDetail(entry);
+                    }
+                  }}
+                  className="p-3.5 hover:bg-[#FAF6F4] transition-colors flex items-center gap-3 cursor-pointer text-left"
+                >
+                  <div className="w-14 h-14 rounded-xl overflow-hidden bg-[#FAF3EC] border border-[#E8DDD4] shrink-0 flex items-center justify-center">
+                    {entry.photo ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={entry.photo} alt={entry.title} className="w-full h-full object-cover" />
+                    ) : (
+                      <PawPrint className="w-5 h-5 text-[#8B5E3C]" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-extrabold text-sm text-[#24160E] truncate">{entry.title}</p>
+                    <p className="text-[11px] text-[#6B5646] truncate">{getPopupShortLine(entry)}</p>
+                    {entry.distance !== null && (
+                      <p className="text-[10px] font-bold text-[#8B5E3C] mt-0.5">
+                        ~{entry.distance.toFixed(1)} mi
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openDetail(entry);
+                    }}
+                    className="shrink-0 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-xs font-bold px-3 py-2 rounded-xl border-none cursor-pointer"
+                  >
+                    View
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
 
       {legendItems && legendItems.length > 0 && (
         <div
