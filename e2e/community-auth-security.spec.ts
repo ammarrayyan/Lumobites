@@ -169,6 +169,13 @@ test.describe('Community & Public Write Routes Security', () => {
     await page.screenshot({ path: `${ARTIFACT_DIR}/community_signedout_1440x900.png` });
 
     // Signed-in user sees "Post Discussion" and can submit
+    await page.route('**/api/account/session**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ signedIn: true, email: 'community-user@example.com', isSitter: false, sitterId: null }),
+      });
+    });
     await page.addInitScript(() => {
       localStorage.setItem('lumo_pro_email', 'community-user@example.com');
       localStorage.setItem('lumo_session_token', 'mock-session-token');
