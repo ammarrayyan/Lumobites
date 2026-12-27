@@ -244,20 +244,21 @@ export default function ShelterRegistrationPage() {
         {/* Top Header */}
         <div className="mb-8">
           <Link
-            href="/adoption"
+            href="/"
+            data-testid="shelter-back-home-link"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-[#8B7E7D] hover:text-[#191919] transition-colors mb-4 no-underline"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to Adoption
+            <ArrowLeft className="w-4 h-4" /> Back to Home
           </Link>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-12 h-12 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600 border border-orange-200">
+          <div className="flex flex-col items-start gap-3 mb-2">
+            <div className="w-12 h-12 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600 border border-orange-200 shrink-0">
               <Building2 className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-[#191919] tracking-tight">
+              <h1 className="font-display-serif text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight">
                 Rescue &amp; Shelter Partner Portal
               </h1>
-              <p className="text-sm text-[#8B7E7D]">
+              <p className="text-sm text-[#8B7E7D] mt-1">
                 List adoptable pets, receive adopter inquiries, and connect with caring families in your community.
               </p>
             </div>
@@ -337,7 +338,14 @@ export default function ShelterRegistrationPage() {
 
         {/* Step 1: Authentication View if not logged in */}
         {!existingConflictMsg && !existingShelter && !shelterEmail && (
-          <div className="bg-white border border-[#E8DDD4] rounded-3xl p-6 sm:p-8 shadow-xs max-w-md mx-auto text-center">
+          <div className="max-w-md mx-auto pb-24">
+            <p
+              data-testid="shelter-staff-note"
+              className="text-xs font-semibold text-[#6B5646] text-center mb-3"
+            >
+              Shelter staff: sign in here with your organization email.
+            </p>
+            <div className="bg-white border border-[#E8DDD4] rounded-3xl p-6 sm:p-8 shadow-xs text-center">
             <div className="w-14 h-14 bg-orange-50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-100">
               <Mail className="w-7 h-7 text-[#8B5E3C]" />
             </div>
@@ -411,6 +419,7 @@ export default function ShelterRegistrationPage() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         )}
 

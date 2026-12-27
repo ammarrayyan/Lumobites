@@ -47,36 +47,54 @@ export default function ScanPage() {
 
   if (!proEmail) {
     return (
-      <div 
-        className="fixed inset-0 flex flex-col items-center justify-center text-center px-4"
-        style={{ 
-          zIndex: 50, 
-          backgroundColor: 'white',
-          paddingBottom: 'env(safe-area-inset-bottom, 20px)',
-          paddingTop: 'env(safe-area-inset-top, 20px)',
-          minHeight: '100dvh'
-        }}
+      <div
+        data-testid="scan-signedout-screen"
+        className="min-h-[calc(100dvh-160px)] bg-[#FDFAF7] px-4 pt-6 pb-28 flex items-center justify-center"
       >
-        <p className="text-lg font-medium text-[#4A3E3D] mb-2">
-          Pet Food Ingredient Scanner
-        </p>
-        <p className="text-gray-500 mb-6">
-          Sign in to use the scanner
-        </p>
-        <button
-          onClick={() => {
-            localStorage.setItem('lumo_redirect_after_login', '/scan')
-            window.location.href = '/?signin=true'
-          }}
-          className="bg-[#8B5E3C] text-white px-8 py-3 rounded-xl font-medium"
-          style={{
-            marginBottom: 'env(safe-area-inset-bottom, 20px)'
-          }}
-        >
-          Sign In — It's Free
-        </button>
+        <div className="bg-white border border-[#E8DDD4] rounded-3xl p-7 sm:p-8 shadow-sm max-w-md w-full text-center">
+          <div className="w-14 h-14 rounded-2xl bg-[#FFF4EC] border border-[#F3DFCE] flex items-center justify-center mx-auto mb-4">
+            <Scan className="w-7 h-7 text-[#C4622A]" />
+          </div>
+          <h1 className="font-display-serif text-2xl font-extrabold text-[#24160E] tracking-tight mb-4">
+            Pet Food Ingredient Scanner
+          </h1>
+          <ul className="space-y-2.5 text-left text-sm text-[#6B5646] mb-6 max-w-xs mx-auto">
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-[#C4622A] shrink-0 mt-0.5" />
+              <span>Check ingredients from a photo or barcode</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-[#C4622A] shrink-0 mt-0.5" />
+              <span>See FDA recall notices when available</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-[#C4622A] shrink-0 mt-0.5" />
+              <span>Free to join</span>
+            </li>
+          </ul>
+          <button
+            type="button"
+            data-testid="scan-signedout-signin-btn"
+            onClick={() => {
+              localStorage.setItem('lumo_redirect_after_login', '/scan');
+              window.dispatchEvent(new Event('lumo-open-signin'));
+            }}
+            className="w-full bg-[#C4622A] hover:bg-[#AD5321] text-white px-6 py-3.5 rounded-full font-bold text-sm transition-colors shadow-sm cursor-pointer border-none"
+          >
+            Sign In — It&apos;s Free
+          </button>
+          <div className="mt-4">
+            <Link
+              href="/"
+              data-testid="scan-signedout-home-link"
+              className="text-xs font-bold text-[#6B5646] hover:text-[#24160E] transition-colors no-underline"
+            >
+              &larr; Back to Home
+            </Link>
+          </div>
+        </div>
       </div>
-    )
+    );
   }
 
   return <ScanPageContent />
