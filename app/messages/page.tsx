@@ -249,17 +249,18 @@ function MessagesInboxContent() {
     });
   };
 
-  const handleHideThread = async () => {
-    if (!activeThread) return;
+  const handleHideThread = async (target?: InboxThreadSummary) => {
+    const thread = target || activeThread;
+    if (!thread) return;
     if (!window.confirm('Remove this conversation from your inbox? The other person will still keep their copy.')) return;
     try {
       const res = await fetch('/api/messages/inbox', {
         method: 'DELETE',
         headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          type: activeThread.type,
-          targetId: activeThread.targetId,
-          participantToken: activeThread.participantToken,
+          type: thread.type,
+          targetId: thread.targetId,
+          participantToken: thread.participantToken,
         }),
       });
       if (!res.ok) {
@@ -267,10 +268,12 @@ function MessagesInboxContent() {
         setSendError(data.error || 'Could not remove this conversation right now.');
         return;
       }
-      setThreads(prev => prev.filter(t => t.threadKey !== activeThread.threadKey));
-      setActiveThread(null);
-      setMessages([]);
-      setMobileShowThread(false);
+      setThreads(prev => prev.filter(t => t.threadKey !== thread.threadKey));
+      if (activeThread?.threadKey === thread.threadKey) {
+        setActiveThread(null);
+        setMessages([]);
+        setMobileShowThread(false);
+      }
     } catch {
       setSendError('Could not remove this conversation right now.');
     }
@@ -567,8 +570,8 @@ function MessagesInboxContent() {
                     const isSelected = activeThread?.threadKey === thread.threadKey;
                     const badge = TYPE_META[thread.type];
                     return (
+                      <SwipeToDeleteRow key={thread.threadKey} onDelete={() => handleHideThread(thread)}>
                       <button
-                        key={thread.threadKey}
                         type="button"
                         data-testid={`inbox-thread-${thread.type}-${thread.targetId}`}
                         onClick={() => handleSelectThread(thread)}
@@ -607,6 +610,7 @@ function MessagesInboxContent() {
                           <p className="text-xs text-[#4A3E3D] truncate mt-1">{thread.lastMessage}</p>
                         </div>
                       </button>
+                      </SwipeToDeleteRow>
                     );
                   })}
                 </div>
@@ -660,7 +664,7 @@ function MessagesInboxContent() {
                     <div className="shrink-0 flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={handleHideThread}
+                      onClick={() => handleHideThread()}
                       aria-label="Remove conversation from my inbox"
                       data-testid="inbox-hide-thread-btn"
                       className="shrink-0 p-1.5 rounded-full bg-white border border-[#E8DDD4] text-[#8B7E7D] hover:text-red-700 cursor-pointer"
@@ -765,6 +769,79 @@ function MessagesInboxContent() {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function SwipeToDeleteRow({ onDelete, children }: { onDelete: () => void; children: React.ReactNode }) {
+  const OPEN = 88;
+  const [x, setX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const start = useRef<{ x: number; y: number; base: number; moved: boolean; lock: 'h' | 'v' | null } | null>(null);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    start.current = { x: e.clientX, y: e.clientY, base: x, moved: false, lock: null };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = start.current;
+    if (!st) return;
+    const dx = e.clientX - st.x;
+    const dy = e.clientY - st.y;
+    if (!st.lock) {
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+        st.lock = 'h';
+        setDragging(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } else if (Math.abs(dy) > 8) {
+        st.lock = 'v';
+      }
+    }
+    if (st.lock === 'h') {
+      st.moved = true;
+      setX(Math.max(-OPEN - 20, Math.min(0, st.base + dx)));
+    }
+  };
+  const finish = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = start.current;
+    start.current = null;
+    setDragging(false);
+    if (st?.lock === 'h') {
+      setX(x < -OPEN / 2 ? -OPEN : 0);
+      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    }
+  };
+  // A swipe must not also count as a tap on the row.
+  const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (start.current?.moved || x !== 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (x !== 0) setX(0);
+    }
+  };
+
+  return (
+    <div className="relative overflow-hidden">
+      <button
+        type="button"
+        onClick={() => { setX(0); onDelete(); }}
+        aria-label="Delete conversation"
+        data-testid="inbox-swipe-delete-btn"
+        className="absolute inset-y-0 right-0 bg-red-600 text-white text-sm font-bold flex items-center justify-center border-none cursor-pointer"
+        style={{ width: OPEN }}
+      >
+        Delete
+      </button>
+      <div
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onClickCapture={onClickCapture}
+        style={{ transform: `translateX(${x}px)`, transition: dragging ? 'none' : 'transform 180ms ease', touchAction: 'pan-y' }}
+        className="relative bg-white"
+      >
+        {children}
       </div>
     </div>
   );
