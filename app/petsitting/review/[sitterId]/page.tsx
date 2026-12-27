@@ -46,6 +46,7 @@ export default function SitterReviewPage() {
   useSwipeBack({ fallbackUrl: '/petsitting' });
 
   const sitterId = params.sitterId as string;
+  const reviewToken = searchParams.get('rt') || '';
   const tokenEmail = searchParams.get('token') || '';
 
   const [sitter, setSitter] = useState<SitterInfo | null>(null);
@@ -95,7 +96,7 @@ export default function SitterReviewPage() {
       setError('Please enter your name.');
       return;
     }
-    if (!reviewerEmail.trim()) {
+    if (!reviewerEmail.trim() && !reviewToken) {
       setError('Please enter your email address.');
       return;
     }
@@ -118,6 +119,7 @@ export default function SitterReviewPage() {
           review_text: reviewText,
           owner_name: reviewerName,
           owner_email: reviewerEmail,
+          review_token: reviewToken || undefined,
         }),
       });
 

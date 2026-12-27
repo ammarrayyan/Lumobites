@@ -43,3 +43,7 @@ main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,m
 [data-testid^="inbox-group-"],[data-testid="lost-pets-tab-community"],main button.rounded-full,main span.rounded-full{border-radius:999px!important}
 [data-testid^="inbox-group-"].bg-\[\#3C2415\],[data-testid="lost-pets-tab-community"]{background:var(--lp-ink)!important;color:#fff!important;border-color:var(--lp-ink)!important;box-shadow:var(--lp-shadow-sm)!important}
 [data-testid^="inbox-group-"].bg-white{background:#fff!important;border:1px solid var(--lp-line)!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important}
+/* Scan viewfinder Capture button contrast and non-overlapping spacing */
+#reader ~ div.bottom-4{bottom:12px!important;gap:8px!important;padding-left:10px!important;padding-right:10px!important}
+#reader ~ div.bottom-4 > button{background:#fff!important;color:var(--lp-ink)!important;border:1.5px solid rgba(36,22,14,.16)!important;padding:8px 14px!important;gap:8px!important;font-size:12.5px!important;line-height:1.2!important;white-space:nowrap!important;box-shadow:0 10px 26px rgba(0,0,0,.55)!important}
+#reader ~ div.bottom-4 > span{background:rgba(18,12,8,.88)!important;color:#fff!important;padding:4px 10px!important;line-height:1.3!important;border:1px solid rgba(255,255,255,.16)!important}

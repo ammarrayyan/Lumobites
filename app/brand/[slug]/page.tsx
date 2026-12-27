@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import BrandMarquee from '@/components/BrandMarquee';
 
 export function generateStaticParams() {
@@ -28,7 +29,10 @@ export default async function BrandPage({ params }: { params: Promise<{ slug: st
     'friskies': 'Friskies'
   };
 
-  const brandName = brandNames[slug] || slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const brandName = brandNames[slug];
+  if (!brandName) {
+    notFound();
+  }
 
   return (
     <div className="min-h-screen bg-[#FDFAF7]">

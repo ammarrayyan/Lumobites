@@ -134,7 +134,7 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
     await page.waitForLoadState('domcontentloaded');
 
     await expect(page.getByTestId('desktop-home-map-section')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Every pet need in your city, on one map.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Every pet need, in your city, on one map.' })).toBeVisible();
     await expect(page.getByTestId('desktop-home-report-lost-btn')).toHaveAttribute('href', '/lost-pets/post');
     await expect(page.getByTestId('desktop-home-become-sitter-btn')).toHaveAttribute('href', '/petsitting?tab=sitter');
     await expect(page.getByTestId('desktop-home-join-free-btn')).toBeVisible();

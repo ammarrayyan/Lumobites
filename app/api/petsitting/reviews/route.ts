@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
+import { verifyReviewToken } from '@/lib/reviewToken';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,16 +37,22 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const verifiedEmail = await getVerifiedSessionEmail(request);
+    const body = await request.json();
+    const { sitter_id, rating, review_text, owner_name, owner_email, review_token } = body;
+
+    const sessionEmail = await getVerifiedSessionEmail(request);
+    const tokenEmail =
+      !sessionEmail && typeof review_token === 'string' && sitter_id
+        ? verifyReviewToken(review_token, String(sitter_id))
+        : null;
+    const verifiedEmail = sessionEmail || tokenEmail;
+
     if (!verifiedEmail) {
       return NextResponse.json(
         { error: 'Authentication required. Please sign in to leave a review.' },
         { status: 401 }
       );
     }
-
-    const body = await request.json();
-    const { sitter_id, rating, review_text, owner_name, owner_email } = body;
 
     // Validate required fields
     if (!sitter_id || !rating || !review_text || !owner_name) {

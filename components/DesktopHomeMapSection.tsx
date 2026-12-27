@@ -98,7 +98,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
                 className="font-display-serif text-brand-espresso font-bold leading-[1.08] tracking-[-0.02em] text-[36px] lg:text-[44px] xl:text-[48px]"
                 style={{ textWrap: 'balance' }}
               >
-                Every pet need in your city, on one map.
+                Every pet need, in your city, on one map.
               </h1>
               <p className="text-base lg:text-[17px] text-[#6B5646] leading-relaxed max-w-xl">
                 Lost &amp; found pets, adoptable shelter animals, and ID-checked local sitters within up to 100 miles.

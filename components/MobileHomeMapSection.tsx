@@ -122,7 +122,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
             className="font-display-serif text-brand-espresso font-bold leading-[1.08] tracking-[-0.02em] text-[22px] sm:text-[26px]"
             style={{ textWrap: 'balance' }}
           >
-            Every pet need in your city, on one map.
+            Every pet need, in your city, on one map.
           </h1>
           <p className="text-[11px] sm:text-xs text-[#6B5646] leading-snug">
             Lost pets, shelter adoptions, and ID-checked sitters nearby.

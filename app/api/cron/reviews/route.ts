@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { formatSitterName } from '@/lib/email-template';
 import { extractAdoptionMeta, packAdoptionDescription } from '@/lib/adoptionPetHelper';
 import { sendPushNotification } from '@/lib/push';
+import { signReviewToken } from '@/lib/reviewToken';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
           if (!existingNotif) {
             const sitterObj = Array.isArray(reqRow.sitters) ? reqRow.sitters[0] : reqRow.sitters;
             const sitterName = formatSitterName(sitterObj?.name) || 'your sitter';
-            const reviewLink = `/petsitting/review/${reqRow.sitter_id}?token=${encodeURIComponent(ownerEmail)}`;
+            const reviewLink = `/petsitting/review/${reqRow.sitter_id}?rt=${encodeURIComponent(signReviewToken(String(reqRow.sitter_id), ownerEmail))}`;
 
             await supabaseAdmin.from('notifications').insert({
               recipient_email: ownerEmail,
@@ -326,8 +327,8 @@ export async function GET(request: NextRequest) {
         total: sittingCount + daycareCount + vetCount + shelterCount,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Cron Reviews] Failed to run review cron:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Internal server error' }, { status: 500 });
   }
 }
