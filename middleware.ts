@@ -11,6 +11,13 @@ export async function middleware(request: NextRequest) {
     if (url.pathname === '/how-lost-pets-works' || url.pathname === '/lost-pets' || url.pathname === '/lost-pets/') {
       return NextResponse.redirect(new URL('/?layer=lost', request.url), 307);
     }
+    // Vet Boarding and Pet Daycare are off (see lib/featureFlags.ts): close the direct addresses too.
+    if (
+      (!FEATURES_ENABLED.vetBoarding && (url.pathname === '/vet-boarding' || url.pathname.startsWith('/vet-boarding/'))) ||
+      (!FEATURES_ENABLED.petDaycare && (url.pathname === '/pet-daycare' || url.pathname.startsWith('/pet-daycare/')))
+    ) {
+      return NextResponse.redirect(new URL('/', request.url), 307);
+    }
     if (
       url.pathname === '/city-board' || url.pathname.startsWith('/city-board/') ||
       url.pathname === '/explore' || url.pathname.startsWith('/explore/') ||
