@@ -371,6 +371,35 @@ export async function GET(request: NextRequest) {
       (existing.messages as RawAdoptMessageRow[]).push(m);
     }
 
+    // Threads the viewer hid ("delete" = hide from MY inbox only; the other person keeps their copy).
+    // A thread comes back automatically if a newer message arrives after it was hidden.
+    // If the table has not been created yet, this quietly does nothing.
+    try {
+      const { data: hiddenRows, error: hiddenErr } = await supabaseAdmin
+        .from('inbox_hidden_threads')
+        .select('thread_type, target_id, counterpart_email, hidden_at')
+        .eq('viewer_email', viewer);
+      if (!hiddenErr && hiddenRows && hiddenRows.length > 0) {
+        const hiddenAtByKey = new Map<string, number>();
+        for (const h of hiddenRows as Array<{ thread_type: string; target_id: string; counterpart_email: string; hidden_at: string }>) {
+          hiddenAtByKey.set(
+            `${h.thread_type}|${h.target_id}|${(h.counterpart_email || '').toLowerCase()}`,
+            new Date(h.hidden_at).getTime()
+          );
+        }
+        for (const [key, t] of Array.from(threadMap.entries())) {
+          const hiddenAt = hiddenAtByKey.get(
+            `${t.summary.type}|${t.summary.targetId}|${(t.counterpartEmail || '').toLowerCase()}`
+          );
+          if (hiddenAt && new Date(t.summary.lastMessageAt).getTime() <= hiddenAt) {
+            threadMap.delete(key);
+          }
+        }
+      }
+    } catch {
+      // ignore: hiding is optional
+    }
+
     const threadsList = Array.from(threadMap.values()).sort(
       (a, b) => new Date(b.summary.lastMessageAt).getTime() - new Date(a.summary.lastMessageAt).getTime()
     );
@@ -836,5 +865,45 @@ export async function POST(request: NextRequest) {
       { error: err instanceof Error ? err.message : 'Internal server error' },
       { status: 500, headers: NO_CACHE }
     );
+  }
+}
+
+// DELETE = hide one conversation from the signed-in user's own inbox. Nothing is deleted for the other person.
+export async function DELETE(request: NextRequest) {
+  try {
+    const verifiedEmail = await getVerifiedSessionEmail(request);
+    if (!verifiedEmail) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401, headers: NO_CACHE });
+    }
+    const viewer = verifiedEmail.toLowerCase().trim();
+    const body = await request.json().catch(() => ({}));
+    const type = String(body?.type || '').toLowerCase().trim();
+    const targetId = String(body?.targetId || '').trim();
+    const participantToken = typeof body?.participantToken === 'string' ? body.participantToken : '';
+    if (!['sitter', 'adoption', 'lost'].includes(type) || !targetId) {
+      return NextResponse.json({ error: 'Missing required fields' }, { status: 400, headers: NO_CACHE });
+    }
+    const counterpart = (openParticipantToken(viewer, participantToken) || '').toLowerCase().trim();
+    if (!counterpart) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_CACHE });
+    }
+    const { error } = await supabaseAdmin
+      .from('inbox_hidden_threads')
+      .upsert(
+        {
+          viewer_email: viewer,
+          thread_type: type,
+          target_id: targetId,
+          counterpart_email: counterpart,
+          hidden_at: new Date().toISOString(),
+        },
+        { onConflict: 'viewer_email,thread_type,target_id,counterpart_email' }
+      );
+    if (error) {
+      return NextResponse.json({ error: 'Could not remove this conversation right now.' }, { status: 500, headers: NO_CACHE });
+    }
+    return NextResponse.json({ success: true }, { headers: NO_CACHE });
+  } catch {
+    return NextResponse.json({ error: 'Something went wrong.' }, { status: 500, headers: NO_CACHE });
   }
 }

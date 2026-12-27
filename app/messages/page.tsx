@@ -249,6 +249,33 @@ function MessagesInboxContent() {
     });
   };
 
+  const handleHideThread = async () => {
+    if (!activeThread) return;
+    if (!window.confirm('Remove this conversation from your inbox? The other person will still keep their copy.')) return;
+    try {
+      const res = await fetch('/api/messages/inbox', {
+        method: 'DELETE',
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          type: activeThread.type,
+          targetId: activeThread.targetId,
+          participantToken: activeThread.participantToken,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setSendError(data.error || 'Could not remove this conversation right now.');
+        return;
+      }
+      setThreads(prev => prev.filter(t => t.threadKey !== activeThread.threadKey));
+      setActiveThread(null);
+      setMessages([]);
+      setMobileShowThread(false);
+    } catch {
+      setSendError('Could not remove this conversation right now.');
+    }
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeThread || !draft.trim() || sending) return;
@@ -630,6 +657,16 @@ function MessagesInboxContent() {
                         <p className="text-xs text-[#6B5646] truncate">{activeThread.subtitle}</p>
                       </div>
                     </div>
+                    <div className="shrink-0 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleHideThread}
+                      aria-label="Remove conversation from my inbox"
+                      data-testid="inbox-hide-thread-btn"
+                      className="shrink-0 p-1.5 rounded-full bg-white border border-[#E8DDD4] text-[#8B7E7D] hover:text-red-700 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                     <Link
                       href={activeThread.contextHref}
                       className="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-[#8B5E3C] bg-white hover:bg-[#FAF3EC] border border-[#E8DDD4] px-3 py-1.5 rounded-full no-underline"
@@ -637,6 +674,7 @@ function MessagesInboxContent() {
                       <span>View</span>
                       <ExternalLink className="w-3 h-3" />
                     </Link>
+                    </div>
                   </div>
 
                   {/* Message Thread */}
