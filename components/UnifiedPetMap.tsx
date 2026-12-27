@@ -1658,12 +1658,6 @@ export default function UnifiedPetMap({
           <PawPrint className="w-3.5 h-3.5 text-[#C4622A]" />
           <span>{isKnownSitter ? 'Sitter Dashboard' : 'Become a Sitter'}</span>
         </Link>
-        <Link
-          href="/petsitting?tab=owner"
-          className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
-        >
-          <span>Bookings &amp; Messages &rarr;</span>
-        </Link>
       </div>
     ) : null
   ) : null;

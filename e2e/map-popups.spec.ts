@@ -257,7 +257,7 @@ test.describe('Item A: Map Popups, Grouped Sheet, and Adopt Chip Count', () => {
     expect(safeAreaMetrics).toEqual({
       stripHeight: 59,
       stripBg: 'rgb(251, 248, 244)',
-      stripZ: '9000',
+      stripZ: '999999',
       navPaddingTop: '59px',
       navBg: 'rgba(0, 0, 0, 0)',
     });
