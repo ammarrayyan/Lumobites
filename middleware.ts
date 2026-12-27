@@ -6,9 +6,13 @@ import { FEATURES_ENABLED } from '@/lib/featureFlags';
 export async function middleware(request: NextRequest) {
   try {
     const url = request.nextUrl;
-    if (url.pathname === '/how-lost-pets-works') {
-      const lostPetsUrl = new URL('/lost-pets', request.url);
-      return NextResponse.redirect(lostPetsUrl, 307);
+    // Community (city board + the lost-pets feed page) is hidden for now.
+    // Lost pets live on the home map; sub-pages like /lost-pets/post and /lost-pets/<id> still work.
+    if (url.pathname === '/how-lost-pets-works' || url.pathname === '/lost-pets' || url.pathname === '/lost-pets/') {
+      return NextResponse.redirect(new URL('/?layer=lost', request.url), 307);
+    }
+    if (url.pathname === '/city-board' || url.pathname.startsWith('/city-board/')) {
+      return NextResponse.redirect(new URL('/', request.url), 307);
     }
 
     if (FEATURES_ENABLED.desktopHomepageMap) {
@@ -19,10 +23,6 @@ export async function middleware(request: NextRequest) {
       if (url.pathname === '/explore') {
         const homeUrl = new URL('/', request.url);
         return NextResponse.redirect(homeUrl, 307);
-      }
-      if (url.pathname === '/city-board') {
-        const communityUrl = new URL('/lost-pets?tab=community', request.url);
-        return NextResponse.redirect(communityUrl, 307);
       }
     }
 

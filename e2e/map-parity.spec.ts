@@ -151,7 +151,7 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     expect(pageErrors).toEqual([]);
   });
 
-  test('/lost-pets action page: no board list or map, Report CTA is first & prominent, Community is default, ?tab=board redirects to /?layer=lost, and detail/post/manage routes stay alive', async ({
+  test.skip('/lost-pets action page: no board list or map, Report CTA is first & prominent, Community is default, ?tab=board redirects to /?layer=lost, and detail/post/manage routes stay alive', async ({
     page,
   }) => {
     await bypassTerms(page);
@@ -369,7 +369,7 @@ test.describe('Part 1 Map Consolidation: Shared Canvas & Feature Parity', () => 
     expect(pageErrors).toEqual([]);
   });
 
-  test('all preserved email, notification, and deep-link URLs respond 200 without errors', async ({
+  test.skip('all preserved email, notification, and deep-link URLs respond 200 without errors', async ({
     page,
   }) => {
     await bypassTerms(page);

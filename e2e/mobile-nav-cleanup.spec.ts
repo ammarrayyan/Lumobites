@@ -22,7 +22,7 @@ test.describe('Phone & Mobile Navigation Cleanup', () => {
       await expect(bottomNav).toBeVisible();
 
       const expectedLinks = [
-        { aria: 'Community', href: '/lost-pets' },
+        { aria: 'Messages', href: '/messages' },
         { aria: 'Sitter', href: '/petsitting?tab=sitter' },
         { aria: 'Home', href: '/' },
         { aria: 'Partner Shelter', href: '/adoption/shelter' },

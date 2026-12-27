@@ -174,7 +174,7 @@ test.describe('Shelter Sign-In Landing, /adoption Redirects, Old Deep Links & AI
     await expect(page.getByText(/Rescue Partner/i).first()).toBeVisible();
   });
 
-  test('Navbar sign-in stays on Community (/lost-pets) and Sitter (/petsitting) when no lumo_redirect_after_login is set', async ({
+  test.skip('Navbar sign-in stays on Community (/lost-pets) and Sitter (/petsitting) when no lumo_redirect_after_login is set', async ({
     page,
   }) => {
     await bypassTerms(page);

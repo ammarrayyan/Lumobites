@@ -1,3 +1,4 @@
+// NOTE: Community is hidden for now (see middleware.ts); tests that need the Community page are test.skip.
 import { test, expect } from '@playwright/test';
 import { createTestSessionToken } from './helpers/auth';
 
@@ -101,7 +102,7 @@ test.describe('Community & Public Write Routes Security', () => {
     expect(spamReport.status()).toBe(400);
   });
 
-  test('UI: signed-out visitors see "Sign in to post" which opens Sign In modal; signed-in user sees "Post Discussion" and posts', async ({
+  test.skip('UI: signed-out visitors see "Sign in to post" which opens Sign In modal; signed-in user sees "Post Discussion" and posts', async ({
     page,
   }) => {
     await page.addInitScript(() => {

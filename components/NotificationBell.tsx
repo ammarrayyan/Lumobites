@@ -23,7 +23,7 @@ export default function NotificationBell({
       });
       if (res.ok) {
         const data = await res.json();
-        const total = Number(data?.counts?.totalUnread || 0);
+        const total = Number(data?.counts?.alertUnread || 0);
         setUnreadCount(Number.isFinite(total) ? total : 0);
       }
     } catch {
@@ -62,10 +62,10 @@ export default function NotificationBell({
   return (
     <div className="relative">
       <Link
-        href="/messages"
+        href="/messages?tab=alerts"
         data-testid="navbar-messages-bell"
         className="relative p-2 rounded-full hover:bg-gray-100 transition-transform active:scale-95 flex items-center justify-center text-gray-600 bell-btn text-decoration-none"
-        aria-label="Open messages and notifications inbox"
+        aria-label="Open notifications"
       >
         <Bell size={20} />
         {unreadCount > 0 && (

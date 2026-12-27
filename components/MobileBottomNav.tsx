@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Home, PawPrint, MessageSquare, Utensils, Building2 } from 'lucide-react';
+import { getSignedInUserEmail, getSessionAuthHeaders } from '@/lib/authHelper';
 
 interface BottomNavTab {
   label: string;
@@ -13,6 +14,7 @@ interface BottomNavTab {
   href: string;
   isActive: boolean;
   isRaised?: boolean;
+  badge?: number;
 }
 
 export default function MobileBottomNav() {
@@ -22,14 +24,51 @@ export default function MobileBottomNav() {
   const isFoodActive = pathname === '/scan' || pathname === '/supplies';
   const isShelterActive = pathname.startsWith('/adoption/shelter');
 
+  const [chatUnread, setChatUnread] = useState(0);
+  const fetchChatUnread = useCallback(async () => {
+    try {
+      if (!getSignedInUserEmail()) {
+        setChatUnread(0);
+        return;
+      }
+      const res = await fetch(`/api/messages/inbox?summary=1&t=${Date.now()}`, {
+        headers: getSessionAuthHeaders(),
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const n = Number(data?.counts?.chatUnread || 0);
+        setChatUnread(Number.isFinite(n) ? n : 0);
+      }
+    } catch {
+      // ignore background poll errors
+    }
+  }, []);
+
+  useEffect(() => {
+    const t = window.setTimeout(fetchChatUnread, 0);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchChatUnread();
+    }, 15000);
+    window.addEventListener('focus', fetchChatUnread);
+    window.addEventListener('lumo-inbox-updated', fetchChatUnread);
+    return () => {
+      window.clearTimeout(t);
+      window.clearInterval(interval);
+      window.removeEventListener('focus', fetchChatUnread);
+      window.removeEventListener('lumo-inbox-updated', fetchChatUnread);
+    };
+  }, [fetchChatUnread, pathname]);
+
   const tabs: BottomNavTab[] = [
     {
-      label: 'Community',
-      ariaLabel: 'Community',
-      lines: ['Community'],
+      label: 'Messages',
+      ariaLabel: 'Messages',
+      lines: ['Messages'],
       icon: MessageSquare,
-      href: '/lost-pets',
-      isActive: pathname.startsWith('/lost-pets'),
+      href: '/messages',
+      isActive: pathname.startsWith('/messages'),
+      badge: chatUnread,
     },
     {
       label: 'Sitter',
@@ -198,14 +237,24 @@ export default function MobileBottomNav() {
             style={{ textDecoration: 'none' }}
           >
             {/* Icon */}
-            <Icon
-              className="w-[18px] h-[18px] shrink-0 relative z-10 transition-colors duration-150"
-              style={{
-                color: isActive ? '#191919' : '#666666',
-                fill: isActive ? 'currentColor' : 'none',
-                strokeWidth: 2,
-              }}
-            />
+            <span className="relative inline-flex">
+              <Icon
+                className="w-[18px] h-[18px] shrink-0 relative z-10 transition-colors duration-150"
+                style={{
+                  color: isActive ? '#191919' : '#666666',
+                  fill: isActive ? 'currentColor' : 'none',
+                  strokeWidth: 2,
+                }}
+              />
+              {!!tab.badge && tab.badge > 0 && (
+                <span
+                  data-testid="bottom-nav-messages-badge"
+                  className="absolute -top-1.5 -right-2.5 z-20 bg-red-500 text-white text-[9px] font-bold min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center border-2 border-white"
+                >
+                  {tab.badge > 9 ? '9+' : tab.badge}
+                </span>
+              )}
+            </span>
 
             {/* Two-line compact label (no clipping/truncation at 360px+) */}
             <span

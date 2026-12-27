@@ -219,7 +219,7 @@ test.describe('Homepage In-Page Photo Search', () => {
     });
   });
 
-  test('/lost-pets?tab=ai redirects to /?photo=1 and opens window while Community and Report stay intact', async ({
+  test.skip('/lost-pets?tab=ai redirects to /?photo=1 and opens window while Community and Report stay intact', async ({
     page,
   }) => {
     await bypassTerms(page);

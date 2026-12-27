@@ -1641,14 +1641,7 @@ export default function UnifiedPetMap({
 
   const layerActionsJsx = !lockedLayer ? (
     activeLayer === 'adopt' ? null : activeLayer === 'lost' ? (
-      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-lost">
-        <Link
-          href="/lost-pets"
-          className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
-        >
-          <span>Pet Community</span>
-        </Link>
-      </div>
+      null
     ) : activeLayer === 'sitter' ? (
       <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-sitter">
         <Link
