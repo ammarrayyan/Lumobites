@@ -6360,6 +6360,9 @@ export function PetSittingContent() {
                   <p className="text-xs text-gray-500 pl-8 leading-relaxed">
                     By submitting this form you agree to our Terms of Service and confirm the above declaration is true and accurate.
                   </p>
+                  <p className="text-xs text-gray-500 pl-8 leading-relaxed" data-testid="sitter-public-info-note">
+                    Your profile photo, first name, city and rates are shown publicly on your sitter profile. Your exact address and contact details stay private.
+                  </p>
                 </div>
               )}
 
