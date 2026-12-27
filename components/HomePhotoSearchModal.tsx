@@ -266,18 +266,18 @@ export default function HomePhotoSearchModal({
       <div className="bg-[#FDFAF7] w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88vh] rounded-t-3xl sm:rounded-3xl border border-[#E8DDD4] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 bg-white border-b border-[#E8DDD4] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-2xl bg-[#FAF3EC] border border-[#E8DDD4] flex items-center justify-center text-[#C4622A] shrink-0">
               <Camera className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <h2
                 id="home-photo-search-title"
-                className="text-base sm:text-lg font-extrabold text-[#3C2415] truncate"
+                className="text-base sm:text-lg font-extrabold text-[#3C2415] leading-tight"
               >
                 {mode === 'adopt' ? 'Find a Pet Like This to Adopt' : 'Search Lost & Found by Photo'}
               </h2>
-              <p className="text-[11px] text-[#6B5646] truncate">
+              <p className="text-xs text-[#6B5646] leading-snug mt-0.5">
                 {mode === 'adopt'
                   ? 'Upload or snap a photo to check local rescue pets for visually similar possible matches.'
                   : 'Upload or snap a pet photo to check recent community posts for possible matches.'}
@@ -301,7 +301,7 @@ export default function HomePhotoSearchModal({
           <div
             role="radiogroup"
             aria-label="Choose what you are looking for"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+            className="grid grid-cols-2 gap-1 p-1 bg-[#F2E9DF] rounded-2xl"
             data-testid="home-photo-mode-group"
           >
             <button
@@ -310,14 +310,14 @@ export default function HomePhotoSearchModal({
               aria-checked={mode === 'lost'}
               data-testid="home-photo-mode-lost"
               onClick={() => handleModeSwitch('lost')}
-              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+              className={`flex items-center justify-center gap-2 px-3 py-3 rounded-xl border text-center transition-colors cursor-pointer ${
                 mode === 'lost'
-                  ? 'bg-[#8B5E3C] text-white border-[#8B5E3C] shadow-xs'
-                  : 'bg-white text-[#3C2415] border-[#E8DDD4] hover:bg-[#FAF3EC]'
+                  ? 'bg-white text-[#3C2415] border-[#E8DDD4] shadow-sm'
+                  : 'bg-transparent text-[#6B5646] border-transparent hover:bg-white/60'
               }`}
             >
-              <Footprints className={`w-4 h-4 shrink-0 ${mode === 'lost' ? 'text-white' : 'text-[#DC2626]'}`} />
-              <span className="text-xs font-extrabold leading-tight">Looking for a lost pet?</span>
+              <Footprints className={`w-4 h-4 shrink-0 text-[#DC2626]`} />
+              <span className="text-sm font-extrabold leading-tight">Lost pet</span>
             </button>
 
             <button
@@ -326,14 +326,14 @@ export default function HomePhotoSearchModal({
               aria-checked={mode === 'adopt'}
               data-testid="home-photo-mode-adopt"
               onClick={() => handleModeSwitch('adopt')}
-              className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+              className={`flex items-center justify-center gap-2 px-3 py-3 rounded-xl border text-center transition-colors cursor-pointer ${
                 mode === 'adopt'
-                  ? 'bg-[#16A34A] text-white border-[#16A34A] shadow-xs'
-                  : 'bg-white text-[#3C2415] border-[#E8DDD4] hover:bg-[#FAF3EC]'
+                  ? 'bg-white text-[#3C2415] border-[#E8DDD4] shadow-sm'
+                  : 'bg-transparent text-[#6B5646] border-transparent hover:bg-white/60'
               }`}
             >
-              <Heart className={`w-4 h-4 shrink-0 ${mode === 'adopt' ? 'text-white' : 'text-[#16A34A]'}`} />
-              <span className="text-xs font-extrabold leading-tight">Find a pet like this to adopt?</span>
+              <Heart className={`w-4 h-4 shrink-0 text-[#16A34A]`} />
+              <span className="text-sm font-extrabold leading-tight">Adopt</span>
             </button>
           </div>
 
@@ -388,28 +388,49 @@ export default function HomePhotoSearchModal({
                   <p className="text-xs sm:text-sm font-bold text-[#3C2415]">
                     Choose a clear photo (JPEG, PNG, or WebP, max 5MB)
                   </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
                       onClick={() => uploadInputRef.current?.click()}
                       data-testid="home-photo-choose-btn"
-                      className="inline-flex items-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-xs font-bold px-4 py-2.5 rounded-full border-none cursor-pointer transition-colors"
+                      className="inline-flex flex-col items-center justify-center gap-1.5 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-sm font-bold px-4 py-5 rounded-2xl border-none cursor-pointer transition-colors"
                     >
-                      <Upload className="w-3.5 h-3.5" />
+                      <Upload className="w-6 h-6" />
                       <span>Upload Photo</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => cameraInputRef.current?.click()}
                       data-testid="home-photo-take-btn"
-                      className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] text-xs font-bold px-4 py-2.5 rounded-full cursor-pointer transition-colors"
+                      className="inline-flex flex-col items-center justify-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] text-sm font-bold px-4 py-5 rounded-2xl cursor-pointer transition-colors"
                     >
-                      <Camera className="w-3.5 h-3.5 text-[#C4622A]" />
+                      <Camera className="w-6 h-6 text-[#C4622A]" />
                       <span>Take Photo</span>
                     </button>
                   </div>
                 </div>
               )}
+            </div>
+
+            <div className="pt-1">
+              <button
+                type="submit"
+                disabled={!photoDataUrl || isSearching}
+                data-testid="home-photo-submit-btn"
+                className="w-full inline-flex items-center justify-center gap-2 bg-[#C4622A] hover:bg-[#A85020] disabled:opacity-50 text-white font-bold text-sm px-5 py-3.5 rounded-2xl border-none cursor-pointer transition-colors"
+              >
+                {isSearching ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{mode === 'adopt' ? 'Checking adoptable pets...' : 'Checking posts...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>{mode === 'adopt' ? 'Find Possible Adoptable Matches' : 'Check Possible Matches'}</span>
+                  </>
+                )}
+              </button>
             </div>
 
             {/* Compact Lost-Mode Filters */}
@@ -473,26 +494,6 @@ export default function HomePhotoSearchModal({
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="submit"
-                disabled={!photoDataUrl || isSearching}
-                data-testid="home-photo-submit-btn"
-                className="inline-flex items-center justify-center gap-2 bg-[#C4622A] hover:bg-[#A85020] disabled:opacity-50 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-full border-none cursor-pointer transition-colors"
-              >
-                {isSearching ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{mode === 'adopt' ? 'Checking adoptable pets...' : 'Checking posts...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4" />
-                    <span>{mode === 'adopt' ? 'Find Possible Adoptable Matches' : 'Check Possible Matches'}</span>
-                  </>
-                )}
-              </button>
-            </div>
           </form>
 
           {/* Lost Mode Results Section */}
