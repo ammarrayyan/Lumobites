@@ -1650,46 +1650,8 @@ export default function UnifiedPetMap({
   );
 
   const layerActionsJsx = !lockedLayer ? (
-    activeLayer === 'adopt' ? (
-      <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-adopt">
-        <button
-          type="button"
-          onClick={() => {
-            setPhotoSearchMode('adopt');
-            setIsPhotoSearchOpen(true);
-          }}
-          data-testid="unified-adopt-layer-photo-btn"
-          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full cursor-pointer transition-colors"
-        >
-          <Camera className="w-3.5 h-3.5 text-[#16A34A]" />
-          <span>AI Photo Match</span>
-        </button>
-        <Link
-          href="/adoption"
-          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-[#C4622A]" />
-          <span>AI Lifestyle Matcher</span>
-        </Link>
-        <Link
-          href="/adoption/shelter"
-          className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
-        >
-          <Building2 className="w-3.5 h-3.5" />
-          <span>Partner Shelter &rarr;</span>
-        </Link>
-      </div>
-    ) : activeLayer === 'lost' ? (
+    activeLayer === 'adopt' ? null : activeLayer === 'lost' ? (
       <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-lost">
-        <button
-          type="button"
-          onClick={() => setIsPhotoSearchOpen(true)}
-          data-testid="unified-lost-layer-photo-btn"
-          className="inline-flex items-center gap-1.5 bg-[#FAF3EC] hover:bg-[#F2E5D5] text-[#3C2415] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full cursor-pointer transition-colors"
-        >
-          <Camera className="w-3.5 h-3.5 text-[#C4622A]" />
-          <span>AI Photo Match</span>
-        </button>
         <Link
           href="/lost-pets"
           className="inline-flex items-center gap-1.5 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold px-3 py-1.5 rounded-full no-underline transition-colors"
