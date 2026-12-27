@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
+import "./lumo-premium.css";
 import Script from "next/script";
 import Link from "next/link";
 import { cookies } from "next/headers";

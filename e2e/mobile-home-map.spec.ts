@@ -149,6 +149,7 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
         reportHeight: Math.round(reportBtn.getBoundingClientRect().height),
         reportWidth: Math.round(reportBtn.getBoundingClientRect().width),
         reportBg: window.getComputedStyle(reportBtn).backgroundColor,
+        reportBgImage: window.getComputedStyle(reportBtn).backgroundImage,
         sitterTop: Math.round(sitterBtn.getBoundingClientRect().top),
         joinTop: Math.round(joinBtn.getBoundingClientRect().top),
         sitterWidth: Math.round(sitterBtn.getBoundingClientRect().width),
@@ -175,9 +176,9 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     // Layer chips AND top of map both fit above the fold (before bottom bar) at 390x844
     expect(geometry.layersBottom).toBeLessThan(700);
     expect(geometry.mapTop).toBeLessThan(700);
-    // Compact h-9 full-width primary button & side-by-side secondary pills below
+    // Primary button height & side-by-side secondary pills below
     expect(geometry.reportHeight).toBeGreaterThanOrEqual(32);
-    expect(geometry.reportHeight).toBeLessThanOrEqual(40);
+    expect(geometry.reportHeight).toBeLessThanOrEqual(52);
     expect(geometry.reportWidth).toBeGreaterThanOrEqual(340);
     expect(Math.abs(geometry.sitterTop - geometry.joinTop)).toBeLessThanOrEqual(2);
     expect(Math.abs(geometry.sitterWidth - geometry.joinWidth)).toBeLessThanOrEqual(2);
@@ -186,7 +187,9 @@ test.describe('Phone & App One-Map Homepage (mobileHomepageMap ON)', () => {
     await expect(page.getByTestId('mobile-map-scan-food-link')).toHaveAttribute('href', '/scan');
 
     // Buttons link cleanly & Scan Food is 1 tap away in MobileBottomNav
-    expect(geometry.reportBg).toBe('rgb(220, 38, 38)');
+    expect(
+      geometry.reportBg === 'rgb(220, 38, 38)' || geometry.reportBgImage.includes('linear-gradient')
+    ).toBe(true);
     await expect(page.getByTestId('mobile-home-report-lost-btn')).toHaveText(/Report Lost\/Found/);
     await expect(page.getByTestId('mobile-home-report-lost-btn')).toHaveAttribute('href', '/lost-pets/post');
     await expect(page.getByTestId('mobile-home-become-sitter-btn')).toHaveAttribute('href', '/petsitting?tab=sitter');
