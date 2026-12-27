@@ -290,8 +290,9 @@ function formatUpdatedAgo(ts: string | null): string {
 }
 
 export function getPopupDetailHref(item: UnifiedMapListing): string {
-  if (item.layer === 'lost') return `/lost-pets/${encodeURIComponent(item.id)}`;
-  if (item.layer === 'sitter') return `/petsitting/${encodeURIComponent(item.id)}`;
+  // Map ids look like "lost-<id>" / "sitter-<id>"; the real pages use the bare id (or the listing's own link).
+  if (item.layer === 'lost') return item.href || `/lost-pets/${encodeURIComponent(item.id.replace(/^lost-/, ''))}`;
+  if (item.layer === 'sitter') return item.href || `/petsitting?sitter=${encodeURIComponent(item.id.replace(/^sitter-/, ''))}`;
   return item.href || `/adoption?pet=${encodeURIComponent(item.id)}`;
 }
 
