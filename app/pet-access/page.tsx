@@ -347,14 +347,6 @@ function PetAccessContent() {
 
             {/* Portal Portal Links */}
             <div className="flex flex-col sm:flex-row gap-3 w-full justify-center text-xs font-bold">
-              <Link href="/vet-boarding/dashboard" className="text-emerald-700 hover:underline">
-                🏥 Vet Boarding Portal
-              </Link>
-              <span className="hidden sm:inline text-gray-300">•</span>
-              <Link href="/pet-daycare/dashboard" className="text-blue-700 hover:underline">
-                🐕 Daycare Partner Portal
-              </Link>
-              <span className="hidden sm:inline text-gray-300">•</span>
               <Link href="/petsitting" className="text-amber-800 hover:underline">
                 🐾 Pet Sitter Portal
               </Link>
