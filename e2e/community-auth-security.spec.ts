@@ -65,9 +65,14 @@ test.describe('Community & Public Write Routes Security', () => {
       ).status()
     ).toBe(401);
 
-    // 3. Max-length enforcement when signed in
-    const token = createTestSessionToken('community-tester@example.com');
-    const authHeaders = { 'x-account-session': token };
+    // 3. Max-length enforcement when signed in (unique user + IP per run so repeated test runs never hit shared rate-limit buckets)
+    const runSeed = Date.now() ^ Math.floor(Math.random() * 0xffffff);
+    const uniqueIp = `10.${(runSeed >> 16) & 255}.${(runSeed >> 8) & 255}.${(runSeed & 254) || 1}`;
+    const token = createTestSessionToken(`community-tester-${runSeed}@example.com`);
+    const authHeaders = {
+      'x-account-session': token,
+      'x-forwarded-for': uniqueIp,
+    };
 
     const tooLongPost = await request.post('/api/city-board/posts', {
       headers: authHeaders,
@@ -83,6 +88,7 @@ test.describe('Community & Public Write Routes Security', () => {
 
     // 4. Lost/Found report stays open to signed-out users, with spam check (>2 URLs rejected 400, not 401)
     const spamReport = await request.post('/api/lost-pets', {
+      headers: { 'x-forwarded-for': uniqueIp },
       data: {
         type: 'lost',
         species: 'dog',
