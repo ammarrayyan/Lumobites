@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
         id: s.id,
         type: 'sitter',
         name: s.name,
-        bio: s.bio || '',
+        bio: (s.bio || '').slice(0, 220),
         pet_types: s.pet_types || [],
         rating: (s.review_count && s.review_count > 0) ? (s.avg_rating || null) : null,
         review_count: s.review_count || 0,
@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
         id: v.id,
         type: 'vet',
         name: v.clinic_name,
-        bio: v.description || 'Professional Veterinary Hospital offering medical boarding, medication administration, and 24/7 clinical supervision.',
+        bio: (v.description || '').slice(0, 220) || 'Professional Veterinary Hospital offering medical boarding, medication administration, and 24/7 clinical supervision.',
         pet_types: ['Dogs', 'Cats', 'Special Needs & Medical Pets'],
         rating: 5,
         price: 'Medical Boarding Rates',
@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
         id: d.id,
         type: 'daycare',
         name: d.business_name,
-        bio: d.description || 'Supervised Pet Daycare center with indoor/outdoor play yards, webcam monitoring, and puppy socialization.',
+        bio: (d.description || '').slice(0, 220) || 'Supervised Pet Daycare center with indoor/outdoor play yards, webcam monitoring, and puppy socialization.',
         pet_types: ['Dogs', 'Cats'],
         rating: 5,
         price: 'Daycare Packages',
@@ -127,6 +127,12 @@ export async function POST(request: NextRequest) {
         services: (d.services && d.services.length > 0) ? d.services : ['Group Play', 'Supervised Outdoor Time', 'Puppy Socialization', 'Webcam/Live Monitoring', 'Basic Grooming/Bath Add-On']
       }))
     ];
+
+    // Speed: keep the prompt small. If there are very many candidates, send the best-reviewed 60.
+    if (providersForClaude.length > 60) {
+      providersForClaude.sort((a, b) => Number((b as { review_count?: number }).review_count || 0) - Number((a as { review_count?: number }).review_count || 0));
+      providersForClaude.length = 60;
+    }
 
     // 3. Query Claude AI to rank across all care categories
     const prompt = `You are an expert AI pet care matching assistant for Lumo Bites.
@@ -142,7 +148,7 @@ Evaluate all care providers based on how well they match the user's specific req
 - If user requests in-home overnight sitting, drop-in visits, walking, personalized home care -> prioritize Pet Sitters.
 - If user query is general (e.g. "pet care while I'm away for 4 days"), rank all relevant options according to quality and fit.
 
-Rank up to the top 15 matching providers from best to worst match (keep each reason to one concise sentence).
+Rank up to the top 10 matching providers from best to worst match (keep each reason to one concise sentence).
 Return ONLY a valid JSON array of ranked items with id, type ('sitter' | 'vet' | 'daycare'), match score (0-100), and a concise one-sentence reason explaining why they match the query:
 [
   {"id": "provider_id", "type": "sitter", "score": 95, "reason": "Experienced pet sitter with 5 years vet-tech background"}
@@ -153,7 +159,7 @@ Do not include any intro, outro, markdown block, or conversational text. Return 
     const response = await callAnthropicMessages({
       apiKey,
       model: AI_MODELS.sonnet,
-      maxTokens: 3072,
+      maxTokens: 1600,
       messages: [{
         role: 'user',
         content: prompt
