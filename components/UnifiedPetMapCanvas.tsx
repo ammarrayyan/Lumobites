@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { APIProvider, ColorScheme, Map, Marker, useMap } from '@vis.gl/react-google-maps';
 import { ExternalLink, ArrowRight, X, PawPrint } from 'lucide-react';
@@ -398,7 +398,9 @@ export default function UnifiedPetMapCanvas({
 
   const activeSpot = useMemo(() => {
     if (clickedSpot && resolvedSelectedItem && clickedSpot.items.some((i) => i.id === resolvedSelectedItem.id)) {
-      return clickedSpot;
+      // Re-read the group at the current zoom so the sheet count always matches the pin badge.
+      const anchorId = clickedSpot.items[0]?.id;
+      return spots.find((s) => s.items.some((i) => i.id === anchorId)) ?? clickedSpot;
     }
     if (!resolvedSelectedItem) return null;
     return spots.find((s) => s.items.some((i) => i.id === resolvedSelectedItem.id)) ?? null;
@@ -413,6 +415,47 @@ export default function UnifiedPetMapCanvas({
       setClickedSpot(null);
     }
     onSelectItem(primary);
+  };
+
+  // Phone bottom sheet: drag the handle/header up or down; it snaps to small / medium / tall.
+  const SHEET_SNAPS = [36, 62, 90];
+  const [sheetVh, setSheetVh] = useState(62);
+  const sheetDragRef = useRef<{ startY: number; startVh: number } | null>(null);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const activeSpotId = activeSpot?.id;
+  const [prevSpotId, setPrevSpotId] = useState(activeSpotId);
+  if (prevSpotId !== activeSpotId) {
+    setPrevSpotId(activeSpotId);
+    setSheetVh(62);
+  }
+
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    sheetDragRef.current = { startY: e.clientY, startVh: sheetVh };
+    setSheetDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const handleSheetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = sheetDragRef.current;
+    if (!d) return;
+    const deltaVh = ((d.startY - e.clientY) / window.innerHeight) * 100;
+    setSheetVh(Math.max(15, Math.min(92, d.startVh + deltaVh)));
+  };
+  const handleSheetPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = sheetDragRef.current;
+    sheetDragRef.current = null;
+    setSheetDragging(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (!d) return;
+    if (sheetVh < 24) {
+      handleClosePopup();
+      return;
+    }
+    const nearest = SHEET_SNAPS.reduce((a, b) => (Math.abs(b - sheetVh) < Math.abs(a - sheetVh) ? b : a));
+    setSheetVh(nearest);
   };
 
   const handleClosePopup = () => {
@@ -667,9 +710,27 @@ export default function UnifiedPetMapCanvas({
           />
           <div
             data-testid="unified-map-grouped-sheet"
-            className="fixed inset-x-0 bottom-0 z-[95] lg:absolute lg:inset-x-auto lg:top-3 lg:right-3 lg:bottom-3 lg:w-[340px] lg:z-30 bg-white rounded-t-3xl lg:rounded-2xl border border-[#E8DDD4] shadow-2xl flex flex-col max-h-[72dvh] lg:max-h-none overflow-hidden"
+            className={`fixed inset-x-0 bottom-0 z-[95] lg:absolute lg:inset-x-auto lg:top-3 lg:right-3 lg:bottom-3 lg:w-[340px] lg:z-30 bg-white rounded-t-3xl lg:rounded-2xl border border-[#E8DDD4] shadow-2xl flex flex-col h-[var(--sheet-h)] lg:h-auto lg:max-h-none overflow-hidden ${sheetDragging ? '' : 'transition-[height] duration-200'}`}
+            style={{ ['--sheet-h' as string]: `${sheetVh}dvh` }}
           >
-            <div className="px-4 py-3 border-b border-[#F0E8E0] bg-[#FAF6F4] flex items-center justify-between gap-2 shrink-0">
+            <div
+              data-testid="unified-map-grouped-handle"
+              className="lg:hidden flex justify-center pt-2 pb-1 cursor-grab touch-none bg-[#FAF6F4]"
+              onPointerDown={handleSheetPointerDown}
+              onPointerMove={handleSheetPointerMove}
+              onPointerUp={handleSheetPointerUp}
+              onPointerCancel={handleSheetPointerUp}
+              aria-label="Drag to resize"
+              role="separator"
+            >
+              <span className="w-10 h-1.5 rounded-full bg-[#D8C9BB]" />
+            </div>
+            <div className="px-4 py-2 lg:py-3 border-b border-[#F0E8E0] bg-[#FAF6F4] flex items-center justify-between gap-2 shrink-0 touch-none lg:touch-auto"
+              onPointerDown={(e) => { if ((e.target as HTMLElement).closest('button')) return; if (window.matchMedia('(min-width: 1024px)').matches) return; handleSheetPointerDown(e); }}
+              onPointerMove={handleSheetPointerMove}
+              onPointerUp={handleSheetPointerUp}
+              onPointerCancel={handleSheetPointerUp}
+            >
               <h4
                 data-testid="unified-map-grouped-header"
                 className="text-sm font-black text-[#24160E]"
