@@ -176,7 +176,7 @@ function ShelterDashboardContent() {
       if (targetInquiryId) {
         router.push(`/adoption/messages/${targetInquiryId}${targetAdopter ? `?adopter=${encodeURIComponent(targetAdopter)}` : ''}`);
       } else {
-        router.push('/adoption');
+        router.replace('/adoption/shelter');
       }
       return;
     }
@@ -243,7 +243,7 @@ function ShelterDashboardContent() {
           if (targetInquiryId) {
             router.push(`/adoption/messages/${targetInquiryId}${targetAdopter ? `?adopter=${encodeURIComponent(targetAdopter)}` : ''}`);
           } else {
-            router.push('/adoption');
+            router.replace('/adoption/shelter');
           }
         }
       } else {
@@ -253,7 +253,7 @@ function ShelterDashboardContent() {
         if (targetInquiryId) {
           router.push(`/adoption/messages/${targetInquiryId}${targetAdopter ? `?adopter=${encodeURIComponent(targetAdopter)}` : ''}`);
         } else {
-          router.push('/adoption');
+          router.replace('/adoption/shelter');
         }
       }
     } catch {
@@ -263,7 +263,7 @@ function ShelterDashboardContent() {
       if (targetInquiryId) {
         router.push(`/adoption/messages/${targetInquiryId}${targetAdopter ? `?adopter=${encodeURIComponent(targetAdopter)}` : ''}`);
       } else {
-        router.push('/adoption');
+        router.replace('/adoption/shelter');
       }
     } finally {
       setLoading(false);
@@ -955,8 +955,8 @@ function ShelterDashboardContent() {
               >
                 Update Details & Re-apply Now &rarr;
               </button>
-              <Link href="/adoption" className="text-xs font-bold text-gray-500 hover:underline">
-                &larr; Return to Public Adoption Page
+              <Link href="/?layer=adopt" className="text-xs font-bold text-gray-500 hover:underline">
+                &larr; Browse Adoptable Pets
               </Link>
             </div>
           </div>
@@ -1120,11 +1120,11 @@ function ShelterDashboardContent() {
                   ✏️ Edit Shelter Profile
                 </button>
                 <Link
-                  href="/adoption"
+                  href="/?layer=adopt"
                   className="px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 font-bold text-xs hover:bg-blue-100 transition-colors"
                   style={{ textDecoration: 'none' }}
                 >
-                  🔍 View Listing on Adoption Page
+                  🔍 View Adoptable Pets on Map
                 </Link>
               </div>
             </div>

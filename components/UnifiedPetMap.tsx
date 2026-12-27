@@ -55,6 +55,7 @@ const LazyHomeSitterModal = dynamic(() => import('@/components/HomeSitterModal')
 const LazyChatModal = dynamic(() => import('@/components/ChatModal'), { ssr: false });
 const LazyPartnerReviewsListModal = dynamic(() => import('@/components/PartnerReviewsListModal'), { ssr: false });
 const LazyHomePhotoSearchModal = dynamic(() => import('@/components/HomePhotoSearchModal'), { ssr: false });
+const LazyAdoptionLifestyleModal = dynamic(() => import('@/components/AdoptionLifestyleModal'), { ssr: false });
 
 const PENDING_HOME_ACTION_KEY = 'lumo_pending_home_map_action';
 
@@ -98,6 +99,7 @@ export interface UnifiedPetMapProps {
   mobileActions?: React.ReactNode;
   initialPhotoOpen?: boolean;
   initialPhotoMode?: PhotoSearchMode;
+  initialLifestyleOpen?: boolean;
 }
 
 export default function UnifiedPetMap({
@@ -116,6 +118,7 @@ export default function UnifiedPetMap({
   mobileActions,
   initialPhotoOpen = false,
   initialPhotoMode = 'lost',
+  initialLifestyleOpen = false,
 }: UnifiedPetMapProps) {
   const router = useRouter();
   const isMobileLayout = layout === 'mobile';
@@ -260,10 +263,18 @@ export default function UnifiedPetMap({
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
   const [aiLimitIsPro, setAiLimitIsPro] = useState<boolean | undefined>(undefined);
   const [isPhotoSearchOpen, setIsPhotoSearchOpen] = useState(initialPhotoOpen);
+  const [isLifestyleOpen, setIsLifestyleOpen] = useState(initialLifestyleOpen);
   const [photoSearchMode, setPhotoSearchMode] = useState<PhotoSearchMode>(initialPhotoMode);
   const [lostChatPet, setLostChatPet] = useState<PublicPhotoMatchPet | null>(null);
   const prevInitialPhotoRef = useRef(initialPhotoOpen);
   const prevInitialPhotoModeRef = useRef(initialPhotoMode);
+  const prevInitialLifestyleRef = useRef(initialLifestyleOpen);
+  useEffect(() => {
+    if (initialLifestyleOpen && !prevInitialLifestyleRef.current) {
+      setIsLifestyleOpen(true);
+    }
+    prevInitialLifestyleRef.current = initialLifestyleOpen;
+  }, [initialLifestyleOpen]);
   useEffect(() => {
     if (initialPhotoOpen && !prevInitialPhotoRef.current) {
       setPhotoSearchMode(initialPhotoMode);
@@ -1424,6 +1435,17 @@ export default function UnifiedPetMap({
           </button>
         );
       })}
+      {activeLayer === 'adopt' && (
+        <button
+          type="button"
+          data-testid="adopt-ai-match-pill"
+          onClick={() => setIsLifestyleOpen(true)}
+          className={`${isMobileLayout ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'} rounded-full font-bold flex items-center gap-1 transition-all cursor-pointer border border-[#DFC9B4] bg-[#FFF4EC] text-[#C4622A] hover:bg-[#FCE8D8] shrink-0`}
+        >
+          <Sparkles className="w-3 h-3" aria-hidden="true" />
+          <span>AI Match</span>
+        </button>
+      )}
     </div>
   );
 
@@ -2288,6 +2310,22 @@ export default function UnifiedPetMap({
               alert('Failed to submit report.');
             }
           }}
+        />
+      )}
+      {isLifestyleOpen && (
+        <LazyAdoptionLifestyleModal
+          isOpen={isLifestyleOpen}
+          onClose={() => setIsLifestyleOpen(false)}
+          adoptPets={aiScopedItems
+            .filter((i) => i.layer === 'adopt')
+            .map((i) => ({
+              id: i.id.replace(/^adopt-/, ''),
+              name: i.title,
+              species: i.species,
+              source: i.source === 'rescuegroups' ? 'rescuegroups' : 'lumo_bites',
+              url: i.href,
+              shelter_id: i.shelterId,
+            }))}
         />
       )}
       {shelterReviewsTarget && (

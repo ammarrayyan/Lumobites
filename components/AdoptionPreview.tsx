@@ -57,7 +57,7 @@ export default function AdoptionPreview() {
               Adopt a Pet in Your Area
             </h2>
             <p className="text-[#666666] text-sm md:text-base mt-1 max-w-2xl leading-relaxed">
-              Find adoptable pets from verified local shelters and rescue partners.
+              Find adoptable pets from partner shelters and rescue partners.
             </p>
           </div>
 

@@ -14,13 +14,16 @@ interface MobileHomeMapSectionProps {
 function MobileHomeLayerSync({
   onLayerChange,
   onPhotoParam,
+  onLifestyleParam,
 }: {
   onLayerChange: (layer: ActiveLayerFilter) => void;
   onPhotoParam: (open: boolean, mode: PhotoSearchMode) => void;
+  onLifestyleParam: (open: boolean) => void;
 }) {
   const searchParams = useSearchParams();
   const rawLayer = (searchParams.get('layer') || '').toLowerCase();
   const rawPhoto = (searchParams.get('photo') || '').toLowerCase();
+  const rawLifestyle = (searchParams.get('lifestyle') || '').toLowerCase();
 
   useEffect(() => {
     const resolved: ActiveLayerFilter =
@@ -34,6 +37,10 @@ function MobileHomeLayerSync({
     onPhotoParam(open, mode);
   }, [rawPhoto, onPhotoParam]);
 
+  useEffect(() => {
+    onLifestyleParam(rawLifestyle === '1' || rawLifestyle === 'true');
+  }, [rawLifestyle, onLifestyleParam]);
+
   return null;
 }
 
@@ -41,6 +48,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
   const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
   const [urlPhotoMode, setUrlPhotoMode] = useState<PhotoSearchMode>('lost');
+  const [urlLifestyleOpen, setUrlLifestyleOpen] = useState(false);
   const [isKnownSitter, setIsKnownSitter] = useState(false);
 
   useEffect(() => {
@@ -113,6 +121,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
             setUrlPhotoOpen(open);
             setUrlPhotoMode(mode);
           }}
+          onLifestyleParam={setUrlLifestyleOpen}
         />
       </Suspense>
       <div className="max-w-[540px] mx-auto space-y-2">
@@ -130,7 +139,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
         </div>
 
         {/* Search, compact CTAs, Layer Pills, Map, Scan quick-link, Filters & List */}
-        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} mobileActions={actionButtons} />
+        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} initialLifestyleOpen={urlLifestyleOpen} mobileActions={actionButtons} />
 
         <div className="pt-2 pb-2 text-center">
           <Link

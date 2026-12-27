@@ -22,6 +22,7 @@ export default function ShelterRegistrationPage() {
 
   // OTP Verification state
   const [otpStep, setOtpStep] = useState<'email' | 'code'>('email');
+  const [otpEmailInput, setOtpEmailInput] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
@@ -42,23 +43,33 @@ export default function ShelterRegistrationPage() {
     org_photo_url: '',
   });
 
-  // Load saved authenticated email from localStorage on mount
+  // Load saved authenticated email from localStorage on mount and on sign-in updates
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const savedEmail = (
-      localStorage.getItem('lumo_pro_email') ||
-      localStorage.getItem('lumo_sitter_email') ||
-      localStorage.getItem('lumo_shelter_email') ||
-      ''
-    ).trim();
+    const syncAuth = () => {
+      const savedEmail = (
+        localStorage.getItem('lumo_pro_email') ||
+        localStorage.getItem('lumo_sitter_email') ||
+        localStorage.getItem('lumo_shelter_email') ||
+        ''
+      ).trim();
 
-    if (savedEmail) {
-      setShelterEmail(savedEmail);
-      setForm(prev => ({ ...prev, email: savedEmail }));
-      fetchExistingShelter(savedEmail);
-    } else {
-      setLoading(false);
-    }
+      if (savedEmail) {
+        setShelterEmail(savedEmail);
+        setForm(prev => ({ ...prev, email: savedEmail }));
+        fetchExistingShelter(savedEmail);
+      } else {
+        setLoading(false);
+      }
+    };
+
+    syncAuth();
+    window.addEventListener('lumo-pro-update', syncAuth);
+    window.addEventListener('lumo-signin-success', syncAuth);
+    return () => {
+      window.removeEventListener('lumo-pro-update', syncAuth);
+      window.removeEventListener('lumo-signin-success', syncAuth);
+    };
   }, []);
 
   const [existingConflictMsg, setExistingConflictMsg] = useState('');
@@ -126,7 +137,7 @@ export default function ShelterRegistrationPage() {
   };
 
   const handleSendOtp = async () => {
-    const trimmed = shelterEmail.trim().toLowerCase();
+    const trimmed = otpEmailInput.trim().toLowerCase();
     if (!trimmed || !trimmed.includes('@')) {
       setOtpError('Please enter a valid email address.');
       return;
@@ -154,7 +165,7 @@ export default function ShelterRegistrationPage() {
   };
 
   const handleVerifyOtp = async () => {
-    const trimmedEmail = shelterEmail.trim().toLowerCase();
+    const trimmedEmail = otpEmailInput.trim().toLowerCase();
     const trimmedCode = otpCode.trim();
     if (!trimmedCode || trimmedCode.length < 6) {
       setOtpError('Please enter the 6-digit code.');
@@ -178,6 +189,7 @@ export default function ShelterRegistrationPage() {
       document.cookie = `lumo_pro_email=${encodeURIComponent(trimmedEmail)}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
       window.dispatchEvent(new Event('lumo-pro-update'));
 
+      setShelterEmail(trimmedEmail);
       setForm(prev => ({ ...prev, email: trimmedEmail }));
       await fetchExistingShelter(trimmedEmail);
     } catch (err: any) {
@@ -349,9 +361,9 @@ export default function ShelterRegistrationPage() {
             <div className="w-14 h-14 bg-orange-50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-100">
               <Mail className="w-7 h-7 text-[#8B5E3C]" />
             </div>
-            <h2 className="text-xl font-black text-[#191919] mb-1.5">Sign In / Register</h2>
+            <h2 className="text-xl font-black text-[#191919] mb-1.5">Continue with email</h2>
             <p className="text-xs text-[#8B7E7D] leading-relaxed mb-6">
-              Enter your contact email to receive a secure 6-digit verification code.
+              Enter your organization email to receive a 6-digit code.
             </p>
 
             {otpError && (
@@ -368,8 +380,8 @@ export default function ShelterRegistrationPage() {
                   </label>
                   <input
                     type="email"
-                    value={shelterEmail}
-                    onChange={e => setShelterEmail(e.target.value)}
+                    value={otpEmailInput}
+                    onChange={e => setOtpEmailInput(e.target.value)}
                     placeholder="contact@shelter.org"
                     className="w-full bg-[#FAF6F0] border border-gray-200 rounded-xl p-3 text-sm text-gray-900 focus:outline-none focus:border-[#8B5E3C]"
                   />
@@ -381,14 +393,14 @@ export default function ShelterRegistrationPage() {
                   className="w-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-3.5 rounded-xl text-sm transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer border-none disabled:opacity-50"
                 >
                   {otpSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                  Send 6-Digit Code
+                  Continue with email
                 </button>
               </div>
             ) : (
               <div className="space-y-4 text-left">
                 <div>
                   <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
-                    Enter 6-Digit Code sent to {shelterEmail}
+                    Enter 6-Digit Code sent to {otpEmailInput}
                   </label>
                   <input
                     type="text"
@@ -429,7 +441,7 @@ export default function ShelterRegistrationPage() {
             <div className="flex items-center justify-between border-b border-[#E8DDD4] pb-4 mb-6">
               <div>
                 <h2 className="text-lg font-black text-[#191919]">Organization Details</h2>
-                <p className="text-xs text-[#8B7E7D]">Signed in as <strong>{shelterEmail}</strong></p>
+                <p className="text-xs text-[#8B7E7D]">Signed in as <strong>{shelterEmail}</strong> · Applications stay hidden until approved.</p>
               </div>
               <button
                 type="button"

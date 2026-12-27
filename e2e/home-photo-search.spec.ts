@@ -378,9 +378,9 @@ test.describe('Homepage In-Page Photo Search', () => {
     await page.getByTestId('home-photo-submit-btn').click();
     await expect(page.getByRole('link', { name: /Upgrade to Membership/i })).toBeVisible();
 
-    // 4. Verify /adoption keeps AI Lifestyle Matcher intact and Photo Visual Matcher links to /?photo=adopt
+    // 4. Verify /adoption redirects to /?layer=adopt where AI Match pill is visible
     await page.goto('/adoption');
-    await expect(page.getByRole('button', { name: /AI Lifestyle Matcher/i })).toBeVisible();
-    await expect(page.getByTestId('adoption-photo-visual-matcher-link')).toHaveAttribute('href', '/?photo=adopt');
+    await expect(page).toHaveURL(/\/\?layer=adopt/);
+    await expect(page.getByTestId('adopt-ai-match-pill')).toBeVisible();
   });
 });

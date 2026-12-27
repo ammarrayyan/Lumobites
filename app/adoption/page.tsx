@@ -90,6 +90,7 @@ function AdoptionContent() {
 
   // Active Pet Chat Modal State
   const [activeChatPet, setActiveChatPet] = useState<any>(null);
+  const [shouldRedirect, setShouldRedirect] = useState<boolean>(true);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -97,15 +98,33 @@ function AdoptionContent() {
     const tabParam = (sp.get('tab') || '').toLowerCase();
     const matcherParam = (sp.get('matcher') || '').toLowerCase();
     const photoParam = (sp.get('photo') || '').toLowerCase();
-    if (tabParam === 'visual' || tabParam === 'photo' || matcherParam === 'visual' || photoParam === '1' || photoParam === 'true') {
-      router.replace('/?photo=adopt');
-      return;
-    }
+    const sectionParam = (sp.get('section') || '').toLowerCase();
     const reviewShelterId = sp.get('review_shelter');
     const deepPetId = sp.get('pet');
     const petId = sp.get('pet_id') || undefined;
     const petName = sp.get('pet_name') || undefined;
     const confirmAdopter = sp.get('confirm_adopter') === 'true';
+
+    const hasDeepLink = Boolean(deepPetId || petId || confirmAdopter || reviewShelterId);
+
+    if (!hasDeepLink) {
+      if (tabParam === 'visual' || tabParam === 'photo' || matcherParam === 'visual' || photoParam === '1' || photoParam === 'true') {
+        router.replace('/?photo=adopt');
+        return;
+      }
+      if (tabParam === 'lifestyle' || matcherParam === 'lifestyle') {
+        router.replace('/?layer=adopt&lifestyle=1');
+        return;
+      }
+      if (sectionParam === 'shelter-register') {
+        router.replace('/adoption/shelter');
+        return;
+      }
+      router.replace('/?layer=adopt');
+      return;
+    }
+
+    setShouldRedirect(false);
 
     if (deepPetId) {
       fetch(`/api/adoption/pets?id=${encodeURIComponent(deepPetId)}`, {
@@ -688,6 +707,10 @@ function AdoptionContent() {
     }
   };
 
+  if (shouldRedirect) {
+    return null;
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F3EE] text-[#2B231D] font-sans font-inter pb-28 lg:pb-12">
       {/* HERO SECTION */}
@@ -700,7 +723,7 @@ function AdoptionContent() {
             Find Your New Best Friend
           </h1>
           <p className="text-sm sm:text-base font-normal text-[#2B231D] max-w-2xl mx-auto leading-relaxed">
-            Search adoptable pets from verified local shelters and RescueGroups partners. Use AI lifestyle matching or visual photo recognition to find your match.
+            Search adoptable pets from partner shelters and RescueGroups partners. Use AI lifestyle matching or visual photo recognition to find your match.
           </p>
 
           {/* AI MATCHERS TRIGGERS */}
@@ -1482,7 +1505,7 @@ function AdoptionContent() {
                         ))}
                       </div>
                       <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                        Verified Adopter
+                        Partner Shelter
                       </span>
                     </div>
                     <p className="text-xs text-[#2E2419] italic leading-relaxed">

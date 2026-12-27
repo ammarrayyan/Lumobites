@@ -975,7 +975,15 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
         >
           <div className="bg-white rounded-3xl p-6 md:p-8 w-full max-w-md shadow-2xl relative my-auto">
             <button 
-              onClick={() => { setShowSignInModal(false); setSignInStep('email'); setSignInError(''); setAlreadyProMsg(false); }}
+              onClick={() => {
+                setShowSignInModal(false);
+                setSignInStep('email');
+                setSignInError('');
+                setAlreadyProMsg(false);
+                if (typeof window !== 'undefined') {
+                  localStorage.removeItem('lumo_redirect_after_login');
+                }
+              }}
               className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>

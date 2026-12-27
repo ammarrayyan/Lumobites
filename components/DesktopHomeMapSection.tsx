@@ -15,13 +15,16 @@ interface DesktopHomeMapSectionProps {
 function DesktopHomeLayerSync({
   onLayerChange,
   onPhotoParam,
+  onLifestyleParam,
 }: {
   onLayerChange: (layer: ActiveLayerFilter) => void;
   onPhotoParam: (open: boolean, mode: PhotoSearchMode) => void;
+  onLifestyleParam: (open: boolean) => void;
 }) {
   const searchParams = useSearchParams();
   const rawLayer = (searchParams.get('layer') || '').toLowerCase();
   const rawPhoto = (searchParams.get('photo') || '').toLowerCase();
+  const rawLifestyle = (searchParams.get('lifestyle') || '').toLowerCase();
 
   useEffect(() => {
     const resolved: ActiveLayerFilter =
@@ -39,6 +42,10 @@ function DesktopHomeLayerSync({
     onPhotoParam(open, mode);
   }, [rawPhoto, onPhotoParam]);
 
+  useEffect(() => {
+    onLifestyleParam(rawLifestyle === '1' || rawLifestyle === 'true');
+  }, [rawLifestyle, onLifestyleParam]);
+
   return null;
 }
 
@@ -52,6 +59,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
   const [urlLayer, setUrlLayer] = useState<ActiveLayerFilter>('all');
   const [urlPhotoOpen, setUrlPhotoOpen] = useState(false);
   const [urlPhotoMode, setUrlPhotoMode] = useState<PhotoSearchMode>('lost');
+  const [urlLifestyleOpen, setUrlLifestyleOpen] = useState(false);
   const [isKnownSitter, setIsKnownSitter] = useState(false);
 
   useEffect(() => {
@@ -87,6 +95,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
             setUrlPhotoOpen(open);
             setUrlPhotoMode(mode);
           }}
+          onLifestyleParam={setUrlLifestyleOpen}
         />
       </Suspense>
       <div className="max-w-[1240px] mx-auto space-y-6">
@@ -163,7 +172,7 @@ export default function DesktopHomeMapSection({ isSignedIn }: DesktopHomeMapSect
         </div>
 
         {/* 3-Layer Unified Map & Synced List */}
-        <UnifiedPetMap initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} />
+        <UnifiedPetMap initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} initialLifestyleOpen={urlLifestyleOpen} />
 
         {/* Compact "More" Row (Food Scan, Supplies, Membership) */}
         <div
