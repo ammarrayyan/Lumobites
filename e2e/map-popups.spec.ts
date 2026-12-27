@@ -232,4 +232,29 @@ test.describe('Item A: Map Popups, Grouped Sheet, and Adopt Chip Count', () => {
     expect(navMetrics?.coveredByNav).toBe(true);
     await page.screenshot({ path: `${ARTIFACT_DIR}/after_top_band_scrolled_390x844.png` });
   });
+
+  test('homepage headline uses Plus Jakarta Sans weight 800 and body uses Inter at 390x844', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('lumo_terms_accepted', 'true');
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'I am 18 or older' }).click({ timeout: 4000 }).catch(() => {});
+
+    const typography = await page.evaluate(() => {
+      const h1 = document.querySelector('h1.font-display-serif') as HTMLElement | null;
+      const bodyStyle = window.getComputedStyle(document.body);
+      const h1Style = h1 ? window.getComputedStyle(h1) : null;
+      return {
+        h1Font: h1Style?.fontFamily.toLowerCase() ?? '',
+        h1Weight: h1Style?.fontWeight ?? '',
+        bodyFont: bodyStyle.fontFamily.toLowerCase(),
+      };
+    });
+
+    expect(typography.h1Font).toContain('plus jakarta sans');
+    expect(typography.h1Weight).toBe('800');
+    expect(typography.bodyFont).toContain('inter');
+    await page.screenshot({ path: `${ARTIFACT_DIR}/after_headline_390x844.png` });
+  });
 });

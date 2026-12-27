@@ -99,7 +99,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .font-display-serif {
-  font-family: var(--font-fraunces), Georgia, serif;
+  font-family: var(--font-plus-jakarta), 'Inter', sans-serif;
 }
 
 .text-brand-espresso {

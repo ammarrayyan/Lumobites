@@ -160,7 +160,7 @@ test.describe('Phase 1: Desktop Unified 3-Layer Homepage Map & Nav Cleanup', () 
       };
     });
     expect(ctaStyles.h1Color).toBe('rgb(36, 22, 14)');
-    expect(ctaStyles.h1Font.toLowerCase()).toContain('fraunces');
+    expect(ctaStyles.h1Font.toLowerCase()).toContain('plus jakarta sans');
     expect(ctaStyles.sectionBg).toBe('rgb(253, 250, 247)');
     expect(ctaStyles.reportH).toBe(ctaStyles.sitterH);
     expect(ctaStyles.reportBg).toBe('rgb(220, 38, 38)');

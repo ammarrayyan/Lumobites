@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Fraunces } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import "./lumo-premium.css";
 import Script from "next/script";
@@ -17,11 +17,10 @@ import TermsModal from "@/components/TermsModal";
 import MobileLongPressProtection from "@/components/MobileLongPressProtection";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
-const fraunces = Fraunces({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["600", "700"],
   display: "swap",
-  variable: "--font-fraunces",
+  variable: "--font-plus-jakarta",
 });
 
 export const viewport: Viewport = {
@@ -77,7 +76,7 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="en" className={fraunces.variable}>
+    <html lang="en" className={plusJakarta.variable}>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
