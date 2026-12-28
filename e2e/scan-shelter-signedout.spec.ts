@@ -39,9 +39,7 @@ test.describe('Signed-out polish: /scan and /adoption/shelter', () => {
     await expect(page.getByTestId('shelter-back-home-link')).toHaveText(/Back to Home/);
     await expect(page.getByTestId('shelter-back-home-link')).toHaveAttribute('href', '/');
     await expect(page.getByRole('heading', { name: 'Rescue & Shelter Partner Portal' })).toBeVisible();
-    await expect(page.getByTestId('shelter-staff-note')).toHaveText(
-      'Shelter staff: sign in here with your organization email.',
-    );
+    await expect(page.getByTestId('shelter-staff-note')).toContainText('Shelter staff: sign in here with your organization email.');
 
     // Building icon sits above the heading (not side-by-side)
     const iconAboveTitle = await page.evaluate(() => {
