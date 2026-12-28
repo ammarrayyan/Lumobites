@@ -1374,11 +1374,15 @@ export default function UnifiedPetMap({
       ).map((tab) => {
         const isSelected = activeLayer === tab.key;
         const isAdoptChipLoading = tab.key === 'adopt' && isLoadingRg;
+        // Adoptable pets (RescueGroups) are only loaded once the Adopt tab is opened, so a count
+        // before that would read "(0)" even though pets exist. Show the number only on the open Adopt tab.
+        const hideAdoptCount = tab.key === 'adopt' && !isSelected;
         const isEmpty =
           hasSearched &&
           tab.key !== 'all' &&
           tab.count === 0 &&
-          !isAdoptChipLoading;
+          !isAdoptChipLoading &&
+          !hideAdoptCount;
         return (
           <button
             key={tab.key}
@@ -1444,7 +1448,7 @@ export default function UnifiedPetMap({
           >
             {tab.dot && <span className={`w-2 h-2 rounded-full ${tab.dot}`} />}
             <span>{tab.label}</span>
-            {hasSearched && (
+            {hasSearched && !hideAdoptCount && (
               <span
                 data-testid={isAdoptChipLoading ? 'adopt-count-loading' : undefined}
                 className={`text-[11px] inline-flex items-center gap-0.5 ${isSelected ? 'text-white/90' : 'text-[#5E4B3C]'}`}
