@@ -425,7 +425,7 @@ function MessagesInboxContent() {
             <p className="text-xs sm:text-sm text-[#6B5646] mt-0.5">
               {alertsOnly
                 ? 'Updates about your bookings, reports and account.'
-                : 'Private conversations across Sitters, Shelters, and Lost &amp; Found Pets. Emails and phone numbers stay hidden.'}
+                : 'Private conversations across Sitters, Shelters, and Lost & Found Pets. Emails and phone numbers stay hidden.'}
             </p>
           </div>
           <Link
