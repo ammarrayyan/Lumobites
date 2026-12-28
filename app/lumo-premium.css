@@ -178,8 +178,8 @@ div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg
 
 /* Phones: centered pop-ups become bottom sheets */
 @media (max-width:639px){
-  div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg-black"],[class*="bg-white/"]){align-items:flex-end!important;padding:0!important}
-  div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg-black"],[class*="bg-white/"]) > div{width:100%!important;max-width:none!important;max-height:92dvh;overflow-y:auto;border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;border-top-left-radius:28px!important;border-top-right-radius:28px!important;padding-bottom:max(env(safe-area-inset-bottom,0px),0px)}
+  div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg-black"],[class*="bg-white/"]){align-items:flex-end!important;padding:0!important;z-index:10000!important}
+  div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg-black"],[class*="bg-white/"]) > div{width:100%!important;max-width:none!important;max-height:92dvh;overflow-y:auto;border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;border-top-left-radius:28px!important;border-top-right-radius:28px!important;margin:auto 0 0 0!important;padding-bottom:max(env(safe-area-inset-bottom,0px),20px)!important}
 }
 
 /* Smooth presses and hovers on every tappable card/link */
