@@ -640,6 +640,24 @@ function ShelterDashboardContent() {
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [editPhotoUrl, setEditPhotoUrl] = useState('');
 
+  // Logo upload (no more pasting links): JPG/PNG/WebP, max 2 MB. The server checks type and size again and stores the file.
+  const readLogoFile = (file: File | undefined | null): Promise<string | null> =>
+    new Promise((resolve) => {
+      if (!file) return resolve(null);
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        alert('Logo must be a JPG, PNG or WebP image.');
+        return resolve(null);
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        alert('Logo is too large. Please choose an image under 2 MB.');
+        return resolve(null);
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+
   const handleSaveOrgPhoto = async () => {
     if (!shelterInfo?.id) return;
     try {
@@ -1468,28 +1486,45 @@ function ShelterDashboardContent() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-[#4A3E3D] block mb-1">Organization Logo / Photo URL</label>
+                  <label className="text-xs font-bold text-[#4A3E3D] block mb-1">Organization Logo</label>
                   {isEditingProfile ? (
                     <div className="space-y-2">
-                      <input
-                        type="url"
-                        value={profileForm.org_photo_url || ''}
-                        onChange={e => setProfileForm({ ...profileForm, org_photo_url: e.target.value })}
-                        className="w-full bg-[#FAF6F2] border border-[#E2D5C8] rounded-xl px-3.5 py-2.5 text-sm text-[#2E2419] focus:outline-none focus:border-[#8B5E3C] focus:ring-2 focus:ring-[#8B5E3C]/20"
-                        placeholder="https://... (optional)"
-                      />
-                      <p className="text-[11px] text-[#8B7E7D]">Auto-fetched from website if left blank.</p>
-                      {profileForm.org_photo_url && (
-                        <div className="flex items-center gap-2">
-                          <img src={profileForm.org_photo_url} alt="Logo preview" className="w-10 h-10 rounded-xl object-cover border border-[#DFD3C7]" />
-                          <span className="text-[11px] text-[#8B7E7D] font-medium">Logo Preview</span>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-3">
+                        {profileForm.org_photo_url ? (
+                          <img src={profileForm.org_photo_url} alt="Logo preview" className="w-14 h-14 rounded-2xl object-cover border border-[#DFD3C7]" />
+                        ) : (
+                          <div className="w-14 h-14 rounded-2xl bg-[#FAF6F2] border border-dashed border-[#DFD3C7] flex items-center justify-center text-[#8B7E7D] text-[10px] font-bold">No logo</div>
+                        )}
+                        <label className="px-4 py-2.5 rounded-full bg-white border border-[#E8DDD4] text-[#8B5E3C] text-xs font-bold cursor-pointer">
+                          {profileForm.org_photo_url ? 'Change logo' : 'Upload logo'}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            data-testid="shelter-logo-upload"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = '';
+                              const dataUrl = await readLogoFile(f);
+                              if (dataUrl) setProfileForm((prev: any) => ({ ...prev, org_photo_url: dataUrl }));
+                            }}
+                          />
+                        </label>
+                        {profileForm.org_photo_url && (
+                          <button
+                            type="button"
+                            onClick={() => setProfileForm((prev: any) => ({ ...prev, org_photo_url: '' }))}
+                            className="text-xs font-bold text-gray-500 underline bg-transparent border-none cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#8B7E7D]">JPG, PNG or WebP, up to 2 MB. If left empty we try to use your website&apos;s logo.</p>
                     </div>
                   ) : profileForm.org_photo_url ? (
                     <div className="flex items-center gap-3">
-                      <img src={profileForm.org_photo_url} alt="Shelter logo" className="w-12 h-12 rounded-xl object-cover border border-[#DFD3C7] shadow-2xs" />
-                      <span className="text-xs text-[#8B7E7D] font-medium">{profileForm.org_photo_url}</span>
+                      <img src={profileForm.org_photo_url} alt="Shelter logo" className="w-14 h-14 rounded-2xl object-cover border border-[#DFD3C7] shadow-2xs" />
                     </div>
                   ) : (
                     <p className="text-sm text-gray-400">—</p>
@@ -2190,19 +2225,26 @@ function ShelterDashboardContent() {
                 <X className="w-4 h-4 text-gray-600" />
               </button>
             </div>
-            <p className="text-xs text-gray-500">Enter a direct image URL for your rescue or shelter logo.</p>
+            <p className="text-xs text-gray-500">Upload your rescue or shelter logo (JPG, PNG or WebP, up to 2 MB).</p>
 
             <div className="space-y-3 text-xs">
               {editPhotoUrl && (
                 <img src={editPhotoUrl} alt="Preview" className="w-20 h-20 rounded-2xl object-cover border border-amber-200 mx-auto" />
               )}
-              <input
-                type="url"
-                placeholder="https://..."
-                value={editPhotoUrl}
-                onChange={e => setEditPhotoUrl(e.target.value)}
-                className="w-full bg-[#FAF6F0] border border-gray-200 rounded-xl p-2.5"
-              />
+              <label className="block w-full text-center px-4 py-3 rounded-full bg-white border border-[#E8DDD4] text-[#8B5E3C] text-xs font-bold cursor-pointer">
+                {editPhotoUrl ? 'Choose a different picture' : 'Choose a picture'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    const dataUrl = await readLogoFile(f);
+                    if (dataUrl) setEditPhotoUrl(dataUrl);
+                  }}
+                />
+              </label>
 
               <div className="flex gap-2 pt-2">
                 <button
