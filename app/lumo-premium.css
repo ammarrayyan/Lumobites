@@ -67,7 +67,6 @@ body:has([role="dialog"][aria-modal="true"]) [data-testid="status-bar-safe-area-
 
 /* Map-first mobile home: edge-to-edge map (no card corners/border) and a see-through status strip. */
 [data-testid="mobile-map-first-stage"] [data-testid="unified-map-stage"]{border-radius:0!important;border:0!important;box-shadow:none!important;background:#E8EFE3!important}
-body.lumo-home-map-fixed [data-testid="status-bar-safe-area-strip"]{background-color:rgba(251,248,244,.78)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 
 /* App-wide pass for Sitter, Messages, Partner Shelter, Pet Food: pill buttons, softer cards, calmer type. */
 main button[class*="rounded-xl"]:not(.text-left):not(.w-full)[class*="py-"],
@@ -195,13 +194,9 @@ a,summary,label[for]{transition:color .18s ease,background-color .18s ease,borde
   body.lumo-home-map-fixed .gm-style-cc span{color:#3C2415!important;font-size:9px!important}
 }
 
-/* Phone home: the app's WebView stops short of the very top/bottom (native white bands).
-   Fade the map into white at those two edges so it blends instead of ending in a hard line. */
+/* Phone home: solid cream strip under the home indicator, same as the cream strip under the clock on every tab. */
 @media (max-width: 1023px) {
-  body.lumo-home-map-fixed::before,
-  body.lumo-home-map-fixed::after{content:"";position:fixed;left:0;right:0;height:22px;z-index:11;pointer-events:none}
-  body.lumo-home-map-fixed::before{top:0;background:linear-gradient(to bottom,#FBF8F4 0%,rgba(251,248,244,.6) 45%,rgba(251,248,244,0) 100%)}
-  body.lumo-home-map-fixed::after{bottom:0;background:linear-gradient(to top,#FBF8F4 0%,rgba(251,248,244,.75) 50%,rgba(251,248,244,0) 100%)}
+  body.lumo-home-map-fixed::after{content:"";position:fixed;left:0;right:0;bottom:0;height:env(safe-area-inset-bottom,0px);background:#FBF8F4;z-index:999999;pointer-events:none}
 }
 
 /* Phone home: paint the whole page canvas cream (same as the other tabs) so the strips under the clock and home indicator match them. */
