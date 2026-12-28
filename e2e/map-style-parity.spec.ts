@@ -8,7 +8,7 @@ import type { UnifiedMapListing } from '../app/api/map/listings/route';
 const ARTIFACT_DIR =
   'C:/Users/user/.gemini/antigravity/brain/0fcaf360-97f8-4450-b67d-9da3bcc2b7aa';
 
-const GREEN_LOCAL = 'rgb(22, 163, 74)'; // #16A34A
+const GREEN_LOCAL = 'rgb(124, 58, 237)'; // #7C3AED (Partner Shelter purple)
 const TEAL_RG = 'rgb(13, 148, 136)'; // #0D9488
 
 const UNIFIED_LOCAL_PETS = [
@@ -158,16 +158,16 @@ test.describe('Map style parity & single homepage map', () => {
     await page.getByTestId('unified-map-search-btn').click();
     release();
     const legend = page.getByTestId('adopt-source-legend');
-    await expect(legend).toContainText('Lumo Bites Local');
+    await expect(legend).toContainText('Partner Shelter');
     await expect(legend).toContainText('(1)');
     await expect(legend).toContainText('RescueGroups');
     await expect(legend).toContainText('(2)');
-    expect(await chipDotColor(page, 'adopt-source-legend', 'Lumo Bites Local')).toBe(GREEN_LOCAL);
+    expect(await chipDotColor(page, 'adopt-source-legend', 'Partner Shelter')).toBe(GREEN_LOCAL);
     expect(await chipDotColor(page, 'adopt-source-legend', 'RescueGroups')).toBe(TEAL_RG);
     await expect(page.getByTestId('rescuegroups-attribution')).toBeVisible();
   });
 
-  test('homepage Adopt layer shows Lumo Bites Local (green) / RescueGroups (teal) chips and renders clean 1440x900 & 390x844 screenshots', async ({
+  test('homepage Adopt layer shows Partner Shelter (green) / RescueGroups (teal) chips and renders clean 1440x900 & 390x844 screenshots', async ({
     page,
   }) => {
     await bypassTerms(page);
@@ -224,11 +224,11 @@ test.describe('Map style parity & single homepage map', () => {
       await page.getByTestId('unified-map-search-btn').click();
       await page.getByTestId('unified-map-layer-adopt').click();
       const legend = page.getByTestId('adopt-source-legend');
-      await expect(legend).toContainText('Lumo Bites Local');
+      await expect(legend).toContainText('Partner Shelter');
       await expect(legend).toContainText('(1)');
       await expect(legend).toContainText('RescueGroups');
       await expect(legend).toContainText('(2)');
-      expect(await chipDotColor(page, 'adopt-source-legend', 'Lumo Bites Local')).toBe(GREEN_LOCAL);
+      expect(await chipDotColor(page, 'adopt-source-legend', 'Partner Shelter')).toBe(GREEN_LOCAL);
       expect(await chipDotColor(page, 'adopt-source-legend', 'RescueGroups')).toBe(TEAL_RG);
       await expect(page.getByTestId('rescuegroups-attribution')).toBeVisible();
 
@@ -240,7 +240,7 @@ test.describe('Map style parity & single homepage map', () => {
     expect(UNIFIED_MAP_COLORS).toEqual({
       lost: '#DC2626',
       resolved: '#10B981',
-      adoptLocal: '#16A34A',
+      adoptLocal: '#7C3AED',
       adoptRescueGroups: '#0D9488',
       sitter: '#2563EB',
     });

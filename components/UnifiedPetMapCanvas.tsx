@@ -304,8 +304,8 @@ function getPopupBadgeInfo(item: UnifiedMapListing): { label: string; className:
   }
   if (item.layer === 'adopt') {
     return {
-      label: 'ADOPT',
-      className: item.source === 'rescuegroups' ? 'bg-[#0D9488]' : 'bg-[#16A34A]',
+      label: item.source === 'rescuegroups' ? 'ADOPT' : 'PARTNER SHELTER',
+      className: item.source === 'rescuegroups' ? 'bg-[#0D9488]' : 'bg-[#7C3AED]',
     };
   }
   return { label: 'SITTER', className: 'bg-[#2563EB]' };
@@ -661,13 +661,25 @@ export default function UnifiedPetMapCanvas({
               )}
             </div>
 
-            <div>
-              <h4 className="font-extrabold text-base text-[#24160E] truncate leading-tight">
-                {resolvedSelectedItem.title}
-              </h4>
-              <p className="text-xs text-[#6B5646] truncate mt-0.5">
-                {getPopupShortLine(resolvedSelectedItem)}
-              </p>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {resolvedSelectedItem.layer === 'adopt' &&
+                resolvedSelectedItem.source !== 'rescuegroups' &&
+                resolvedSelectedItem.shelterPhotoUrl && (
+                  <img
+                    src={resolvedSelectedItem.shelterPhotoUrl}
+                    alt={resolvedSelectedItem.shelterName ? `${resolvedSelectedItem.shelterName} logo` : 'Shelter logo'}
+                    data-testid="unified-map-popup-shelter-logo"
+                    className="w-9 h-9 rounded-full object-cover border border-[#E8DDD4] bg-white shrink-0"
+                  />
+                )}
+              <div className="min-w-0">
+                <h4 className="font-extrabold text-base text-[#24160E] truncate leading-tight">
+                  {resolvedSelectedItem.title}
+                </h4>
+                <p className="text-xs text-[#6B5646] truncate mt-0.5">
+                  {getPopupShortLine(resolvedSelectedItem)}
+                </p>
+              </div>
             </div>
 
             {resolvedSelectedItem.trackerImageUrl && (

@@ -1105,7 +1105,7 @@ export default function UnifiedPetMap({
   const adoptLegendItems = useMemo(
     () => [
       {
-        label: 'Lumo Bites Local',
+        label: 'Partner Shelter',
         dotColor: UNIFIED_MAP_COLORS.adoptLocal,
         count: adoptSourceCounts.local,
         isLoading: isLoadingRg,

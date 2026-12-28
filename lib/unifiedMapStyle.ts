@@ -6,7 +6,7 @@
 export const UNIFIED_MAP_COLORS = {
   lost: '#DC2626',
   resolved: '#10B981',
-  adoptLocal: '#16A34A',
+  adoptLocal: '#7C3AED', // Partner Shelter (Lumo Bites) — purple so it stands apart from RescueGroups teal
   adoptRescueGroups: '#0D9488',
   sitter: '#2563EB',
 } as const;
