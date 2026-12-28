@@ -1664,7 +1664,7 @@ export default function UnifiedPetMap({
       ref={mapStageRef}
       className={`relative w-full ${mapVisible ? '' : 'hidden'} ${
         isMobileLayout
-          ? 'h-[320px] sm:h-[360px]'
+          ? 'h-[54dvh] min-h-[340px] max-h-[600px]'
           : hasSearched && visibleItems.length > 0
           ? 'h-[460px] xl:h-[calc(100vh-116px)] xl:max-h-[680px] xl:min-h-[440px]'
           : 'h-[460px]'

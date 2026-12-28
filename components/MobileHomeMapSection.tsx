@@ -125,18 +125,8 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
         />
       </Suspense>
       <div className="max-w-[540px] mx-auto space-y-2">
-        {/* Compact Hero Header */}
-        <div className="space-y-0.5">
-          <h1
-            className="font-display-serif text-brand-espresso font-bold leading-[1.08] tracking-[-0.02em] text-[22px] sm:text-[26px]"
-            style={{ textWrap: 'balance' }}
-          >
-            Every pet need, in your city, on one map.
-          </h1>
-          <p className="text-[11px] sm:text-xs text-[#6B5646] leading-snug">
-            Lost pets, shelter adoptions, and ID-checked sitters nearby.
-          </p>
-        </div>
+        {/* Map-first: the headline stays for screen readers/SEO but no longer pushes the map down */}
+        <h1 className="sr-only">Every pet need, in your city, on one map. Lost pets, adoptions and ID-checked sitters nearby.</h1>
 
         {/* Search, compact CTAs, Layer Pills, Map, Scan quick-link, Filters & List */}
         <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} initialLifestyleOpen={urlLifestyleOpen} mobileActions={actionButtons} />
