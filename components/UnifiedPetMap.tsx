@@ -487,7 +487,7 @@ export default function UnifiedPetMap({
 
   // Lazy-load Google Maps chunk:
   // - desktop: when container enters view (150px margin)
-  // - mobile: ONLY when scrolled into view (no pre-fetch margin) or triggered by search / location / tap
+  // - mobile: shortly after the home screen opens (it is a fixed full-screen map) or on search / location / tap
   useEffect(() => {
     if (mapInView) return;
     const targetEl = isMobileLayout ? mapStageRef.current : containerRef.current;
@@ -510,27 +510,10 @@ export default function UnifiedPetMap({
       return () => observer.disconnect();
     }
 
-    let observer: IntersectionObserver | null = null;
-    const armObserverAfterScroll = () => {
-      if (window.scrollY <= 8) return;
-      window.removeEventListener('scroll', armObserverAfterScroll);
-      observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((e) => e.isIntersecting && e.intersectionRatio > 0)) {
-            setMapInView(true);
-            observer?.disconnect();
-          }
-        },
-        { rootMargin: '0px', threshold: 0.1 }
-      );
-      if (mapStageRef.current instanceof Element) observer.observe(mapStageRef.current);
-    };
-
-    window.addEventListener('scroll', armObserverAfterScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', armObserverAfterScroll);
-      observer?.disconnect();
-    };
+    // Map-first phone home: the page no longer scrolls, so the map loads right away
+    // (a short delay keeps the first paint fast).
+    const t = window.setTimeout(() => setMapInView(true), 600);
+    return () => window.clearTimeout(t);
   }, [isMobileLayout, mapInView]);
 
   // Show floating "↑ Map" pill on mobile after scrolling past the map stage
@@ -1719,7 +1702,7 @@ export default function UnifiedPetMap({
         <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-5 text-center">
           <p className="text-xs font-bold text-[#3C2415]">
             {isMobileLayout
-              ? 'Scroll down or enter a city / ZIP code to load the neighborhood map.'
+              ? 'Loading the neighborhood map...'
               : 'Preparing neighborhood map...'}
           </p>
           {isMobileLayout && (
