@@ -129,6 +129,7 @@ export default function UnifiedPetMap({
   const router = useRouter();
   const isMobileLayout = layout === 'mobile';
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [showMobileAi, setShowMobileAi] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapStageRef = useRef<HTMLDivElement | null>(null);
   const [mapInView, setMapInView] = useState(Boolean(lockedLayer));
@@ -1166,10 +1167,10 @@ export default function UnifiedPetMap({
             value={searchInput}
             onChange={(e) => handleCityAutocomplete(e.target.value)}
             onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
-            placeholder="City or 5-digit ZIP..."
+            placeholder="City or ZIP"
             aria-label="Search city or ZIP code"
             data-testid="unified-map-location-input"
-            className="w-full bg-[#FDFAF7] border border-[#E8DDD4] rounded-full pl-9 pr-3 py-1.5 text-sm text-[#3C2415] placeholder:text-[#6B5646] focus:outline-none focus:border-[#C4622A]"
+            className="w-full bg-transparent border-none rounded-full pl-9 pr-2 py-2.5 text-[15px] text-[#3C2415] placeholder:text-[#8a7868] focus:outline-none"
           />
           {showSuggestions && suggestions.length > 0 && (
             <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#E8DDD4] rounded-[18px] shadow-[0_12px_32px_-8px_rgba(60,36,21,0.16)] z-30 overflow-hidden">
@@ -1198,7 +1199,7 @@ export default function UnifiedPetMap({
           aria-label="Use my location"
           title="Use my location"
           data-testid="unified-map-locate-btn"
-          className="w-9 h-9 shrink-0 rounded-full bg-[#FDFAF7] hover:bg-[#FAF3EC] border border-[#E8DDD4] hover:border-[#DFC9B4] text-[#C4622A] flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
+          className="w-9 h-9 shrink-0 rounded-full bg-transparent hover:bg-[#FAF3EC] text-[#C4622A] flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60 border-none"
         >
           {isLocating ? (
             <RefreshCw className="w-4 h-4 animate-spin" />
@@ -1208,11 +1209,31 @@ export default function UnifiedPetMap({
         </button>
 
         <button
+          type="button"
+          onClick={() => setShowMobileAi((v) => !v)}
+          aria-label="Ask AI"
+          aria-pressed={showMobileAi}
+          data-testid="mobile-toggle-ai-btn"
+          className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center cursor-pointer transition-colors border-none ${showMobileAi ? 'bg-[#C4622A] text-white' : 'bg-transparent text-[#C4622A] hover:bg-[#FAF3EC]'}`}
+        >
+          <Sparkles className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsPhotoSearchOpen(true)}
+          aria-label="Search by pet photo"
+          data-testid="mobile-photo-btn"
+          className="w-9 h-9 shrink-0 rounded-full bg-transparent hover:bg-[#FAF3EC] text-[#3C2415] flex items-center justify-center cursor-pointer transition-colors border-none"
+        >
+          <Camera className="w-[18px] h-[18px]" />
+        </button>
+        <button
           type="submit"
           data-testid="unified-map-search-btn"
-          className="shrink-0 bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-xs font-bold px-3.5 py-2 rounded-full transition-colors cursor-pointer border-none"
+          aria-label="Search"
+          className="w-9 h-9 shrink-0 rounded-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white flex items-center justify-center cursor-pointer border-none transition-colors"
         >
-          Search
+          <ArrowRight className="w-4 h-4" />
         </button>
       </form>
       {(isLocating || locationDeclined) && (
@@ -2042,32 +2063,42 @@ export default function UnifiedPetMap({
             <div className="absolute inset-0">{mapStageJsx}</div>
 
             <div className="absolute top-2 inset-x-2 z-20 space-y-2" data-testid="mobile-map-first-top">
-              <div className="bg-white/95 backdrop-blur-md border border-[#E8DDD4] rounded-[20px] p-2 shadow-[0_8px_28px_-10px_rgba(60,36,21,0.25)] space-y-1.5">
+              <div className="bg-white/95 backdrop-blur-md border border-[#E8DDD4] rounded-[28px] px-2 py-1 shadow-[0_8px_28px_-10px_rgba(60,36,21,0.25)] space-y-1.5">
                 {searchAndLocateJsx}
-                {aiSearchBarJsx}
+                {(showMobileAi || isAiSearching || !!aiSummary) && (
+                  <div className="pb-1.5 border-t border-[#F0E8E0] pt-1.5">{aiSearchBarJsx}</div>
+                )}
               </div>
               {layerTabsJsx}
             </div>
 
             <div
-              className="absolute inset-x-3 z-20 flex items-center justify-center gap-2"
-              style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}
+              className="absolute inset-x-2 z-20 bg-[#FBF8F4] border border-[#E8DDD4] rounded-[28px] px-4 pt-2 pb-3 shadow-[0_-8px_28px_-10px_rgba(60,36,21,0.25)]"
+              style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 92px)' }}
               data-testid="mobile-map-first-bottom"
             >
-              {mobileFloatingCta}
               <button
                 type="button"
                 data-testid="mobile-open-sheet-btn"
                 onClick={() => setMobileSheetOpen(true)}
-                className="h-11 inline-flex items-center gap-1.5 bg-white text-[#3C2415] border border-[#E8DDD4] font-bold text-sm px-4 rounded-full shadow-[0_8px_24px_-8px_rgba(60,36,21,0.35)] cursor-pointer active:scale-95 transition-transform"
+                aria-label="Open filters and list"
+                className="w-full flex flex-col items-center gap-2 bg-transparent border-none p-0 cursor-pointer"
               >
-                <span>Filters &amp; list</span>
-                {hasSearched && (
-                  <span className="bg-[#3C2415] text-white text-[11px] px-1.5 py-0.5 rounded-full">
-                    {visibleItems.length}
-                  </span>
-                )}
+                <span className="w-9 h-1 rounded-full bg-[#D9CCBF]" />
               </button>
+              <div className="flex items-center justify-between gap-3 mt-1">
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetOpen(true)}
+                  className="text-left bg-transparent border-none p-0 cursor-pointer"
+                >
+                  <span className="block text-[17px] font-extrabold text-[#24160E] leading-tight">
+                    {hasSearched ? `${visibleItems.length} nearby` : 'Filters & list'}
+                  </span>
+                  <span className="block text-[11px] text-[#6B5646]">Tap for filters and list</span>
+                </button>
+                {mobileFloatingCta}
+              </div>
             </div>
           </div>
 

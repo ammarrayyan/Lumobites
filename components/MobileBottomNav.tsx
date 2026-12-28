@@ -3,14 +3,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Home, PawPrint, MessageSquare, Utensils, Building2 } from 'lucide-react';
 import { getSignedInUserEmail, getSessionAuthHeaders } from '@/lib/authHelper';
 
 interface BottomNavTab {
   label: string;
   ariaLabel: string;
   lines: string[];
-  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
   href: string;
   isActive: boolean;
   isRaised?: boolean;
@@ -65,7 +63,6 @@ export default function MobileBottomNav() {
       label: 'Messages',
       ariaLabel: 'Messages',
       lines: ['Messages'],
-      icon: MessageSquare,
       href: '/messages',
       isActive: pathname.startsWith('/messages'),
       badge: chatUnread,
@@ -74,7 +71,6 @@ export default function MobileBottomNav() {
       label: 'Sitter',
       ariaLabel: 'Sitter',
       lines: ['Sitter'],
-      icon: PawPrint,
       href: '/petsitting?tab=sitter',
       isActive: pathname === '/petsitting',
     },
@@ -82,7 +78,6 @@ export default function MobileBottomNav() {
       label: 'Home',
       ariaLabel: 'Home',
       lines: ['Home'],
-      icon: Home,
       href: '/',
       isActive: pathname === '/',
       isRaised: true,
@@ -91,7 +86,6 @@ export default function MobileBottomNav() {
       label: 'Partner Shelter',
       ariaLabel: 'Partner Shelter',
       lines: ['Partner', 'Shelter'],
-      icon: Building2,
       href: '/adoption/shelter',
       isActive: isShelterActive,
     },
@@ -99,7 +93,6 @@ export default function MobileBottomNav() {
       label: 'Pet Food',
       ariaLabel: 'Pet Food',
       lines: ['Pet Food'],
-      icon: Utensils,
       href: '/scan',
       isActive: isFoodActive,
     },
@@ -142,7 +135,7 @@ export default function MobileBottomNav() {
   };
 
   const activeIndex = tappedIndex !== null ? tappedIndex : currentActiveIndex;
-  const isRaisedActive = activeIndex >= 0 && tabs[activeIndex]?.isRaised;
+  const isRaisedActive = false;
 
   return (
     <nav
@@ -179,52 +172,7 @@ export default function MobileBottomNav() {
       )}
 
       {tabs.map((tab, idx) => {
-        const Icon = tab.icon;
         const isActive = activeIndex === idx;
-
-        if (tab.isRaised) {
-          return (
-            <Link
-              key={tab.label}
-              href={tab.href}
-              prefetch={false}
-              onClick={(e) => handleTabClick(e, tab.href, idx)}
-              className="relative flex flex-col items-center justify-center h-full flex-1 cursor-pointer select-none group z-20"
-              style={{ textDecoration: 'none' }}
-              aria-label="Home"
-            >
-              {/* Elevated Flat Circular Button */}
-              <div 
-                className="w-[50px] h-[50px] rounded-full flex items-center justify-center transition-colors duration-150"
-                style={{
-                  transform: 'translateY(-14px)',
-                  background: isActive ? '#8B5E3C' : '#FAF5EE',
-                  border: isActive ? '3px solid #FFFFFF' : '2px solid #E8DDD4',
-                }}
-              >
-                <Icon
-                  className="w-[23px] h-[23px] transition-colors duration-150"
-                  style={{
-                    color: isActive ? '#FFFFFF' : '#8B5E3C',
-                    fill: isActive ? 'currentColor' : 'none',
-                    strokeWidth: 2,
-                  }}
-                />
-              </div>
-
-              {/* Label */}
-              <span
-                className="text-[11px] sm:text-[11.5px] font-bold tracking-tight select-none transition-colors duration-150"
-                style={{
-                  marginTop: '-11px',
-                  color: isActive ? '#5C381E' : '#666666',
-                }}
-              >
-                {tab.label}
-              </span>
-            </Link>
-          );
-        }
 
         return (
           <Link
@@ -236,31 +184,21 @@ export default function MobileBottomNav() {
             className="relative flex flex-col items-center justify-center h-full flex-1 min-w-0 cursor-pointer gap-0.5 select-none z-10 px-0.5"
             style={{ textDecoration: 'none' }}
           >
-            {/* Icon */}
-            <span className="relative inline-flex">
-              <Icon
-                className="w-[18px] h-[18px] shrink-0 relative z-10 transition-colors duration-150"
-                style={{
-                  color: isActive ? '#191919' : '#666666',
-                  fill: isActive ? 'currentColor' : 'none',
-                  strokeWidth: 2,
-                }}
-              />
-              {!!tab.badge && tab.badge > 0 && (
-                <span
-                  data-testid="bottom-nav-messages-badge"
-                  className="absolute -top-1.5 -right-2.5 z-20 bg-red-500 text-white text-[9px] font-bold min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center border-2 border-white"
-                >
-                  {tab.badge > 9 ? '9+' : tab.badge}
-                </span>
-              )}
-            </span>
+            {!!tab.badge && tab.badge > 0 && (
+              <span
+                data-testid="bottom-nav-messages-badge"
+                className="absolute top-2.5 right-1.5 z-20 bg-red-500 text-white text-[9px] font-bold min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center border-2 border-white"
+              >
+                {tab.badge > 9 ? '9+' : tab.badge}
+              </span>
+            )}
 
             {/* Two-line compact label (no clipping/truncation at 360px+) */}
             <span
-              className="text-[10px] sm:text-[10.5px] font-bold tracking-tight leading-[1.12] text-center select-none relative z-10 transition-colors duration-150 flex flex-col items-center"
+              className="text-[12px] sm:text-[12.5px] font-medium tracking-tight leading-[1.15] text-center select-none relative z-10 transition-colors duration-150 flex flex-col items-center"
               style={{
-                color: isActive ? '#191919' : '#666666',
+                color: isActive ? '#8B5E3C' : '#6B5646',
+                fontWeight: isActive ? 700 : 500,
               }}
             >
               {tab.lines.map((line) => (
