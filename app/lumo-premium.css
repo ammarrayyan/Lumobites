@@ -7,39 +7,39 @@
   --lp-brand:#8A5A3B; --lp-orange:#C2652A; --lp-orange2:#E0843F;
   --lp-red:#E24A42; --lp-red2:#CC3731; --lp-bg:#FBF8F4;
   --lp-shadow-sm:0 1px 2px rgba(36,22,14,.05),0 2px 8px rgba(36,22,14,.04);
-  --lp-shadow-md:0 2px 4px rgba(36,22,14,.04),0 12px 32px -8px rgba(36,22,14,.14);
+  --lp-shadow-md:0 8px 28px -10px rgba(36,22,14,.16);
   --lp-shadow-lg:0 4px 8px rgba(36,22,14,.05),0 24px 48px -12px rgba(36,22,14,.22);
 }
-body{background:radial-gradient(1200px 500px at 50% -120px,#FFF1E3 0%,rgba(255,241,227,0) 60%),var(--lp-bg)!important;-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+body{background:var(--lp-bg)!important;-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
 nav.fixed.top-0{background:transparent!important;border-bottom:0!important}
 h1.font-display-serif{font-size:clamp(22px,6.1vw,34px)!important;line-height:1.08!important;letter-spacing:-.03em!important;color:var(--lp-ink)!important;font-weight:800!important}
 h1.font-display-serif ~ p{color:var(--lp-muted)!important;font-size:13.5px!important;line-height:1.45!important;margin-top:4px!important}
 [data-testid="unified-map-location-input"],[data-testid="unified-ai-search-input"]{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:16px!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important}
 [data-testid="unified-map-location-input"]:focus,[data-testid="unified-ai-search-input"]:focus{outline:none!important;border-color:var(--lp-orange)!important;box-shadow:0 0 0 4px rgba(194,101,42,.16)!important}
-[data-testid="unified-map-search-btn"]{background:linear-gradient(180deg,#9A6542,#7B4E32)!important;color:#fff!important;border-radius:16px!important;font-weight:700!important;box-shadow:0 6px 16px -6px rgba(123,78,50,.6),inset 0 1px 0 rgba(255,255,255,.25)!important}
+[data-testid="unified-map-search-btn"]{background:#8B5E3C!important;color:#fff!important;border-radius:999px!important;font-weight:700!important;box-shadow:0 6px 16px -6px rgba(123,78,50,.6)!important}
 [data-testid="unified-map-locate-btn"],[data-testid="unified-ai-photo-link"]{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:16px!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important}
-[data-testid="unified-ai-search-btn"]{background:linear-gradient(180deg,var(--lp-orange2),var(--lp-orange))!important;color:#fff!important;border-radius:14px!important;font-weight:700!important;box-shadow:0 6px 16px -6px rgba(194,101,42,.7),inset 0 1px 0 rgba(255,255,255,.35)!important}
-[data-testid="mobile-home-report-lost-btn"]{background:linear-gradient(180deg,var(--lp-red),var(--lp-red2))!important;border:0!important;border-radius:16px!important;min-height:48px!important;font-weight:700!important;box-shadow:0 8px 20px -8px rgba(214,64,56,.5),inset 0 1px 0 rgba(255,255,255,.3)!important}
-[data-testid="mobile-home-become-sitter-btn"],[data-testid="mobile-home-join-free-btn"]{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:16px!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important;font-weight:650!important;min-height:44px!important}
+[data-testid="unified-ai-search-btn"]{background:var(--lp-orange)!important;color:#fff!important;border-radius:999px!important;font-weight:700!important;box-shadow:0 6px 16px -6px rgba(194,101,42,.7)!important}
+[data-testid="mobile-home-report-lost-btn"]{background:#DC2626!important;border:0!important;border-radius:999px!important;min-height:48px!important;font-weight:700!important;box-shadow:0 8px 20px -8px rgba(214,64,56,.5)!important}
+[data-testid="mobile-home-become-sitter-btn"],[data-testid="mobile-home-join-free-btn"]{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:999px!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important;font-weight:650!important;min-height:44px!important}
 [data-testid^="unified-map-layer-"]{border-radius:999px!important;border:1px solid var(--lp-line)!important;background:#fff!important;box-shadow:var(--lp-shadow-sm)!important;font-weight:650!important;color:var(--lp-ink)!important}
 [data-testid^="unified-map-layer-"][aria-pressed="true"],[data-testid^="unified-map-layer-"][aria-selected="true"],[data-testid="unified-map-layer-all"]{background:var(--lp-ink)!important;color:#fff!important;border-color:var(--lp-ink)!important}
 [data-testid="unified-map-stage"]{border-radius:28px!important;border:1px solid var(--lp-line)!important;box-shadow:var(--lp-shadow-md)!important;overflow:hidden;background:linear-gradient(180deg,#FFF7EE,#FBF1E6)!important}
 [data-testid="mobile-load-live-map-btn"]{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:999px!important;box-shadow:var(--lp-shadow-md)!important;font-weight:700!important}
 [data-testid="mobile-map-scan-food-link"]{background:#fff!important;border:1px solid var(--lp-line)!important;box-shadow:var(--lp-shadow-sm)!important;border-radius:20px!important}
 [data-testid="unified-map-filter-panel"]{border-radius:20px!important}
-nav[data-testid="mobile-bottom-nav"]{background:rgba(255,255,255,.82)!important;backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);border:1px solid rgba(255,255,255,.7)!important;border-radius:30px!important;box-shadow:var(--lp-shadow-lg)!important}
-nav[data-testid="mobile-bottom-nav"] a{color:var(--lp-muted)!important;font-weight:600}
+nav[data-testid="mobile-bottom-nav"]{background:rgba(255,255,255,.94)!important;backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);border:1px solid rgba(255,255,255,.7)!important;border-radius:30px!important;box-shadow:var(--lp-shadow-lg)!important}
+nav[data-testid="mobile-bottom-nav"] a{color:var(--lp-muted)!important;font-weight:500}
 nav[data-testid="mobile-bottom-nav"] a[aria-current="page"]{color:var(--lp-brand)!important}
 
 /* Shared Lumo Premium look across /lost-pets, /petsitting, /adoption, /messages, and /scan (style only; no layout moves) */
 .min-h-screen.bg-\[\#F7F3EE\],.min-h-screen.bg-\[\#FDFAF7\]{background:transparent!important}
 main h1{color:var(--lp-ink)!important;letter-spacing:-.025em}
-main .bg-white.rounded-2xl,main .bg-white.rounded-3xl,main section.bg-white.rounded-2xl,main section.bg-white.rounded-3xl,#city-board-composer,[data-testid="inbox-thread-list"],[data-testid="inbox-conversation-pane"],[data-testid="adoption-deeplink-pet-card"]{border-radius:22px!important;border-color:var(--lp-line)!important;box-shadow:var(--lp-shadow-md)!important}
+main .bg-white.rounded-2xl,main .bg-white.rounded-3xl,main section.bg-white.rounded-2xl,main section.bg-white.rounded-3xl,#city-board-composer,[data-testid="inbox-thread-list"],[data-testid="inbox-conversation-pane"],[data-testid="adoption-deeplink-pet-card"]{border-radius:24px!important;border-color:var(--lp-line)!important;box-shadow:var(--lp-shadow-md)!important}
 main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([data-testid="unified-map-location-input"]):not([data-testid="unified-ai-search-input"]),main textarea,main select{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:16px!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important}
 main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,main textarea:focus,main select:focus{outline:none!important;border-color:var(--lp-orange)!important;box-shadow:0 0 0 4px rgba(194,101,42,.16)!important}
-[data-testid="lost-pets-report-cta"]{background:linear-gradient(180deg,var(--lp-red),var(--lp-red2))!important;border:0!important;border-radius:16px!important;box-shadow:0 8px 20px -8px rgba(214,64,56,.5),inset 0 1px 0 rgba(255,255,255,.3)!important}
+[data-testid="lost-pets-report-cta"]{background:#DC2626!important;border:0!important;border-radius:16px!important;box-shadow:0 8px 20px -8px rgba(214,64,56,.5)!important}
 [data-testid="lost-pets-browse-map-btn"],[data-testid="petsitting-browse-map-btn"],[data-testid="adoption-photo-visual-matcher-link"]{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:16px!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important}
-[data-testid="inbox-send-btn"],[data-testid="petsitting-become-or-dashboard-btn"],main button[type="submit"]:not([data-testid="unified-map-search-btn"]):not([data-testid="unified-ai-search-btn"]):not([data-testid="unified-map-locate-btn"]),main button.bg-\[\#8B5E3C\],main a.bg-\[\#8B5E3C\],main button.bg-\[\#C17D3C\]{background:linear-gradient(180deg,var(--lp-orange2),var(--lp-orange))!important;color:#fff!important;border:0!important;border-radius:16px!important;font-weight:700!important;box-shadow:0 6px 16px -6px rgba(194,101,42,.65),inset 0 1px 0 rgba(255,255,255,.3)!important}
+[data-testid="inbox-send-btn"],[data-testid="petsitting-become-or-dashboard-btn"],main button[type="submit"]:not([data-testid="unified-map-search-btn"]):not([data-testid="unified-ai-search-btn"]):not([data-testid="unified-map-locate-btn"]),main button.bg-\[\#8B5E3C\],main a.bg-\[\#8B5E3C\],main button.bg-\[\#C17D3C\]{background:var(--lp-orange)!important;color:#fff!important;border:0!important;border-radius:999px!important;font-weight:700!important;box-shadow:0 6px 16px -6px rgba(194,101,42,.65)!important}
 [data-testid^="inbox-group-"],[data-testid="lost-pets-tab-community"],main button.rounded-full,main span.rounded-full{border-radius:999px!important}
 [data-testid^="inbox-group-"].bg-\[\#3C2415\],[data-testid="lost-pets-tab-community"]{background:var(--lp-ink)!important;color:#fff!important;border-color:var(--lp-ink)!important;box-shadow:var(--lp-shadow-sm)!important}
 [data-testid^="inbox-group-"].bg-white{background:#fff!important;border:1px solid var(--lp-line)!important;box-shadow:var(--lp-shadow-sm)!important;color:var(--lp-ink)!important}
