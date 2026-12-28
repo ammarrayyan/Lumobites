@@ -203,3 +203,22 @@ a,summary,label[for]{transition:color .18s ease,background-color .18s ease,borde
 /* Phone home: paint the whole page canvas cream (same as the other tabs) so the strips under the clock and home indicator match them. */
 html:has(body.lumo-home-map-fixed){background:#FBF8F4!important;background-color:#FBF8F4!important}
 body.lumo-home-map-fixed{background:#FBF8F4!important}
+
+/* ===== Shelter dashboard: same modern look as the rest of the app ===== */
+.lumo-dash{background:var(--lp-bg)!important;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 120px)!important}
+/* cards */
+.lumo-dash [class*="rounded-3xl"],.lumo-dash [class*="rounded-2xl"]:is(.bg-white,[class*="bg-[#FAF6F"],[class*="bg-[#FAF5"]){border-radius:24px!important;border-color:var(--lp-line)!important;box-shadow:var(--lp-shadow-sm)!important}
+.lumo-dash .bg-white[class*="rounded-xl"]:not(button):not(a):not(input):not(select):not(textarea){border-radius:20px!important;border-color:var(--lp-line)!important}
+/* buttons become pills (not inputs, not tiny icon squares) */
+.lumo-dash button[class*="rounded-xl"]:not([class*="w-8"]):not([class*="w-9"]):not([class*="p-2"]),
+.lumo-dash a[class*="rounded-xl"][class*="px-"]{border-radius:999px!important}
+.lumo-dash button[class*="bg-[#8B5E3C]"]:not([class*="text-[#8B5E3C]"]){background:var(--lp-brand)!important}
+.lumo-dash button[class*="bg-[#8B5E3C]"]{box-shadow:none!important}
+/* inputs */
+.lumo-dash input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),.lumo-dash select,.lumo-dash textarea{border-radius:16px!important;border-color:var(--lp-line)!important;background:#fff!important}
+.lumo-dash input:focus,.lumo-dash select:focus,.lumo-dash textarea:focus{outline:none!important;border-color:var(--lp-orange)!important;box-shadow:0 0 0 4px rgba(194,101,42,.16)!important}
+/* soft separators and headings */
+.lumo-dash [class*="border-[#E8DDD4]"],.lumo-dash [class*="border-[#DFD3C7]"],.lumo-dash [class*="border-[#E2D5C8]"]{border-color:var(--lp-line)!important}
+.lumo-dash h1,.lumo-dash h2,.lumo-dash h3{letter-spacing:-.02em;color:var(--lp-ink)}
+/* phones: slightly roomier and calmer */
+@media (max-width:639px){.lumo-dash{padding-left:14px!important;padding-right:14px!important}}

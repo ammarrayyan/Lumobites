@@ -714,7 +714,7 @@ function ShelterDashboardContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F3EE] text-[#191919] p-4 md:p-8 font-inter">
+    <div data-testid="shelter-dashboard-root" className="lumo-dash min-h-screen bg-[#F7F3EE] text-[#191919] p-4 md:p-8 font-inter">
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Header */}
         <div 
