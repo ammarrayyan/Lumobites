@@ -8,6 +8,8 @@ type Props = {
   text: string;
   /** Saved to localStorage so the user returns here after signing in. */
   redirectAfterLogin?: string;
+  /** Inside another page/card: no full-page centering or extra padding. */
+  embedded?: boolean;
   testId?: string;
   buttonTestId?: string;
   /** Optional extra content under the button (e.g. a back link). */
@@ -18,9 +20,9 @@ type Props = {
  * The one signed-out "Sign In" card used on every tab (Messages, Sitter, Pet Food, ...):
  * same size, same look, same place (centered on the page), same button. It opens the main sign-in.
  */
-export default function SignInCard({ icon, title, text, redirectAfterLogin, testId, buttonTestId, children }: Props) {
+export default function SignInCard({ icon, title, text, redirectAfterLogin, embedded, testId, buttonTestId, children }: Props) {
   return (
-    <div className="min-h-[calc(100dvh-160px)] bg-[#FDFAF7] flex items-center justify-center px-4 pt-20 pb-28">
+    <div className={embedded ? 'flex justify-center' : 'min-h-[calc(100dvh-160px)] bg-[#FDFAF7] flex items-center justify-center px-4 pt-20 pb-28'}>
       <div
         data-testid={testId}
         className="w-full max-w-md bg-white border border-[#E8DDD4] rounded-3xl p-8 text-center shadow-sm space-y-4"

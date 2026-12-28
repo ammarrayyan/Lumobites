@@ -4903,17 +4903,6 @@ export function PetSittingContent() {
         {activeTab === 'become' && (
           <div className="max-w-2xl mx-auto bg-white rounded-3xl p-6 sm:p-8 border border-[#E8DDD4] shadow-sm animate-fade-in">
             {/* Back Button */}
-            <div className="mb-6 flex justify-start">
-              <button 
-                onClick={() => {
-                  setActiveTab('find');
-                  setProfilePreviewMode(true);
-                }} 
-                className="flex items-center gap-1.5 text-[#8B5E3C] hover:text-[#7A5234] font-bold text-sm transition-colors cursor-pointer"
-              >
-                &larr; Back to Find a Sitter
-              </button>
-            </div>
             {profilePreviewMode && sitterAuthMode === 'form' && Boolean(sitterId) ? (
               <div className="animate-fade-in text-center" data-testid="sitter-unified-dashboard">
                 {/* Unified Sitter Dashboard Status & Quick Toggle Header */}
@@ -5750,8 +5739,9 @@ export function PetSittingContent() {
                 </div>
 
             {sitterAuthMode === 'email' && (
-              <div className="animate-fade-in -mx-4">
+              <div className="animate-fade-in">
                 <SignInCard
+                  embedded
                   testId="sitter-signedout-screen"
                   icon={<Lock className="w-6 h-6" />}
                   title="Sign in to Become a Sitter"
