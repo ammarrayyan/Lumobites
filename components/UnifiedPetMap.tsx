@@ -1111,6 +1111,23 @@ export default function UnifiedPetMap({
     [adoptSourceCounts.local, adoptSourceCounts.rescueGroups, isLoadingRg]
   );
 
+  // Shared pet link (?pet=<id>): open that pet's card once it has loaded.
+  const sharedPetHandledRef = useRef(false);
+  useEffect(() => {
+    if (sharedPetHandledRef.current || typeof window === 'undefined') return;
+    const petParam = new URLSearchParams(window.location.search).get('pet');
+    if (!petParam) {
+      sharedPetHandledRef.current = true;
+      return;
+    }
+    const match = [...baseItems, ...rgItems].find((i) => i.id === `adopt-${petParam}`);
+    if (match) {
+      sharedPetHandledRef.current = true;
+      setMapInView(true);
+      setSelectedItem(match);
+    }
+  }, [baseItems, rgItems]);
+
   const visibleItems = useMemo(() => {
     const base =
       activeLayer === 'all'

@@ -1816,6 +1816,28 @@ function ShelterDashboardContent() {
                     </div>
                   </div>
 
+                  {pet.status !== 'adopted' && (
+                    <button
+                      type="button"
+                      data-testid={`shelter-share-pet-${pet.id}`}
+                      onClick={async () => {
+                        const url = `https://lumobites.net/?layer=adopt&pet=${encodeURIComponent(pet.id)}`;
+                        const text = `Meet ${pet.name}! ${pet.name} is looking for a home. See ${pet.sex === 'Female' ? 'her' : pet.sex === 'Male' ? 'him' : 'them'} on Lumo Bites:`;
+                        try {
+                          if (typeof navigator !== 'undefined' && (navigator as any).share) {
+                            await (navigator as any).share({ title: `Adopt ${pet.name}`, text, url });
+                          } else {
+                            await navigator.clipboard.writeText(`${text} ${url}`);
+                            alert('Link copied. Paste it into Facebook, Instagram or a text.');
+                          }
+                        } catch {}
+                      }}
+                      className="px-3.5 py-2 rounded-full bg-white border border-[#E8DDD4] text-[#8B5E3C] text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      Share
+                    </button>
+                  )}
+
                   {/* Status Badge - Hidden on mobile, visible on sm+ */}
                   <div className="w-24 text-center shrink-0 hidden sm:block">
                     <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold capitalize ${
