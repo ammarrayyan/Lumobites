@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
+import SignInCard from '@/components/SignInCard';
 import PetPhotoCarousel from '@/components/PetPhotoCarousel';
 import PetProfileCard from '@/components/PetProfileCard';
 import PetProfileModal from '@/components/PetProfileModal';
@@ -5749,32 +5750,14 @@ export function PetSittingContent() {
                 </div>
 
             {sitterAuthMode === 'email' && (
-              <div data-testid="sitter-signedout-screen" className="text-center space-y-5 animate-fade-in bg-white p-8 rounded-2xl border border-[#E8DDD4] shadow-sm max-w-md mx-auto">
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[#FAF6F4] mb-1">
-                  <Lock className="w-8 h-8 text-[#8B5E3C]" />
-                </div>
-                <h3 className="text-xl font-black text-[#4A3E3D]">Sign in to Become a Sitter</h3>
-                <p className="text-[#6B5E5D] text-sm leading-relaxed">
-                  Sign in to your free member account to apply as an ID-checked pet sitter or manage your sitter profile.
-                </p>
-                <div className="flex flex-col gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    data-testid="sitter-signedout-signin-btn"
-                    onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
-                    className="w-full bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-sm"
-                  >
-                    <Key className="w-4 h-4" /> Sign In
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="sitter-signedout-become-btn"
-                    onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
-                    className="w-full bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold py-3 px-6 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
-                  >
-                    Become a Sitter
-                  </button>
-                </div>
+              <div className="animate-fade-in -mx-4">
+                <SignInCard
+                  testId="sitter-signedout-screen"
+                  icon={<Lock className="w-6 h-6" />}
+                  title="Sign in to Become a Sitter"
+                  text="Sign in to your free member account to apply as an ID-checked pet sitter or manage your sitter profile."
+                  buttonTestId="sitter-signedout-signin-btn"
+                />
               </div>
             )}
 

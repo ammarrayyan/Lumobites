@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { getSessionAuthHeaders, getSignedInUserEmail } from '@/lib/authHelper';
+import SignInCard from '@/components/SignInCard';
 import type { InboxMessageItem, InboxThreadSummary, InboxThreadType } from '@/lib/inboxThreads';
 
 interface InboxCounts {
@@ -380,27 +381,12 @@ function MessagesInboxContent() {
 
   if (requiresAuth) {
     return (
-      <div className="min-h-screen bg-[#FDFAF7] flex items-center justify-center p-4 pt-20 pb-28">
-        <div
-          data-testid="messages-signin-required"
-          className="max-w-md w-full bg-white border border-[#E8DDD4] rounded-3xl p-8 text-center shadow-sm space-y-4"
-        >
-          <div className="w-14 h-14 rounded-full bg-[#FAF6F4] border border-[#E8DDD4] flex items-center justify-center text-[#8B5E3C] mx-auto">
-            <MessageSquare className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-black text-[#3C2415]">Sign in to view your Messages</h1>
-          <p className="text-sm text-[#6B5646] leading-relaxed">
-            Your pet sitting, adoption, and lost-pet conversations are private to signed-in participants.
-          </p>
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
-            className="w-full py-3 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm rounded-full transition-colors cursor-pointer border-none"
-          >
-            Sign In
-          </button>
-        </div>
-      </div>
+      <SignInCard
+        testId="messages-signin-required"
+        icon={<MessageSquare className="w-6 h-6" />}
+        title="Sign in to view your Messages"
+        text="Your pet sitting, adoption, and lost-pet conversations are private to signed-in participants."
+      />
     );
   }
 

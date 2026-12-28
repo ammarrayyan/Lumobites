@@ -208,7 +208,6 @@ test.describe('Commit 2: Unified Sitter Hub', () => {
     await page.goto('/petsitting?tab=sitter&section=sitter-dashboard');
     await expect(page.getByTestId('sitter-signedout-screen')).toBeVisible();
     await expect(page.getByTestId('sitter-signedout-signin-btn')).toBeVisible();
-    await expect(page.getByTestId('sitter-signedout-become-btn')).toBeVisible();
     await expect(page.getByTestId('sitter-unified-dashboard')).toHaveCount(0);
     await expect(page.getByText('Pending Review')).toHaveCount(0);
     await expect(page.getByText('$0/night')).toHaveCount(0);
