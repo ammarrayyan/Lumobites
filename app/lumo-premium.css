@@ -222,3 +222,20 @@ body.lumo-home-map-fixed{background:#FBF8F4!important}
 .lumo-dash h1,.lumo-dash h2,.lumo-dash h3{letter-spacing:-.02em;color:var(--lp-ink)}
 /* phones: slightly roomier and calmer */
 @media (max-width:639px){.lumo-dash{padding-left:14px!important;padding-right:14px!important}}
+
+/* ===== Shelter dashboard: premium layer 2 (header, tabs, stat cards) ===== */
+.lumo-dash > div > div:first-child{border-radius:28px!important;padding:20px 22px!important;background:linear-gradient(180deg,#fff 0%,#FDFAF6 100%)!important;box-shadow:var(--lp-shadow-md)!important;border:1px solid var(--lp-line)!important}
+.lumo-dash > div > div:first-child h1{font-size:22px!important;font-weight:800!important}
+.lumo-dash > div > div:first-child [class*="w-14"]{width:60px!important;height:60px!important;border-radius:20px!important;box-shadow:var(--lp-shadow-sm)!important}
+/* tab strip: one soft pill bar, scrolls sideways on phones */
+.lumo-dash div:has(> button.capitalize){display:flex!important;flex-wrap:nowrap!important;gap:4px!important;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:999px!important;padding:5px!important;box-shadow:var(--lp-shadow-sm)!important}
+.lumo-dash div:has(> button.capitalize)::-webkit-scrollbar{display:none}
+.lumo-dash div:has(> button.capitalize) > button{flex:0 0 auto;white-space:nowrap;padding:10px 16px!important;font-size:12.5px!important}
+.lumo-dash div:has(> button.capitalize) > button[class*="bg-[#8B5E3C]"]{background:var(--lp-ink)!important;box-shadow:none!important}
+/* stat cards */
+.lumo-dash .grid > div[class*="bg-white"][class*="p-6"]{border-radius:24px!important;box-shadow:var(--lp-shadow-sm)!important;border:1px solid var(--lp-line)!important;transition:transform .2s ease,box-shadow .2s ease}
+.lumo-dash .grid > div[class*="bg-white"][class*="p-6"]:active{transform:scale(.985)}
+.lumo-dash .grid > div[class*="p-6"] p[class*="text-3xl"]{font-size:34px!important;letter-spacing:-.03em}
+/* pet rows */
+.lumo-dash [class*="divide-y"] > div{padding-top:14px!important;padding-bottom:14px!important}
+.lumo-dash [class*="divide-y"] img{border-radius:18px}
