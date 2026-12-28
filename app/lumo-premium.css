@@ -151,3 +151,9 @@ img[class~="rounded-2xl"],img[class~="rounded-3xl"]{border-radius:22px}
 
 /* Reduced motion */
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* Flatten leftover gradients on user-facing surfaces: calm solid tints, same meaning */
+[class*="from-[#FAF6F4]"],[class*="from-[#FAF5EE]"],[class*="from-[#FFFBF5]"]{background-image:none!important;background-color:var(--lp-tint)!important}
+[class*="bg-gradient-to"][class*="from-emerald-50"]{background-image:none!important;background-color:#EEF7F1!important}
+[class*="bg-gradient-to"][class*="from-blue-50"]{background-image:none!important;background-color:#EEF3FA!important}
+[style*="#f8faff"]{background:var(--lp-cream)!important}
