@@ -7,6 +7,7 @@ import {
   sanitizePublicCity,
 } from '@/lib/mapPrivacy';
 import { dedupeUnifiedListings } from '@/lib/mapUtils';
+import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -500,6 +501,8 @@ export async function GET(request: NextRequest) {
     const lat = latRaw && Number.isFinite(parseFloat(latRaw)) ? parseFloat(latRaw) : null;
     const lng = lngRaw && Number.isFinite(parseFloat(lngRaw)) ? parseFloat(lngRaw) : null;
     const noLocationYet = lat === null && lng === null && !q;
+    // Sitter photos are only shown to signed-in people (names stay as first name + last initial).
+    const viewerSignedIn = Boolean(await getVerifiedSessionEmail(request).catch(() => null));
 
     // Hard rule: never use a hardcoded default city when no location is provided.
     if (noLocationYet && !includeLocalAdopt) {
@@ -681,7 +684,7 @@ export async function GET(request: NextRequest) {
         lng: coarse?.lng ?? null,
         distance: roundPrivacyDistanceMiles(rawDist),
         _rawDist: rawDist,
-        photo: sitter.photo_url || '',
+        photo: viewerSignedIn ? sitter.photo_url || '' : '',
         href: `/petsitting?sitter=${sitter.id}`,
         actionLabel: 'Request sitter',
         updatedAt: sitter.created_at || null,

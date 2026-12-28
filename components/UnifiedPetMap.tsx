@@ -562,7 +562,7 @@ export default function UnifiedPetMap({
           const reqId = ++requestSeqRef.current;
           setIsLoading(true);
           try {
-            const res = await fetch(`/api/map/listings?include_local_adopt=1&radius=${r}`);
+            const res = await fetch(`/api/map/listings?include_local_adopt=1&radius=${r}`, { headers: getSessionAuthHeaders() });
             if (reqId !== requestSeqRef.current) return;
             if (res.ok) {
               const data = await res.json();
@@ -636,7 +636,7 @@ export default function UnifiedPetMap({
           if (af.sex && af.sex !== 'all') params.set('sex', af.sex);
         }
 
-        const res = await fetch(`/api/map/listings?${params.toString()}`);
+        const res = await fetch(`/api/map/listings?${params.toString()}`, { headers: getSessionAuthHeaders() });
         if (reqId !== requestSeqRef.current) return;
         if (res.ok) {
           const data = await res.json();
