@@ -157,3 +157,30 @@ img[class~="rounded-2xl"],img[class~="rounded-3xl"]{border-radius:22px}
 [class*="bg-gradient-to"][class*="from-emerald-50"]{background-image:none!important;background-color:#EEF7F1!important}
 [class*="bg-gradient-to"][class*="from-blue-50"]{background-image:none!important;background-color:#EEF3FA!important}
 [style*="#f8faff"]{background:var(--lp-cream)!important}
+
+/* ======================================================================
+   MOTION + ONE OPEN STYLE (v2)
+   Rule: bottom-bar tabs are pages (soft fade). Everything else opens the same way:
+   a sheet that slides up on phones and a centered card on bigger screens.
+   ====================================================================== */
+@keyframes lpPageIn{from{opacity:0}to{opacity:1}}
+@keyframes lpFade{from{opacity:0}to{opacity:1}}
+@keyframes lpSheetUp{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes lpMenuDrop{from{transform:translateY(-10px) scale(.98);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+.lp-page-enter{animation:lpPageIn .26s ease-out}
+.animate-menu-drop{animation:lpMenuDrop .24s cubic-bezier(.16,1,.3,1) both}
+
+/* Dimmed backdrops fade in */
+div.fixed.inset-0[class*="bg-black"],div.fixed.inset-0[class*="bg-white/"]{animation:lpFade .22s ease-out both}
+
+/* Pop-up cards: same smooth entrance everywhere */
+div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg-black"],[class*="bg-white/"]) > div{animation:lpSheetUp .34s cubic-bezier(.16,1,.3,1) both}
+
+/* Phones: centered pop-ups become bottom sheets */
+@media (max-width:639px){
+  div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg-black"],[class*="bg-white/"]){align-items:flex-end!important;padding:0!important}
+  div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg-black"],[class*="bg-white/"]) > div{width:100%!important;max-width:none!important;max-height:92dvh;overflow-y:auto;border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;border-top-left-radius:28px!important;border-top-right-radius:28px!important;padding-bottom:max(env(safe-area-inset-bottom,0px),0px)}
+}
+
+/* Smooth presses and hovers on every tappable card/link */
+a,summary,label[for]{transition:color .18s ease,background-color .18s ease,border-color .18s ease,box-shadow .18s ease,opacity .18s ease}

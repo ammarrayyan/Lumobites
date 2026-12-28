@@ -835,11 +835,19 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
 
       {/* Mobile Menu Dropdown */}
       {isOpen && (
+        <div
+          className="xl:hidden pointer-events-auto fixed inset-0 z-40 bg-black/25 animate-fade-in"
+          onClick={() => setIsOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      {isOpen && (
         <div 
-          className="xl:hidden pointer-events-auto absolute left-0 w-full bg-white border-b border-[#EEEEEE] shadow-lg z-50 animate-fade-in"
+          className="xl:hidden pointer-events-auto absolute left-2.5 right-2.5 bg-white border border-[#EEEEEE] rounded-3xl shadow-lg z-50 animate-menu-drop overflow-y-auto"
           style={{
-            top: 'calc(var(--lumo-safe-top, env(safe-area-inset-top, 0px)) + 72px)',
-            paddingBottom: 'env(safe-area-inset-bottom, 20px)'
+            top: 'calc(var(--lumo-safe-top, env(safe-area-inset-top, 0px)) + 80px)',
+            maxHeight: 'calc(100dvh - var(--lumo-safe-top, env(safe-area-inset-top, 0px)) - 180px)',
+            paddingBottom: 8
           }}
         >
           <div className="flex flex-col p-4 gap-2">

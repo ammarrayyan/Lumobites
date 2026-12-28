@@ -13,6 +13,7 @@ import PwaSplashScreen from "@/components/PwaSplashScreen";
 import FloatingQRCode from "@/components/FloatingQRCode";
 import PushManager from "@/components/PushManager";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import FeatureTour from "@/components/FeatureTour";
 import TermsModal from "@/components/TermsModal";
 import MobileLongPressProtection from "@/components/MobileLongPressProtection";
 
@@ -158,6 +159,7 @@ export default async function RootLayout({
           </footer>
         </div>
         <MobileBottomNav />
+        <FeatureTour />
         <FloatingQRCode />
       </body>
     </html>
