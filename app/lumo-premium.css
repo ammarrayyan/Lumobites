@@ -68,3 +68,16 @@ body:has([role="dialog"][aria-modal="true"]) [data-testid="status-bar-safe-area-
 /* Map-first mobile home: edge-to-edge map (no card corners/border) and a see-through status strip. */
 [data-testid="mobile-map-first-stage"] [data-testid="unified-map-stage"]{border-radius:0!important;border:0!important;box-shadow:none!important;background:#E8EFE3!important}
 body.lumo-home-map-fixed [data-testid="status-bar-safe-area-strip"]{background-color:rgba(251,248,244,.78)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+/* App-wide pass for Sitter, Messages, Partner Shelter, Pet Food: pill buttons, softer cards, calmer type. */
+main button[class*="rounded-xl"]:not(.text-left):not(.w-full)[class*="py-"],
+main a[class*="rounded-xl"]:not(.text-left):not(.w-full)[class*="py-"],
+main button[class*="rounded-lg"]:not(.text-left):not(.w-full)[class*="py-"],
+main a[class*="rounded-lg"]:not(.text-left):not(.w-full)[class*="py-"]{border-radius:999px!important}
+main button.w-full[class*="rounded-xl"][class*="py-3"],
+main a.w-full[class*="rounded-xl"][class*="py-3"],
+main button.w-full[class*="rounded-xl"][class*="py-4"],
+main a.w-full[class*="rounded-xl"][class*="py-4"]{border-radius:999px!important}
+main .bg-white[class*="rounded-xl"]:not(button):not(a):not(input){border-radius:20px!important;border-color:var(--lp-line)!important;box-shadow:var(--lp-shadow-sm)!important}
+main h1,main h2{letter-spacing:-.02em}
+main h1{font-weight:800}
