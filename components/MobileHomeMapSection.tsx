@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { Footprints, PawPrint, UserPlus } from 'lucide-react';
 import UnifiedPetMap, { type ActiveLayerFilter } from '@/components/UnifiedPetMap';
@@ -50,6 +51,11 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
   const [urlPhotoMode, setUrlPhotoMode] = useState<PhotoSearchMode>('lost');
   const [urlLifestyleOpen, setUrlLifestyleOpen] = useState(false);
   const [isKnownSitter, setIsKnownSitter] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
 
   // Map-first home: the map covers the whole phone, so the page itself must not scroll.
   useEffect(() => {
@@ -117,7 +123,10 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
     </div>
   );
 
-  return (
+  // Portal to <body> so the full-screen map is pinned to the real screen edges,
+  // whatever wrapper the page puts around it.
+  if (!mounted) return null;
+  return createPortal(
     <main
       data-testid="mobile-home-map-section"
       className="lg:hidden fixed inset-0 z-10 bg-[#FDFAF7] overflow-hidden"
@@ -158,6 +167,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
           }
         />
       </div>
-    </main>
+    </main>,
+    document.body
   );
 }
