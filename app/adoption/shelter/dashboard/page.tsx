@@ -10,7 +10,6 @@ import CityAutocompleteInput from '@/components/CityAutocompleteInput';
 import ChatModal from '@/components/ChatModal';
 import PartnerBillingBanner from '@/components/PartnerBillingBanner';
 import PartnerHoursEditor from '@/components/PartnerHoursEditor';
-import PartnerGalleryUploader from '@/components/PartnerGalleryUploader';
 import { extractPartnerMeta, formatPartnerHoursSummary } from '@/lib/partnerProfileHelper';
 import { extractAdoptionMeta } from '@/lib/adoptionMetaHelper';
 import { formatFullAddress } from '@/lib/formatCity';
@@ -1587,41 +1586,6 @@ function ShelterDashboardContent() {
                 </div>
                 <div className="p-5 sm:p-6 text-xs text-[#2E2419] font-bold">
                   {formatPartnerHoursSummary(shelterInfo.hours)}
-                </div>
-              </div>
-            )}
-
-            {/* Photo Gallery */}
-            {isEditingProfile ? (
-              <PartnerGalleryUploader
-                gallery={profileForm.gallery_urls}
-                onChange={g => setProfileForm({ ...profileForm, gallery_urls: g })}
-              />
-            ) : (
-              <div 
-                style={{ boxShadow: '0 2px 8px rgba(139, 94, 60, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02)' }}
-                className="bg-white rounded-2xl border border-[#DFD3C7] shadow-xs overflow-hidden"
-              >
-                <div className="bg-[#FAF5EE] px-5 py-3.5 border-b border-[#EADBCE] flex items-center justify-between">
-                  <h3 className="font-extrabold text-sm text-[#2E2419] flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-lg bg-teal-100 text-teal-900 flex items-center justify-center text-xs">
-                      📷
-                    </span>
-                    Shelter & Facility Photos ({shelterInfo.gallery_urls?.length || 0})
-                  </h3>
-                </div>
-                <div className="p-5 sm:p-6">
-                  {(shelterInfo.gallery_urls || []).length > 0 ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {shelterInfo.gallery_urls.map((url: string, idx: number) => (
-                        <div key={url + idx} className="aspect-4/3 rounded-xl overflow-hidden border border-[#E2D5C8] bg-gray-100">
-                          <img src={url} alt={`Shelter photo ${idx + 1}`} className="w-full h-full object-cover" />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-[#8B7E7D]">No shelter facility photos uploaded yet. Click &quot;Edit Organization Details&quot; to add photos.</p>
-                  )}
                 </div>
               </div>
             )}
