@@ -368,20 +368,17 @@ export default function ShelterRegistrationPage() {
 
         {/* Step 1: Authentication View if not logged in */}
         {!existingConflictMsg && !existingShelter && !shelterEmail && (
-          <div className="max-w-md mx-auto pb-24">
+          <div className="max-w-md mx-auto pb-24 pt-10">
+            <div className="bg-white border border-[#E8DDD4] rounded-3xl p-8 shadow-sm text-center space-y-4">
+            <div className="w-14 h-14 rounded-full bg-[#FAF6F4] border border-[#E8DDD4] flex items-center justify-center text-[#8B5E3C] mx-auto">
+              <Mail className="w-6 h-6" />
+            </div>
+            <h2 className="text-xl font-black text-[#3C2415]">Partner Shelter sign-in</h2>
             <p
               data-testid="shelter-staff-note"
-              className="text-xs font-semibold text-[#6B5646] text-center mb-3"
+              className="text-sm text-[#6B5646] leading-relaxed"
             >
-              Shelter staff: sign in here with your organization email.
-            </p>
-            <div className="bg-white border border-[#E8DDD4] rounded-3xl p-6 sm:p-8 shadow-xs text-center">
-            <div className="w-14 h-14 bg-orange-50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-100">
-              <Mail className="w-7 h-7 text-[#8B5E3C]" />
-            </div>
-            <h2 className="text-xl font-black text-[#191919] mb-1.5">Partner Shelter sign-in</h2>
-            <p className="text-xs text-[#8B7E7D] leading-relaxed mb-6">
-              Enter your organization email to receive a 6-digit code.
+              Shelter staff: sign in here with your organization email. We&apos;ll send you a 6-digit code.
             </p>
 
             {otpError && (
@@ -408,7 +405,7 @@ export default function ShelterRegistrationPage() {
                   type="button"
                   onClick={handleSendOtp}
                   disabled={otpSending}
-                  className="w-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-3.5 rounded-xl text-sm transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer border-none disabled:opacity-50"
+                  className="w-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-3.5 rounded-full text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-none disabled:opacity-50"
                 >
                   {otpSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   Continue with email
@@ -434,7 +431,7 @@ export default function ShelterRegistrationPage() {
                     type="button"
                     onClick={handleVerifyOtp}
                     disabled={otpVerifying || otpCode.length < 6}
-                    className="flex-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-3 rounded-xl text-sm transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer border-none disabled:opacity-50"
+                    className="flex-1 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-3.5 rounded-full text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer border-none disabled:opacity-50"
                   >
                     {otpVerifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                     Verify Code
@@ -442,7 +439,7 @@ export default function ShelterRegistrationPage() {
                   <button
                     type="button"
                     onClick={() => { setOtpStep('email'); setOtpCode(''); }}
-                    className="px-4 bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold rounded-xl text-xs cursor-pointer border-none"
+                    className="px-4 bg-white hover:bg-[#FAF6F4] text-[#8B5E3C] border border-[#E8DDD4] font-bold rounded-full text-xs cursor-pointer"
                   >
                     Edit Email
                   </button>
