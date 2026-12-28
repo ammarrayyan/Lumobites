@@ -70,20 +70,22 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
       window.removeEventListener('storage', syncSitterFlag);
     };
   }, [isSignedIn]);
+  const floatingCta = (
+    <Link
+      href="/lost-pets/post"
+      data-testid="mobile-home-report-lost-btn"
+      className="h-11 bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-sm px-5 rounded-full shadow-[0_8px_24px_-6px_rgba(220,38,38,0.5)] transition-colors inline-flex items-center justify-center gap-2 no-underline"
+    >
+      <Footprints className="w-4 h-4 shrink-0" />
+      <span>Report Lost/Found</span>
+    </Link>
+  );
+
   const actionButtons = (
     <div
       className="flex flex-col gap-1.5 w-full"
       data-testid="mobile-home-action-buttons"
     >
-      <Link
-        href="/lost-pets/post"
-        data-testid="mobile-home-report-lost-btn"
-        className="w-full h-9 bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs sm:text-sm px-4 rounded-full shadow-[0_6px_16px_-4px_rgba(220,38,38,0.32)] transition-colors inline-flex items-center justify-center gap-2 no-underline"
-      >
-        <Footprints className="w-4 h-4 shrink-0" />
-        <span>Report Lost/Found</span>
-      </Link>
-
       {!isSignedIn && (
         <div className="grid grid-cols-2 gap-2 w-full">
           <Link
@@ -112,7 +114,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
   return (
     <main
       data-testid="mobile-home-map-section"
-      className="lg:hidden w-full min-h-[calc(100dvh-72px)] bg-[#FDFAF7] px-3.5 pt-2 pb-[112px] overflow-x-hidden"
+      className="lg:hidden w-full bg-[#FDFAF7] px-2 pt-1 overflow-x-hidden"
     >
       <Suspense fallback={null}>
         <MobileHomeLayerSync
@@ -129,17 +131,26 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
         <h1 className="sr-only">Every pet need, in your city, on one map. Lost pets, adoptions and ID-checked sitters nearby.</h1>
 
         {/* Search, compact CTAs, Layer Pills, Map, Scan quick-link, Filters & List */}
-        <UnifiedPetMap layout="mobile" initialLayer={urlLayer} initialPhotoOpen={urlPhotoOpen} initialPhotoMode={urlPhotoMode} initialLifestyleOpen={urlLifestyleOpen} mobileActions={actionButtons} />
-
-        <div className="pt-2 pb-2 text-center">
-          <Link
-            href="/lost-pets/support"
-            data-testid="mobile-home-support-mission-link"
-            className="text-xs font-medium text-[#6B5646] hover:text-[#8B5E3C] hover:underline no-underline"
-          >
-            Support Our Mission →
-          </Link>
-        </div>
+        <UnifiedPetMap
+          layout="mobile"
+          initialLayer={urlLayer}
+          initialPhotoOpen={urlPhotoOpen}
+          initialPhotoMode={urlPhotoMode}
+          initialLifestyleOpen={urlLifestyleOpen}
+          mobileActions={actionButtons}
+          mobileFloatingCta={floatingCta}
+          mobileSheetFooter={
+            <div className="pt-2 pb-2 text-center">
+              <Link
+                href="/lost-pets/support"
+                data-testid="mobile-home-support-mission-link"
+                className="text-xs font-medium text-[#6B5646] hover:text-[#8B5E3C] hover:underline no-underline"
+              >
+                Support Our Mission →
+              </Link>
+            </div>
+          }
+        />
       </div>
     </main>
   );

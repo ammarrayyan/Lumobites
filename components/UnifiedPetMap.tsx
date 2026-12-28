@@ -97,6 +97,10 @@ export interface UnifiedPetMapProps {
   enableFilterPanel?: boolean;
   layout?: 'desktop' | 'mobile';
   mobileActions?: React.ReactNode;
+  /** Mobile map-first layout: the primary action floated over the map (e.g. Report Lost/Found). */
+  mobileFloatingCta?: React.ReactNode;
+  /** Mobile map-first layout: extra links shown at the bottom of the Filters & list sheet. */
+  mobileSheetFooter?: React.ReactNode;
   initialPhotoOpen?: boolean;
   initialPhotoMode?: PhotoSearchMode;
   initialLifestyleOpen?: boolean;
@@ -116,12 +120,15 @@ export default function UnifiedPetMap({
   enableFilterPanel = true,
   layout = 'desktop',
   mobileActions,
+  mobileFloatingCta,
+  mobileSheetFooter,
   initialPhotoOpen = false,
   initialPhotoMode = 'lost',
   initialLifestyleOpen = false,
 }: UnifiedPetMapProps) {
   const router = useRouter();
   const isMobileLayout = layout === 'mobile';
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapStageRef = useRef<HTMLDivElement | null>(null);
   const [mapInView, setMapInView] = useState(Boolean(lockedLayer));
@@ -1664,7 +1671,7 @@ export default function UnifiedPetMap({
       ref={mapStageRef}
       className={`relative w-full ${mapVisible ? '' : 'hidden'} ${
         isMobileLayout
-          ? 'h-[54dvh] min-h-[340px] max-h-[600px]'
+          ? 'h-full'
           : hasSearched && visibleItems.length > 0
           ? 'h-[460px] xl:h-[calc(100vh-116px)] xl:max-h-[680px] xl:min-h-[440px]'
           : 'h-[460px]'
@@ -2022,30 +2029,90 @@ export default function UnifiedPetMap({
     <div ref={containerRef} className={isMobileLayout ? 'w-full space-y-2' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
       {isMobileLayout ? (
         <>
-          {/* Mobile: Search + compact 1-line AI search above buttons */}
-          <div className="bg-white border border-[#E8DDD4] rounded-[18px] p-2 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-1.5">
-            {searchAndLocateJsx}
-            {aiSearchBarJsx}
+          {/* Mobile map-first: the map fills the screen; search + layer chips float on top;
+              Report CTA and the Filters & list button float at the bottom. */}
+          <div
+            data-testid="mobile-map-first-stage"
+            className="relative w-full"
+            style={{
+              height: 'calc(100dvh - var(--lumo-safe-top, env(safe-area-inset-top, 0px)) - 80px)',
+              minHeight: 480,
+            }}
+          >
+            <div className="absolute inset-0">{mapStageJsx}</div>
+
+            <div className="absolute top-2 inset-x-2 z-20 space-y-2" data-testid="mobile-map-first-top">
+              <div className="bg-white/95 backdrop-blur-md border border-[#E8DDD4] rounded-[20px] p-2 shadow-[0_8px_28px_-10px_rgba(60,36,21,0.25)] space-y-1.5">
+                {searchAndLocateJsx}
+                {aiSearchBarJsx}
+              </div>
+              {layerTabsJsx}
+            </div>
+
+            <div
+              className="absolute inset-x-3 z-20 flex items-center justify-center gap-2"
+              style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)' }}
+              data-testid="mobile-map-first-bottom"
+            >
+              {mobileFloatingCta}
+              <button
+                type="button"
+                data-testid="mobile-open-sheet-btn"
+                onClick={() => setMobileSheetOpen(true)}
+                className="h-11 inline-flex items-center gap-1.5 bg-white text-[#3C2415] border border-[#E8DDD4] font-bold text-sm px-4 rounded-full shadow-[0_8px_24px_-8px_rgba(60,36,21,0.35)] cursor-pointer active:scale-95 transition-transform"
+              >
+                <span>Filters &amp; list</span>
+                {hasSearched && (
+                  <span className="bg-[#3C2415] text-white text-[11px] px-1.5 py-0.5 rounded-full">
+                    {visibleItems.length}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
-          {mobileActions}
+          {mobileSheetOpen && (
+            <>
+              <div
+                className="lg:hidden fixed inset-0 bg-black/35 z-[8990]"
+                onClick={() => setMobileSheetOpen(false)}
+                aria-hidden="true"
+              />
+              <div
+                role="dialog"
+                aria-label="Filters and list"
+                data-testid="mobile-filters-sheet"
+                className="lg:hidden fixed inset-x-0 bottom-0 z-[9000] bg-[#FBF8F4] rounded-t-3xl border border-[#E8DDD4] shadow-2xl flex flex-col"
+                style={{ height: '82dvh' }}
+              >
+                <div className="flex items-center justify-between px-4 pt-3 pb-2">
+                  <div className="w-9 h-1 rounded-full bg-[#D9CCBF] mx-auto absolute left-1/2 -translate-x-1/2 top-2" />
+                  <h2 className="text-base font-extrabold text-[#24160E] mt-2">Filters &amp; list</h2>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    data-testid="mobile-close-sheet-btn"
+                    onClick={() => setMobileSheetOpen(false)}
+                    className="mt-2 text-sm font-bold text-[#8B5E3C] bg-white border border-[#E8DDD4] rounded-full px-3 py-1 cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto px-3 space-y-2.5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 120px)' }}>
+                  {mobileActions}
+                  <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-3 space-y-2.5">
+                    {filterPanelJsx}
+                    {statusLineJsx}
+                    {layerActionsJsx}
+                  </div>
+                  {resultsListJsx}
+                  {mobileSheetFooter}
+                </div>
+              </div>
+            </>
+          )}
 
-          {/* Layer chips above map so both chips and top of map fit above the fold at 390x844 */}
-          {layerTabsJsx}
-
-          {/* Map */}
-          {mapStageJsx}
-
-          {/* Slim Scan Food row + Filters + Status directly under map */}
-          <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-3 shadow-[0_6px_24px_-8px_rgba(60,36,21,0.08)] space-y-2.5">
-            {filterPanelJsx}
-            {statusLineJsx}
-            {layerActionsJsx}
-          </div>
-
-          {resultsListJsx}
-
-          {showMobileBackToMap && (
+          {false && showMobileBackToMap && (
             <button
               type="button"
               data-testid="mobile-back-to-map-pill"
