@@ -1328,6 +1328,7 @@ export default function UnifiedPetMap({
             {isAiSearching ? 'Thinking…' : 'Ask AI'}
           </button>
         </div>
+        {!isMobileLayout && (
         <button
           type="button"
           onClick={() => setIsPhotoSearchOpen(true)}
@@ -1340,6 +1341,7 @@ export default function UnifiedPetMap({
           <Camera className="w-3.5 h-3.5 text-[#C4622A]" />
           <span>Photo</span>
         </button>
+        )}
       </form>
       {aiSummary && (
         <div
