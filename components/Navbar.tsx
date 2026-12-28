@@ -621,7 +621,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                 <div className="hidden md:flex flex-col items-center relative group">
                   <button 
                     onClick={() => { handleSignInClick(true); setSignInStep('email'); setSignInError(''); }}
-                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white px-6 py-2 rounded-xl font-medium transition-colors shadow-sm"
+                    className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-sm font-bold px-6 py-2.5 rounded-full transition-colors cursor-pointer border-none"
                   >
                     Sign In
                   </button>
@@ -773,7 +773,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
           {!isSignedIn ? (
             <button
               onClick={() => { handleSignInClick(true); setSignInStep('email'); setSignInError(''); }}
-              className="bg-[#C17D3C] hover:bg-[#B06D2B] text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-sm transition-colors cursor-pointer border-none"
+              className="bg-[#8B5E3C] hover:bg-[#734A2E] text-white text-sm font-bold px-5 py-2 rounded-full transition-colors cursor-pointer border-none"
             >
               Sign In
             </button>
@@ -959,8 +959,8 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
         <div 
           className="modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in px-4 overflow-y-auto"
           style={{
-            paddingBottom: 'env(safe-area-inset-bottom, 20px)',
-            paddingTop: 'env(safe-area-inset-top, 20px)',
+            paddingBottom: 'max(20px, env(safe-area-inset-bottom, 0px))',
+            paddingTop: 'max(20px, env(safe-area-inset-top, 0px))',
             minHeight: '100dvh'
           }}
         >
@@ -980,7 +980,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
             </button>
 
-            <h2 className="text-2xl font-black text-[#3B2410] mb-2 text-center">
+            <h2 className="text-xl font-black text-[#3C2415] mb-2 text-center">
               {signInStep === 'email' ? 'Sign In' : 'Verify Code'}
             </h2>
             <p className="text-center text-[#666666] text-sm mb-6">
@@ -1087,7 +1087,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                     <button
                       type="submit"
                       disabled={signInLoading || (!hasTermsAccepted && !termsAccepted)}
-                      className="w-full py-3.5 rounded-xl bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full py-3.5 rounded-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {signInLoading ? 'Sending...' : 'Send Code'}
                     </button>
@@ -1110,7 +1110,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                     <button
                       type="submit"
                       disabled={signInLoading}
-                      className="w-full py-3.5 rounded-xl bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold transition-colors disabled:opacity-70"
+                      className="w-full py-3.5 rounded-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm transition-colors disabled:opacity-70"
                     >
                       {signInLoading ? 'Verifying...' : 'Verify & Sign In'}
                     </button>
