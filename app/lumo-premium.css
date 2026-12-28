@@ -194,3 +194,12 @@ a,summary,label[for]{transition:color .18s ease,background-color .18s ease,borde
   body.lumo-home-map-fixed .gm-style-cc a,
   body.lumo-home-map-fixed .gm-style-cc span{color:#3C2415!important;font-size:9px!important}
 }
+
+/* Phone home: the app's WebView stops short of the very top/bottom (native white bands).
+   Fade the map into white at those two edges so it blends instead of ending in a hard line. */
+@media (max-width: 1023px) {
+  body.lumo-home-map-fixed::before,
+  body.lumo-home-map-fixed::after{content:"";position:fixed;left:0;right:0;height:22px;z-index:11;pointer-events:none}
+  body.lumo-home-map-fixed::before{top:0;background:linear-gradient(to bottom,#fff 0%,rgba(255,255,255,.55) 45%,rgba(255,255,255,0) 100%)}
+  body.lumo-home-map-fixed::after{bottom:0;background:linear-gradient(to top,#fff 0%,rgba(255,255,255,.7) 50%,rgba(255,255,255,0) 100%)}
+}
