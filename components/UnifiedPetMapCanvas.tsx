@@ -103,6 +103,7 @@ function MapViewportController({
   selectedItem,
   highlightedId,
   onSelectItem,
+  onActionItem,
   onGoogleGeocodeReady,
   onZoomChanged,
   privacyMode = 'public',
@@ -465,6 +466,11 @@ export default function UnifiedPetMapCanvas({
   };
 
   const openDetail = (item: UnifiedMapListing) => {
+    // Partner Shelter pets: open the pet's chat right here (the old /adoption/messages link only led to an empty Messages page).
+    if (item.layer === 'adopt' && !item.externalHref && item.source !== 'rescuegroups' && onActionItem) {
+      onActionItem(item);
+      return;
+    }
     const href = getPopupDetailHref(item);
     if (item.externalHref) {
       window.open(href, '_blank', 'noopener,noreferrer');
