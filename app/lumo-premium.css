@@ -200,6 +200,10 @@ a,summary,label[for]{transition:color .18s ease,background-color .18s ease,borde
 @media (max-width: 1023px) {
   body.lumo-home-map-fixed::before,
   body.lumo-home-map-fixed::after{content:"";position:fixed;left:0;right:0;height:22px;z-index:11;pointer-events:none}
-  body.lumo-home-map-fixed::before{top:0;background:linear-gradient(to bottom,#fff 0%,rgba(255,255,255,.55) 45%,rgba(255,255,255,0) 100%)}
-  body.lumo-home-map-fixed::after{bottom:0;background:linear-gradient(to top,#fff 0%,rgba(255,255,255,.7) 50%,rgba(255,255,255,0) 100%)}
+  body.lumo-home-map-fixed::before{top:0;background:linear-gradient(to bottom,#FBF8F4 0%,rgba(251,248,244,.6) 45%,rgba(251,248,244,0) 100%)}
+  body.lumo-home-map-fixed::after{bottom:0;background:linear-gradient(to top,#FBF8F4 0%,rgba(251,248,244,.75) 50%,rgba(251,248,244,0) 100%)}
 }
+
+/* Phone home: paint the whole page canvas cream (same as the other tabs) so the strips under the clock and home indicator match them. */
+html:has(body.lumo-home-map-fixed){background:#FBF8F4!important;background-color:#FBF8F4!important}
+body.lumo-home-map-fixed{background:#FBF8F4!important}
