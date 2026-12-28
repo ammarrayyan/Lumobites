@@ -494,6 +494,7 @@ export default function UnifiedPetMapCanvas({
           colorScheme={ColorScheme.LIGHT}
           gestureHandling={compactMobile ? 'greedy' : 'cooperative'}
           disableDefaultUI={false}
+          keyboardShortcuts={!compactMobile}
           streetViewControl={!compactMobile}
           mapTypeControl={!compactMobile}
           fullscreenControl={!compactMobile}

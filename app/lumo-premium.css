@@ -184,3 +184,13 @@ div.fixed.inset-0[class*="items-center"][class*="justify-center"]:is([class*="bg
 
 /* Smooth presses and hovers on every tappable card/link */
 a,summary,label[for]{transition:color .18s ease,background-color .18s ease,border-color .18s ease,box-shadow .18s ease,opacity .18s ease}
+
+/* Phone home: Google's map credit strip sits under the floating bottom bar. Keep the credit (required), but make it transparent so no white band shows. */
+@media (max-width: 1023px) {
+  body.lumo-home-map-fixed .gm-style-cc,
+  body.lumo-home-map-fixed .gm-style-cc div,
+  body.lumo-home-map-fixed .gmnoprint.gm-style-cc,
+  body.lumo-home-map-fixed .gm-style .gmnoprint div[style*="background-color: rgb(255, 255, 255)"]{background:transparent!important;background-color:transparent!important;box-shadow:none!important}
+  body.lumo-home-map-fixed .gm-style-cc a,
+  body.lumo-home-map-fixed .gm-style-cc span{color:#3C2415!important;font-size:9px!important}
+}
