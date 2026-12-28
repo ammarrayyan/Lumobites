@@ -15,11 +15,6 @@ export default function AccountPage() {
   const [step, setStep] = useState<Step>('email');
   const [accountTab, setAccountTab] = useState<AccountTab>('pets');
   const [isCheckingSession, setIsCheckingSession] = useState(true);
-  useEffect(() => {
-    const reload = () => window.location.reload();
-    window.addEventListener('lumo-signin-success', reload);
-    return () => window.removeEventListener('lumo-signin-success', reload);
-  }, []);
   const [email, setEmail] = useState('');
   const [isLocked, setIsLocked] = useState(false);
 
@@ -540,14 +535,70 @@ export default function AccountPage() {
                 </div>
               )}
 
-              <button
-                type="button"
-                data-testid="account-open-main-signin"
-                onClick={() => window.dispatchEvent(new Event('lumo-open-signin'))}
-                className="w-full bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold py-3.5 px-6 rounded-full transition-colors cursor-pointer border-none text-sm"
-              >
-                Continue with email
-              </button>
+              <form onSubmit={handleSendCode} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full px-4 py-3 rounded-xl border-2 border-[#E8D5C0] focus:border-[#8B5E3C] focus:ring-0 transition-colors outline-none text-[#2E2419]"
+                    required
+                    disabled={loading}
+                  />
+                  {email.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearStaleClientAuth();
+                        setEmail('');
+                        setError(null);
+                        setMessage(null);
+                        if (typeof window !== 'undefined') {
+                          window.dispatchEvent(new Event('lumo-pro-update'));
+                        }
+                      }}
+                      className="text-xs font-bold text-[#8B5E3C] hover:underline self-end cursor-pointer bg-transparent border-none p-0"
+                    >
+                      Not you? Clear saved email.
+                    </button>
+                  )}
+                </div>
+
+                {!hasTermsAccepted && (
+                  <label className="flex items-start gap-2.5 my-1 cursor-pointer select-none text-left">
+                    <input
+                      type="checkbox"
+                      checked={termsAccepted}
+                      onChange={(e) => setTermsAccepted(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 text-[#8B5E3C] border-[#E8D5C0] rounded-sm focus:ring-[#8B5E3C]"
+                    />
+                    <span className="text-[11px] text-[#666666] leading-normal font-medium">
+                      I agree to the{' '}
+                      <Link href="/terms" className="text-[#8B5E3C] font-bold hover:underline" target="_blank" onClick={(e) => e.stopPropagation()}>
+                        Terms of Service
+                      </Link>
+                      ,{' '}
+                      <Link href="/privacy" className="text-[#8B5E3C] font-bold hover:underline" target="_blank" onClick={(e) => e.stopPropagation()}>
+                        Privacy Policy
+                      </Link>{' '}
+                      and{' '}
+                      <Link href="/community-guidelines" className="text-[#8B5E3C] font-bold hover:underline" target="_blank" onClick={(e) => e.stopPropagation()}>
+                        Community Guidelines
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading || (!hasTermsAccepted && !termsAccepted) || !email.trim()}
+                  className="w-full py-3.5 rounded-xl bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {loading ? 'Sending...' : 'Send Code'}
+                </button>
+              </form>
             </div>
           ) : step === 'verification' ? (
             <div className="flex flex-col gap-4 animate-fade-in">
