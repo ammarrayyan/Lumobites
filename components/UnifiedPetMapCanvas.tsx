@@ -619,6 +619,7 @@ export default function UnifiedPetMapCanvas({
             }
           }}
           className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[310px] z-30 bg-white rounded-2xl border border-[#E8DDD4] shadow-2xl overflow-hidden cursor-pointer text-left transition-transform active:scale-[0.99]"
+          style={compactMobile ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 104px)', maxHeight: 'calc(100% - 220px)' } : undefined}
         >
           <button
             type="button"
