@@ -54,11 +54,12 @@ body:has([role="dialog"][aria-modal="true"]) [data-testid="status-bar-safe-area-
 
 /* Map-first mobile home: map covers the whole phone, the page itself never scrolls. */
 @media (max-width: 1023px) {
+  /* No position:fixed on the body (iOS then stops painting the strips under the clock / home indicator). The map itself is fixed; the page just can't scroll. */
+  html:has(body.lumo-home-map-fixed),
   body.lumo-home-map-fixed {
-    position: fixed;
-    inset: 0;
-    width: 100%;
     overflow: hidden;
+    overscroll-behavior: none;
+    height: 100%;
   }
   body.lumo-home-map-fixed footer {
     display: none;
