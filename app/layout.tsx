@@ -16,7 +16,6 @@ import MobileBottomNav from "@/components/MobileBottomNav";
 import FeatureTour from "@/components/FeatureTour";
 import TermsModal from "@/components/TermsModal";
 import MobileLongPressProtection from "@/components/MobileLongPressProtection";
-import NativeStatusCover from '@/components/NativeStatusCover';
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 const plusJakarta = Plus_Jakarta_Sans({
@@ -111,13 +110,12 @@ export default async function RootLayout({
             top: 0,
             left: 0,
             right: 0,
-            height: 'var(--lumo-status-cover, var(--lumo-safe-top, env(safe-area-inset-top, 0px)))',
+            height: 'var(--lumo-safe-top, env(safe-area-inset-top, 0px))',
             backgroundColor: '#FBF8F4',
             zIndex: 999999,
             pointerEvents: 'none'
           }}
         />
-        <NativeStatusCover />
         <MobileLongPressProtection />
         <TermsModal />
         <PwaRegister />
