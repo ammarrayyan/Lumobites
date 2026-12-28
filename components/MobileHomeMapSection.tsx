@@ -51,6 +51,12 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
   const [urlLifestyleOpen, setUrlLifestyleOpen] = useState(false);
   const [isKnownSitter, setIsKnownSitter] = useState(false);
 
+  // Map-first home: the map covers the whole phone, so the page itself must not scroll.
+  useEffect(() => {
+    document.body.classList.add('lumo-home-map-fixed');
+    return () => document.body.classList.remove('lumo-home-map-fixed');
+  }, []);
+
   useEffect(() => {
     const syncSitterFlag = () => {
       if (typeof window === 'undefined') return;
@@ -114,7 +120,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
   return (
     <main
       data-testid="mobile-home-map-section"
-      className="lg:hidden w-full bg-[#FDFAF7] px-2 pt-1 overflow-x-hidden"
+      className="lg:hidden fixed inset-0 z-10 bg-[#FDFAF7] overflow-hidden"
     >
       <Suspense fallback={null}>
         <MobileHomeLayerSync
@@ -126,7 +132,7 @@ export default function MobileHomeMapSection({ isSignedIn }: MobileHomeMapSectio
           onLifestyleParam={setUrlLifestyleOpen}
         />
       </Suspense>
-      <div className="max-w-[540px] mx-auto space-y-2">
+      <div className="w-full h-full">
         {/* Map-first: the headline stays for screen readers/SEO but no longer pushes the map down */}
         <h1 className="sr-only">Every pet need, in your city, on one map. Lost pets, adoptions and ID-checked sitters nearby.</h1>
 

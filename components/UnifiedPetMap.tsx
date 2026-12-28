@@ -1696,7 +1696,7 @@ export default function UnifiedPetMap({
           : hasSearched && visibleItems.length > 0
           ? 'h-[460px] xl:h-[calc(100vh-116px)] xl:max-h-[680px] xl:min-h-[440px]'
           : 'h-[460px]'
-      } rounded-[20px] overflow-hidden border border-[#E8DDD4] bg-[#FAF6F0] shadow-[0_8px_28px_-10px_rgba(60,36,21,0.1)]`}
+      } ${isMobileLayout ? 'rounded-none' : 'rounded-[20px] border border-[#E8DDD4] shadow-[0_8px_28px_-10px_rgba(60,36,21,0.1)]'} overflow-hidden bg-[#FAF6F0]`}
       data-testid="unified-map-stage"
     >
       {mapInView ? (
@@ -2047,7 +2047,7 @@ export default function UnifiedPetMap({
   );
 
   return (
-    <div ref={containerRef} className={isMobileLayout ? 'w-full space-y-2' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
+    <div ref={containerRef} className={isMobileLayout ? 'w-full h-full' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
       {isMobileLayout ? (
         <>
           {/* Mobile map-first: the map fills the screen; search + layer chips float on top;
@@ -2055,14 +2055,15 @@ export default function UnifiedPetMap({
           <div
             data-testid="mobile-map-first-stage"
             className="relative w-full"
-            style={{
-              height: 'calc(100dvh - var(--lumo-safe-top, env(safe-area-inset-top, 0px)) - 80px)',
-              minHeight: 480,
-            }}
+            style={{ height: '100%' }}
           >
             <div className="absolute inset-0">{mapStageJsx}</div>
 
-            <div className="absolute top-2 inset-x-2 z-20 space-y-2" data-testid="mobile-map-first-top">
+            <div
+              className="absolute inset-x-2 z-20 space-y-2"
+              style={{ top: 'calc(var(--lumo-safe-top, env(safe-area-inset-top, 0px)) + 80px)' }}
+              data-testid="mobile-map-first-top"
+            >
               <div className="bg-white/95 backdrop-blur-md border border-[#E8DDD4] rounded-[28px] px-2 py-1 shadow-[0_8px_28px_-10px_rgba(60,36,21,0.25)] space-y-1.5">
                 {searchAndLocateJsx}
                 {(showMobileAi || isAiSearching || !!aiSummary) && (

@@ -492,12 +492,12 @@ export default function UnifiedPetMapCanvas({
           defaultZoom={searchCoords ? 10 : 4}
           maxZoom={privacyMode === 'public' ? PRIVACY_MAX_ZOOM : undefined}
           colorScheme={ColorScheme.LIGHT}
-          gestureHandling="cooperative"
+          gestureHandling={compactMobile ? 'greedy' : 'cooperative'}
           disableDefaultUI={false}
           streetViewControl={!compactMobile}
           mapTypeControl={!compactMobile}
           fullscreenControl={!compactMobile}
-          zoomControl={true}
+          zoomControl={!compactMobile}
           className="w-full h-full"
         >
           <MapViewportController

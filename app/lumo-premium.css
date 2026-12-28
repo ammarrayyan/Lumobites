@@ -50,3 +50,17 @@ main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,m
 
 /* Keep the solid status strip on top of the map, but dim it together with the rest of the screen when a pop-up is open */
 body:has([role="dialog"][aria-modal="true"]) [data-testid="status-bar-safe-area-strip"]{background-color:#71706E!important;transition:background-color .15s}
+
+
+/* Map-first mobile home: map covers the whole phone, the page itself never scrolls. */
+@media (max-width: 1023px) {
+  body.lumo-home-map-fixed {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+  body.lumo-home-map-fixed footer {
+    display: none;
+  }
+}
