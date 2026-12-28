@@ -81,3 +81,73 @@ main a.w-full[class*="rounded-xl"][class*="py-4"]{border-radius:999px!important}
 main .bg-white[class*="rounded-xl"]:not(button):not(a):not(input){border-radius:20px!important;border-color:var(--lp-line)!important;box-shadow:var(--lp-shadow-sm)!important}
 main h1,main h2{letter-spacing:-.02em}
 main h1{font-weight:800}
+
+/* ======================================================================
+   LUMO PREMIUM v2: one look for every page, modal and button.
+   STYLE ONLY (colors, radius, shadow, type, motion). No layout or size changes.
+   Matches the map-first home: flat cream, white cards, pill buttons, soft shadows.
+   Remove this whole block to go back to v1.
+   ====================================================================== */
+:root{
+  --lp-tint:#F7F2EC; --lp-cream:#FBF8F4; --lp-line2:rgba(36,22,14,.10);
+  --lp-brand-solid:#8B5E3C; --lp-brand-deep:#6F4529;
+}
+::selection{background:#F0D9C4;color:var(--lp-ink)}
+html{-webkit-tap-highlight-color:transparent}
+
+/* Type: modern headings, calm body */
+h1,h2,h3,h4{font-family:var(--font-plus-jakarta),'Inter',system-ui,sans-serif;letter-spacing:-.02em}
+h1{font-weight:800}
+h2,h3{font-weight:700}
+p,li,label,td,th{letter-spacing:-.003em}
+
+/* Surfaces: collapse the many near-white creams into two (page cream, soft tint) */
+[class~="bg-[#FAF6F4]"],[class~="bg-[#FAF6F2]"],[class~="bg-[#FAF6F0]"],[class~="bg-[#FAF5EE]"],[class~="bg-[#FAF3EC]"],[class~="bg-[#F5EDE4]"],[class~="bg-[#F7F3EE]"]{background-color:var(--lp-tint)!important}
+[class~="bg-[#FDFAF7]"],[class~="bg-[#FBF8F4]"]{background-color:var(--lp-cream)!important}
+[class~="bg-white"]{background-color:#fff}
+
+/* Hairline borders everywhere */
+[class~="border-[#E8DDD4]"],[class~="border-[#E2D5C8]"],[class~="border-[#DFD3C7]"],[class~="border-[#EADBCE]"],[class~="border-[#E5DDD5]"],[class~="border-[#EEEEEE]"]{border-color:var(--lp-line2)!important}
+
+/* Cards: generous radius, soft shadows */
+div[class~="rounded-2xl"],section[class~="rounded-2xl"],article[class~="rounded-2xl"],form[class~="rounded-2xl"],aside[class~="rounded-2xl"],ul[class~="rounded-2xl"]{border-radius:24px}
+div[class~="rounded-3xl"],section[class~="rounded-3xl"],article[class~="rounded-3xl"],form[class~="rounded-3xl"],aside[class~="rounded-3xl"]{border-radius:28px}
+div[class~="rounded-xl"],section[class~="rounded-xl"],article[class~="rounded-xl"],li[class~="rounded-xl"]{border-radius:18px}
+[class~="shadow-sm"]{box-shadow:var(--lp-shadow-sm)!important}
+[class~="shadow"],[class~="shadow-md"]{box-shadow:var(--lp-shadow-md)!important}
+[class~="shadow-lg"],[class~="shadow-xl"],[class~="shadow-2xl"]{box-shadow:var(--lp-shadow-lg)!important}
+
+/* Buttons: pills with a quiet lift and press */
+button,[role="button"],a[class*="px-"][class*="py-"]{transition:transform .12s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease}
+button:active:not(:disabled),a[class*="px-"][class*="py-"]:active{transform:scale(.98)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button[class~="bg-[#8B5E3C]"],a[class~="bg-[#8B5E3C]"],button[class~="bg-[#C17D3C]"],a[class~="bg-[#C17D3C]"]{box-shadow:0 8px 18px -10px rgba(111,69,41,.7)}
+button[class~="bg-[#8B5E3C]"]:hover:not(:disabled),a[class~="bg-[#8B5E3C]"]:hover{box-shadow:0 10px 22px -10px rgba(111,69,41,.8)}
+/* Any button that carries both horizontal and vertical padding and a corner radius becomes a pill (rows/cards that are buttons stay as they are) */
+button[class*="px-"][class*="py-"]:is([class*="rounded-xl"],[class*="rounded-lg"],[class*="rounded-md"]):not(.text-left):not([class*="py-4"]):not([class*="py-5"]):not([class*="py-6"]):not([class*="h-1"]):not([class*="h-2"]):not([class*="min-h-"]),
+a[class*="px-"][class*="py-"]:is([class*="rounded-xl"],[class*="rounded-lg"]):not(.text-left):not([class*="py-4"]):not([class*="py-5"]):not([class*="py-6"]){border-radius:999px}
+
+/* Inputs, selects, textareas: one shape app-wide (also inside pop-ups) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([data-testid="unified-map-location-input"]):not([data-testid="unified-ai-search-input"]),select,textarea{border-radius:14px;border:1px solid var(--lp-line2);background-color:#fff;color:var(--lp-ink);transition:border-color .15s ease,box-shadow .15s ease}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,select:focus,textarea:focus{outline:none;border-color:var(--lp-orange);box-shadow:0 0 0 4px rgba(194,101,42,.14)}
+input::placeholder,textarea::placeholder{color:#9A8B7F}
+:focus-visible{outline:2px solid var(--lp-orange);outline-offset:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}
+
+/* Pop-ups and sheets */
+[role="dialog"][aria-modal="true"]{border-radius:28px;box-shadow:var(--lp-shadow-lg)}
+div.fixed.inset-0[class*="bg-black"]{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+
+/* Tabs, chips, badges */
+[role="tab"]{border-radius:999px;font-weight:600}
+span[class~="rounded-full"][class*="px-"]{font-weight:600}
+
+/* Tables */
+table th{font-weight:600;color:var(--lp-muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+table td,table th{border-color:var(--lp-line2)}
+
+/* Images that are cards */
+img[class~="rounded-2xl"],img[class~="rounded-3xl"]{border-radius:22px}
+
+/* Reduced motion */
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}}
