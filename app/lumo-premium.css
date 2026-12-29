@@ -27,7 +27,7 @@ h1.font-display-serif ~ p{color:var(--lp-muted)!important;font-size:13.5px!impor
 [data-testid="mobile-load-live-map-btn"]{background:#fff!important;border:1px solid var(--lp-line)!important;border-radius:999px!important;box-shadow:var(--lp-shadow-md)!important;font-weight:700!important}
 [data-testid="mobile-map-scan-food-link"]{background:#fff!important;border:1px solid var(--lp-line)!important;box-shadow:var(--lp-shadow-sm)!important;border-radius:20px!important}
 [data-testid="unified-map-filter-panel"]{border-radius:20px!important}
-nav[data-testid="mobile-bottom-nav"]{background:rgba(255,255,255,.94)!important;backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);border:1px solid rgba(255,255,255,.7)!important;border-radius:30px!important;box-shadow:var(--lp-shadow-lg)!important}
+nav[data-testid="mobile-bottom-nav"]{background:#fff!important;border:0!important;border-top:1px solid #E8DDD4!important;border-radius:0!important;box-shadow:0 -6px 20px rgba(139,94,60,.06)!important}
 nav[data-testid="mobile-bottom-nav"] a{color:var(--lp-muted)!important;font-weight:500}
 nav[data-testid="mobile-bottom-nav"] a[aria-current="page"]{color:var(--lp-brand)!important}
 
@@ -197,7 +197,6 @@ a,summary,label[for]{transition:color .18s ease,background-color .18s ease,borde
 
 /* Phone home: solid cream strip under the home indicator, same as the cream strip under the clock on every tab. */
 @media (max-width: 1023px) {
-  body.lumo-home-map-fixed::after{content:"";position:fixed;left:0;right:0;bottom:0;height:env(safe-area-inset-bottom,0px);background:#FBF8F4;z-index:999999;pointer-events:none}
 }
 
 /* Phone home: paint the whole page canvas cream (same as the other tabs) so the strips under the clock and home indicator match them. */
