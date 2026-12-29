@@ -336,7 +336,21 @@ function MessagesInboxContent() {
       .then(() => window.dispatchEvent(new Event('lumo-inbox-updated')))
       .catch(() => {});
 
-    const targetLink = notif.link || '/petsitting';
+    let targetLink = notif.link || '/petsitting';
+    // Message alerts always open the chat inside Messages.
+    const isMessageAlert = /message/i.test(String(notif.type || '')) || /^new message/i.test(String(notif.title || ''));
+    if (isMessageAlert) {
+      try {
+        const u = new URL(targetLink, window.location.origin);
+        const inquiry = u.searchParams.get('inquiry');
+        const adopter = u.searchParams.get('adopter');
+        if (u.pathname.startsWith('/adoption/shelter/dashboard') && inquiry) {
+          targetLink = `/messages?type=adoption&id=${encodeURIComponent(inquiry)}${adopter ? `&adopter=${encodeURIComponent(adopter)}` : ''}`;
+        }
+      } catch {
+        // keep original link
+      }
+    }
     router.push(targetLink);
   };
 
