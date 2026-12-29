@@ -518,12 +518,12 @@ export default function FacebookStyleCommentThread({
   const userAvatarColor = getCommentAvatarColor(currentUserEmail || currentUserName || 'user');
 
   return (
-    <section className="w-full text-left">
+    <section className="w-full text-left bg-white rounded-3xl border border-[#E8DDD4] shadow-[0_10px_30px_rgba(139,94,60,0.08)] p-5 sm:p-6">
       {/* Header with Title & Count */}
       <div className="flex items-center justify-between gap-3 mb-4 pb-2 border-b border-[#E8DDD4]">
         <div className="flex items-center gap-2">
-          <h2 className="text-base sm:text-lg font-bold text-[#1c1e21]">{title}</h2>
-          <span className="text-xs font-semibold text-gray-500">
+          <h2 className="text-xl font-extrabold text-[#24160E]">{title}</h2>
+          <span className="text-xs font-bold text-[#8B5E3C] bg-[#F5ECD7] rounded-full px-2.5 py-0.5">
             {comments.length}
           </span>
         </div>
@@ -545,20 +545,20 @@ export default function FacebookStyleCommentThread({
         ) : (
           <form onSubmit={handleMainSubmit} className="flex items-start gap-2.5">
             <div
-              className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 select-none shadow-2xs border border-black/5 mt-0.5"
+              className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 select-none shadow-2xs border border-black/5 mt-0.5"
               style={{ backgroundColor: userAvatarColor.bg, color: userAvatarColor.text }}
             >
               {userInitial}
             </div>
 
-            <div className="flex-1 bg-[#FAF6F4] border border-[#E8DDD4] rounded-2xl p-2.5 focus-within:bg-white focus-within:border-[#8B5E3C] transition-all">
+            <div className="flex-1 bg-[#FAF6F4] border border-[#E8DDD4] rounded-3xl p-3.5 focus-within:bg-white focus-within:border-[#8B5E3C] transition-all">
               <textarea
                 required
-                rows={1}
+                rows={2}
                 value={newCommentText}
                 onChange={e => setNewCommentText(e.target.value)}
                 placeholder={placeholder}
-                className="w-full text-[#1c1e21] text-xs sm:text-sm focus:outline-none resize-none placeholder:text-gray-400 bg-transparent"
+                className="w-full text-[#24160E] text-sm focus:outline-none resize-none placeholder:text-[#9A8B7C] bg-transparent"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -590,7 +590,7 @@ export default function FacebookStyleCommentThread({
               <div className="flex items-center justify-between pt-2 border-t border-[#E8DDD4]/60 mt-1">
                 {allowPhoto ? (
                   <label
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-full text-gray-500 hover:text-[#8B5E3C] hover:bg-white cursor-pointer transition-all border border-transparent hover:border-[#E8DDD4]"
+                    className="inline-flex items-center justify-center w-10 h-10 rounded-full text-[#8B5E3C] bg-white cursor-pointer transition-all border border-[#E8DDD4]"
                     title={commentPhotoPreview ? 'Change photo' : 'Attach photo'}
                   >
                     <Camera className="w-4 h-4" />
@@ -603,7 +603,7 @@ export default function FacebookStyleCommentThread({
                 <button
                   type="submit"
                   disabled={submitting || !newCommentText.trim()}
-                  className="inline-flex items-center gap-1.5 bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-1 px-3.5 rounded-xl transition-all disabled:opacity-40 text-xs shadow-2xs cursor-pointer"
+                  className="inline-flex items-center gap-1.5 bg-[#8B5E3C] hover:bg-[#7A5234] text-white font-bold py-2.5 px-6 rounded-full transition-all disabled:opacity-40 text-sm shadow-md cursor-pointer"
                 >
                   {submitting ? 'Posting...' : 'Post'} <Send className="w-3 h-3" />
                 </button>
@@ -618,7 +618,7 @@ export default function FacebookStyleCommentThread({
         {displayedComments.length > 0 ? (
           displayedComments.map(comment => renderCommentNode(comment, false))
         ) : (
-          <div className="py-6 text-center text-gray-500 text-xs font-normal">
+          <div className="py-8 text-center text-[#8B7355] text-sm font-medium bg-[#FAF6F4] rounded-2xl border border-dashed border-[#E8DDD4]">
             No comments yet. Be the first to start the conversation!
           </div>
         )}
