@@ -141,16 +141,18 @@ export default function MobileBottomNav() {
     <nav
       aria-label="Mobile navigation"
       data-testid="mobile-bottom-nav"
-      className="lg:hidden px-1 flex items-center justify-between w-[calc(100%-12px)] max-w-[430px] h-[72px] relative select-none"
+      className="lg:hidden px-2 flex items-center justify-between w-full relative select-none"
       style={{
         position: 'fixed',
-        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
-        left: '50%',
-        transform: 'translateX(-50%)',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: 'calc(72px + env(safe-area-inset-bottom, 0px))',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         zIndex: 9999,
         backgroundColor: '#FFFFFF',
-        borderRadius: '36px',
-        border: '1px solid #E8DDD4',
+        borderRadius: 0,
+        borderTop: '1px solid #E8DDD4',
         pointerEvents: 'auto',
       }}
     >
@@ -160,9 +162,9 @@ export default function MobileBottomNav() {
           className="absolute pointer-events-none transition-all duration-200 ease-out"
           style={{
             top: '5px',
-            bottom: '5px',
-            width: `calc(${100 / tabs.length}% + 4px)`,
-            left: `calc(${activeIndex * (100 / tabs.length)}% - 2px)`,
+            bottom: 'calc(5px + env(safe-area-inset-bottom, 0px))',
+            width: `calc(${(100 / tabs.length)}% - 4px)`,
+            left: `calc(${activeIndex * (100 / tabs.length)}% + 2px)`,
             borderRadius: '24px',
             backgroundColor: '#F7F3EE',
             border: '1px solid #E8DDD4',
