@@ -159,7 +159,7 @@ export async function POST(request: NextRequest) {
           },
           {
             type: 'text',
-            text: `Analyze this pet image (species, breed traits, coat color, ear type, snout shape). Rank the following candidate local shelter pets by visual similarity:
+            text: `Analyze this pet image (species, breed traits, coat color, ear type, snout shape). Rank ALL of the following candidate local shelter pets of the same species by visual similarity. Include loose resemblances too with a low score (10-40) instead of leaving them out:
 Candidates: ${JSON.stringify(candidates.map((c, i) => ({ index: i, name: c.name, species: c.species, breed: c.breed })), null, 2)}
 
 Return a JSON object:

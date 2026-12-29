@@ -239,7 +239,7 @@ export default function HomePhotoSearchModal({
         photo: photoDataUrl,
         species,
         timeframe,
-        minMatchScore: 20,
+        minMatchScore: 5,
         radius: searchCoords && useMapRadius ? String(searchRadiusMiles || 25) : 'any',
       };
       if (searchCoords && useMapRadius) {

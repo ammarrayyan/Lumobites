@@ -393,6 +393,7 @@ Be GENEROUS with scoring when key features match:
 - Same species + same breed = minimum 65%
 - Same species + same color + same breed = minimum 80%
 - Exact same photo features or highly similar visual matches = 90%+
+- Same species but only a loose resemblance = still include it with a low score (10-40%) rather than leaving it out
 
 Return ONLY JSON array of objects, containing the found pet ID, the match percentage score, and the concise match summary string (e.g. "87% Match — Gray tabby found 2 miles away" - include the approximate score in this summary as shown):
 [
@@ -508,7 +509,7 @@ Return ONLY JSON array of objects, containing the found pet ID, the match percen
     });
 
     // 5. Apply minMatchScore filter and sort
-    const minScore = minMatchScore ? parseInt(minMatchScore) : 20;
+    const minScore = minMatchScore ? parseInt(minMatchScore) : 5;
     matchedPets = matchedPets.filter(p => p.score >= minScore);
     matchedPets.sort((a, b) => b.score - a.score);
 
