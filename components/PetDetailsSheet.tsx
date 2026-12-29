@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, MessageCircle, PawPrint } from 'lucide-react';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 
@@ -25,10 +26,11 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
     ['Location', item.city || ''],
   ].filter(([, v]) => v) as Array<[string, string]>;
 
-  return (
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <div
       data-testid="pet-details-sheet"
-      className="fixed inset-0 z-[10001] flex items-end sm:items-center justify-center bg-black/50"
+      className="fixed inset-0 z-[2147483000] flex items-end sm:items-center justify-center bg-black/50"
       onClick={onClose}
     >
       <div
@@ -135,6 +137,7 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
