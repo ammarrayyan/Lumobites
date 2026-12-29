@@ -713,7 +713,7 @@ export function PetSittingContent() {
     enabled: isPetsittingModalActive,
     onBack: () => {
       if (requestModalOpen) setRequestModalOpen(false);
-      else if (reviewsModalOpen) setReviewsModalOpen(false);
+      else if (reviewsModalOpen) closeSitterProfile();
       else if (petModalOpen) setPetModalOpen(false);
       else if (reportModalOpen) setReportModalOpen(false);
       else if (chatModalOpen) setChatModalOpen(false);
@@ -1626,6 +1626,17 @@ export function PetSittingContent() {
       setSitterReviews([]);
     } finally {
       setLoadingReviews(false);
+    }
+  };
+
+  // Closing a profile that was opened from the map goes back to the map (not the old Pet Sitting hub).
+  const closeSitterProfile = () => {
+    setReviewsModalOpen(false);
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('sitter') || params.get('sitterId')) {
+      if (window.history.length > 1) router.back();
+      else router.replace('/?layer=sitter');
     }
   };
 
@@ -7426,7 +7437,7 @@ export function PetSittingContent() {
       {reviewsModalOpen && selectedSitterForReviews && typeof window !== 'undefined' && createPortal(
         <div 
           className="modal-overlay fixed inset-0 bg-black/60 backdrop-blur-xs z-[100000] flex items-center justify-center p-4 overflow-hidden" 
-          onClick={() => setReviewsModalOpen(false)}
+          onClick={() => closeSitterProfile()}
         >
           <div 
             className="bg-white rounded-3xl w-full max-w-xl max-h-[90dvh] flex flex-col shadow-2xl relative overflow-hidden" 
@@ -7436,7 +7447,7 @@ export function PetSittingContent() {
             <div className="px-4 sm:px-6 pt-8 pb-6 border-b border-[#E8DDD4] relative bg-[#FAF6F4] flex flex-col items-center text-center">
               {/* Close Button */}
               <button 
-                onClick={() => setReviewsModalOpen(false)} 
+                onClick={() => closeSitterProfile()} 
                 className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-white hover:bg-[#E8DDD4] text-[#4A3E3D] transition-colors cursor-pointer text-base font-bold shadow-xs z-20 border border-[#E8DDD4]"
               >
                 ✕
@@ -7637,7 +7648,7 @@ export function PetSittingContent() {
             
             <div className="p-4 pb-28 sm:pb-4 border-t border-[#E8DDD4] bg-white sticky bottom-0 flex flex-col-reverse sm:flex-row gap-3">
               <button 
-                onClick={() => setReviewsModalOpen(false)} 
+                onClick={() => closeSitterProfile()} 
                 className="w-full sm:w-auto bg-[#FAF6F4] hover:bg-[#E8DDD4] text-[#4A3E3D] font-bold px-5 py-3 rounded-xl transition-colors shadow-sm cursor-pointer text-center"
               >
                 Close
