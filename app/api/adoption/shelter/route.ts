@@ -18,15 +18,18 @@ async function storeShelterLogo(input: unknown): Promise<string> {
   if (!input.startsWith('data:')) return /^https:\/\//i.test(input.trim()) ? input.trim() : '';
   const parsed = parseLogoDataUrl(input);
   if (!parsed) return '';
-  const fileName = `shelter-logos/${randomUUID()}.${parsed.ext}`;
-  const { error } = await supabaseAdmin.storage
-    .from('adoption-pets')
-    .upload(fileName, parsed.buffer, { contentType: parsed.contentType, upsert: false });
-  if (error) {
-    console.warn('[Shelter API] logo upload failed:', error.message);
-    return '';
+  const base = `shelter-logo-${randomUUID()}.${parsed.ext}`;
+  // Same buckets the pet photo uploads use (that path works), with a fallback.
+  for (const bucket of ['adoption-pets', 'lost-pets']) {
+    const { error } = await supabaseAdmin.storage
+      .from(bucket)
+      .upload(base, parsed.buffer, { contentType: parsed.contentType, upsert: true });
+    if (!error) {
+      return supabaseAdmin.storage.from(bucket).getPublicUrl(base).data.publicUrl;
+    }
+    console.error(`[Shelter API] logo upload failed (${bucket}):`, error.message);
   }
-  return supabaseAdmin.storage.from('adoption-pets').getPublicUrl(fileName).data.publicUrl;
+  return '';
 }
 
 async function geocodeLocation(fullAddress: string) {
