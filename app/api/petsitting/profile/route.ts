@@ -524,6 +524,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('[PetSitting Profile API] Error saving:', error);
-    return NextResponse.json({ error: 'Something went wrong saving your profile. Please try again or contact support at info@lumobitespet.com' }, { status: 500 });
+    return NextResponse.json({ error: 'Something went wrong saving your profile. Please try again or contact support at info@lumobitespet.com', detail: String(error?.message || error?.details || '').slice(0, 200) }, { status: 500 });
   }
 }
