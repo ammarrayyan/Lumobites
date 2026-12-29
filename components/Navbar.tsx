@@ -452,7 +452,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
       {/* Floating glass bar (the solid strip above it keeps the phone clock readable) */}
       <div
         data-testid="floating-top-bar"
-        className="pointer-events-auto mx-2.5 md:mx-4 mt-2 px-3 md:px-5 xl:px-[40px] h-[64px] rounded-2xl bg-[#FBF8F4]/80 backdrop-blur-xl border border-white/70 shadow-[0_6px_20px_rgba(60,36,21,0.12)] flex items-center justify-between">
+        className="pointer-events-auto mx-0 md:mx-4 mt-0 md:mt-2 px-3 md:px-5 xl:px-[40px] h-[56px] md:h-[64px] rounded-none md:rounded-2xl bg-white md:bg-[#FBF8F4]/80 backdrop-blur-xl border-0 border-b border-[#E8DDD4] md:border md:border-white/70 shadow-none md:shadow-[0_6px_20px_rgba(60,36,21,0.12)] flex items-center justify-between">
         <div className="flex items-center">
           {/* Hamburger Menu Toggle */}
           <button 
@@ -484,7 +484,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
             style={{ textDecoration: 'none' }}
           >
             <div className="flex items-center origin-left scale-[1.4] lg:scale-[1.65] -my-[15px]">
-              <img src="/Logo.png" alt="Lumo Bites" className="h-[40px] w-auto block object-contain" />
+              <img src="/Logo.png" alt="Lumo Bites" className="h-[36px] md:h-[40px] w-auto block object-contain" />
             </div>
           </Link>
         </div>

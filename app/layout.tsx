@@ -112,7 +112,7 @@ export default async function RootLayout({
             left: 0,
             right: 0,
             height: 'var(--lumo-safe-top, env(safe-area-inset-top, 0px))',
-            backgroundColor: '#FBF8F4',
+            backgroundColor: '#FFFFFF',
             zIndex: 999999,
             pointerEvents: 'none'
           }}
