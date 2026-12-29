@@ -932,6 +932,7 @@ export function PetSittingContent() {
 
   // Listen for search parameters changes to support in-page navigation (e.g. notification clicks)
   const searchParams = useSearchParams();
+  const lastAppliedParamsRef = useRef('');
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     const bookingId = searchParams.get('booking');
@@ -939,7 +940,14 @@ export function PetSittingContent() {
     const section = searchParams.get('section');
     const statusParam = searchParams.get('status');
 
-    if (tabParam === 'sitter' || searchParams.get('tab') === 'become' || section === 'requests' || section === 'sitter-dashboard' || section === 'sitter-requests' || section === 'availability') {
+    // Only apply tab/section/booking params when the URL actually changed. Re-running this when the
+    // daycare/vet lists finish loading was snapping the page back to the Sitter tab a moment after
+    // the person had switched to their owner bookings.
+    const paramsKey = searchParams.toString();
+    const paramsChanged = lastAppliedParamsRef.current !== paramsKey;
+    lastAppliedParamsRef.current = paramsKey;
+
+    if (paramsChanged && (tabParam === 'sitter' || searchParams.get('tab') === 'become' || section === 'requests' || section === 'sitter-dashboard' || section === 'sitter-requests' || section === 'availability')) {
       setActiveTab('become');
       if (section === 'requests' || section === 'sitter-requests') {
         setSitterSubTab('requests');
@@ -949,7 +957,7 @@ export function PetSittingContent() {
       if (sitterAuthMode === 'form' && sitterId && (section === 'requests' || section === 'sitter-requests' || section === 'availability' || section === 'sitter-dashboard')) {
         setProfilePreviewMode(true);
       }
-    } else if (tabParam === 'owner' || section === 'history' || section === 'owner-dashboard' || section === 'owner-bookings') {
+    } else if (paramsChanged && (tabParam === 'owner' || section === 'history' || section === 'owner-dashboard' || section === 'owner-bookings')) {
       setActiveTab('find');
       setOwnerActiveTab('bookings');
       setOwnerSubTab('dashboard');
@@ -958,16 +966,16 @@ export function PetSittingContent() {
       }
     }
 
-    if (bookingId) {
+    if (paramsChanged && bookingId) {
       setHighlightedBookingId(bookingId);
       setSitterSubTab('requests');
     }
 
-    if (chatId) {
+    if (paramsChanged && chatId) {
       localStorage.setItem('open_chat_booking_id', chatId);
     }
 
-    if (statusParam) {
+    if (paramsChanged && statusParam) {
       setRequestFilter(statusParam);
       setHistoryFilter(statusParam);
     }
