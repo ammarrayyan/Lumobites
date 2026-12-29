@@ -474,6 +474,10 @@ export default function UnifiedPetMapCanvas({
       setDetailItem(item);
       return;
     }
+    if ((item.layer === 'lost' || item.layer === 'sitter') && !item.externalHref) {
+      setDetailItem(item);
+      return;
+    }
     const href = getPopupDetailHref(item);
     if (item.externalHref) {
       window.open(href, '_blank', 'noopener,noreferrer');
@@ -495,13 +499,17 @@ export default function UnifiedPetMapCanvas({
 
   return (
     <div className="relative w-full h-full">
-      {detailItem && onActionItem && (
+      {detailItem && (detailItem.layer !== 'adopt' || onActionItem) && (
         <PetDetailsSheet
           item={detailItem}
           onClose={() => setDetailItem(null)}
           onMessage={(it) => {
             setDetailItem(null);
-            onActionItem(it);
+            if (it.layer === 'adopt') {
+              onActionItem?.(it);
+            } else {
+              router.push(getPopupDetailHref(it));
+            }
           }}
         />
       )}

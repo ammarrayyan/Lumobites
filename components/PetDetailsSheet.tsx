@@ -11,20 +11,57 @@ interface Props {
   onMessage: (item: UnifiedMapListing) => void;
 }
 
+function money(n?: number | null): string {
+  return typeof n === 'number' && n > 0 ? `$${n}` : '';
+}
+
 // Full pet details (all photos, uncropped) shown before someone starts a chat.
 export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
   const photos = (item.photoUrls && item.photoUrls.length > 0 ? item.photoUrls : item.photo ? [item.photo] : []).filter(Boolean);
   const [index, setIndex] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
 
-  const facts: Array<[string, string]> = [
-    ['Species', item.species ? item.species.charAt(0).toUpperCase() + item.species.slice(1) : ''],
-    ['Breed', item.breed || ''],
-    ['Age', item.age || ''],
-    ['Sex', item.sex || ''],
-    ['Size', item.size || ''],
-    ['Location', item.city || ''],
-  ].filter(([, v]) => v) as Array<[string, string]>;
+  const cap = (v?: string) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : '');
+  let facts: Array<[string, string]> = [];
+  let badge = 'Partner Shelter';
+  let badgeColor = '#7C3AED';
+  let ctaLabel = 'Message the shelter';
+  let aboutText = item.descriptionSummary || '';
+  if (item.layer === 'lost') {
+    badge = item.status === 'resolved' ? 'Resolved' : item.petType === 'found' ? 'Found pet' : 'Lost pet';
+    badgeColor = item.status === 'resolved' ? '#10B981' : '#DC2626';
+    ctaLabel = item.status === 'resolved' ? 'See full post' : 'See full post & contact';
+    facts = [
+      ['Species', cap(item.species)],
+      ['Breed', item.breed || ''],
+      ['Area', item.city || ''],
+      ['Date', item.dateLostFound ? new Date(item.dateLostFound).toLocaleDateString() : ''],
+    ];
+  } else if (item.layer === 'sitter') {
+    badge = item.isIdChecked ? 'ID-checked sitter' : 'Pet sitter';
+    badgeColor = '#2563EB';
+    ctaLabel = 'View profile & request';
+    aboutText = item.bioSummary || '';
+    facts = [
+      ['Area', item.city || ''],
+      ['Rating', item.avgRating ? `${Number(item.avgRating).toFixed(1)} (${item.reviewCount || 0} reviews)` : ''],
+      ['Per night', money(item.ratePerNight)],
+      ['Drop-in visit', money(item.rateDropins)],
+      ['Walking', money(item.rateWalking)],
+      ['Services', (item.serviceTypes || []).join(', ')],
+      ['Pets', (item.petTypes || []).join(', ')],
+    ];
+  } else {
+    facts = [
+      ['Species', cap(item.species)],
+      ['Breed', item.breed || ''],
+      ['Age', item.age || ''],
+      ['Sex', item.sex || ''],
+      ['Size', item.size || ''],
+      ['Location', item.city || ''],
+    ];
+  }
+  facts = facts.filter(([, v]) => v);
 
   if (typeof document === 'undefined') return null;
   return createPortal(
@@ -83,10 +120,14 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
 
         <div className="p-5 space-y-4">
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white bg-[#7C3AED]">
-              Partner Shelter
+            <span
+              className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white"
+              style={{ background: badgeColor }}
+            >
+              {badge}
             </span>
             <h3 className="mt-2 text-2xl font-extrabold text-[#24160E] leading-tight">{item.title}</h3>
+            {item.layer === 'adopt' && (
             <div className="mt-1 flex items-center gap-2 text-sm text-[#6B5646]">
               {item.shelterPhotoUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -94,6 +135,7 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
               )}
               <span>{item.shelterName || 'Rescue Partner'}</span>
             </div>
+            )}
           </div>
 
           {facts.length > 0 && (
@@ -107,17 +149,17 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
             </dl>
           )}
 
-          {item.temperament && (
+          {item.layer === 'adopt' && item.temperament && (
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wide text-[#8B7355]">Temperament</p>
               <p className="text-sm text-[#24160E]">{item.temperament}</p>
             </div>
           )}
 
-          {item.descriptionSummary && (
+          {aboutText && (
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wide text-[#8B7355]">About</p>
-              <p className="text-sm text-[#24160E] leading-relaxed">{item.descriptionSummary}</p>
+              <p className="text-sm text-[#24160E] leading-relaxed">{aboutText}</p>
             </div>
           )}
 
@@ -132,8 +174,8 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
             onClick={() => onMessage(item)}
             className="w-full inline-flex items-center justify-center gap-2 bg-[#8B5E3C] hover:bg-[#734A2E] text-white font-bold text-sm py-3.5 px-4 rounded-xl border-none cursor-pointer"
           >
-            <MessageCircle className="w-4 h-4" />
-            Message the shelter
+            {item.layer === 'adopt' && <MessageCircle className="w-4 h-4" />}
+            {ctaLabel}
           </button>
         </div>
       </div>
