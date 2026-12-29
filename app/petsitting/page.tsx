@@ -667,6 +667,7 @@ export function PetSittingContent() {
   
   // Sitter Auth State
   const [sitterAuthMode, setSitterAuthMode] = useState<'email' | 'otp' | 'form'>('email');
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [sitterAuthCode, setSitterAuthCode] = useState('');
   const [sitterAuthLoading, setSitterAuthLoading] = useState(false);
   const [sitterAuthError, setSitterAuthError] = useState('');
@@ -817,6 +818,7 @@ export function PetSittingContent() {
             setProfilePreviewMode(false);
             setSitterApprovalStatus('none');
           }
+          setSessionChecked(true);
           return;
         }
       } catch (err) {
@@ -834,6 +836,7 @@ export function PetSittingContent() {
       localStorage.removeItem('lumo_known_sitter');
       setProfilePreviewMode(false);
       setSitterApprovalStatus('none');
+      setSessionChecked(true);
     };
 
     initializeSession();
@@ -5780,7 +5783,13 @@ export function PetSittingContent() {
                   <p className="text-[#8B7E7D] mb-4">Offer pet sitting services in your neighborhood and connect with local pet parents.</p>
                 </div>
 
-            {sitterAuthMode === 'email' && (
+            {!sessionChecked && (
+              <div data-testid="sitter-session-loading" className="animate-pulse bg-white border border-[#E8DDD4] rounded-3xl p-8 text-center text-sm text-[#8B7355] font-medium">
+                Loading your sitter profile…
+              </div>
+            )}
+
+            {sessionChecked && sitterAuthMode === 'email' && (
               <div className="animate-fade-in">
                 <SignInCard
                   embedded
