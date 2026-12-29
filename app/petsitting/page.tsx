@@ -2686,7 +2686,7 @@ export function PetSittingContent() {
           setFormErrors({ city: "We couldn't find that location. Please check your city and zip code", zip: "We couldn't find that location. Please check your city and zip code" });
           setProfileMessage('');
         } else {
-          setProfileMessage(err.error || 'Something went wrong saving your profile. Please try again or contact support at info@lumobitespet.com');
+          setProfileMessage((err.error || 'Something went wrong saving your profile. Please try again or contact support at info@lumobitespet.com') + (err.detail ? ` (Details: ${err.detail})` : ''));
         }
       }
     } catch (error) {
