@@ -23,7 +23,7 @@ async function storeShelterLogo(input: unknown): Promise<string> {
     .from('adoption-pets')
     .upload(fileName, parsed.buffer, { contentType: parsed.contentType, upsert: false });
   if (error) {
-    console.warn('[Shelter API] logo upload failed');
+    console.warn('[Shelter API] logo upload failed:', error.message);
     return '';
   }
   return supabaseAdmin.storage.from('adoption-pets').getPublicUrl(fileName).data.publicUrl;
@@ -349,6 +349,14 @@ export async function PATCH(request: NextRequest) {
       const rawCleanDesc = description !== undefined ? description : existingMeta.cleanDescription;
       const packedDescription = packPartnerDescription(rawCleanDesc, mergedMeta);
       updateFields.description = packedDescription;
+    }
+
+    // A picture was chosen but could not be stored: say so instead of silently saving an empty logo.
+    if (typeof body.org_photo_url === 'string' && body.org_photo_url.startsWith('data:') && !org_photo_url) {
+      return NextResponse.json(
+        { error: 'Your logo could not be saved. Please use a JPG, PNG or WebP picture under 2 MB and try again.' },
+        { status: 400 }
+      );
     }
 
     let updatedPhoto = org_photo_url;

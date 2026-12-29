@@ -1590,6 +1590,27 @@ function ShelterDashboardContent() {
               </div>
             )}
 
+            {isEditingProfile && (
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => { setIsEditingProfile(false); setProfileForm({ ...shelterInfo }); setProfileSaveError(''); }}
+                  className="text-xs font-bold text-[#8B7E7D] border border-[#DFD3C7] bg-[#FAF6F2] px-5 py-3 rounded-full cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  data-testid="shelter-profile-save-bottom"
+                  onClick={handleSaveProfile}
+                  disabled={savingProfile}
+                  className="text-xs font-bold text-white bg-[#8B5E3C] disabled:opacity-60 px-6 py-3 rounded-full cursor-pointer border-none"
+                >
+                  {savingProfile ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
+            )}
+
             {/* Account & Billing Card */}
             <div 
               style={{ boxShadow: '0 2px 8px rgba(139, 94, 60, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02)' }}
