@@ -54,11 +54,11 @@ interface ChatModalProps {
 function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' | 'lg' }) {
   const initials = name ? name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?';
   const colors = [
-    'from-violet-500 to-purple-600',
-    'from-blue-500 to-cyan-500',
-    'from-emerald-500 to-teal-600',
-    'from-orange-500 to-rose-500',
-    'from-pink-500 to-fuchsia-600',
+    'from-[#8B5E3C] to-[#B86B3A]',
+    'from-[#A67C52] to-[#C2652A]',
+    'from-[#7A5234] to-[#A67C52]',
+    'from-[#C2652A] to-[#8B5E3C]',
+    'from-[#6B4A32] to-[#B86B3A]',
   ];
   const colorIdx = name.charCodeAt(0) % colors.length;
   const sz = size === 'sm' ? 'w-7 h-7 text-[10px]' : size === 'lg' ? 'w-12 h-12 text-base' : 'w-9 h-9 text-xs';
@@ -529,7 +529,7 @@ export default function ChatModal({
           id="chat-messages"
           className="flex-1 overflow-y-auto py-3 px-3 space-y-[2px] flex flex-col scroll-smooth min-h-0"
           style={{ 
-            background: 'linear-gradient(180deg, #f8faff 0%, #f0f2f5 100%)',
+            background: 'linear-gradient(180deg, #FBF8F4 0%, #F5ECD7 100%)',
             overscrollBehavior: 'contain',
             WebkitOverflowScrolling: 'touch'
           }}
@@ -538,15 +538,15 @@ export default function ChatModal({
             <div className="flex flex-col items-center justify-center h-full gap-3">
               <div className="flex gap-1.5">
                 {[0, 1, 2].map(i => (
-                  <div key={i} className="w-2 h-2 rounded-full bg-blue-400 animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
+                  <div key={i} className="w-2 h-2 rounded-full bg-[#8B5E3C] animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
                 ))}
               </div>
               <p className="text-gray-400 text-xs">Loading messages</p>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full gap-4 pb-8">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-100 to-purple-100 flex items-center justify-center">
-                <span className="text-4xl">👋</span>
+              <div className="w-20 h-20 rounded-full bg-white border border-[#E8DDD4] shadow-sm flex items-center justify-center">
+                <PawPrint size={34} className="text-[#8B5E3C]" />
               </div>
               <div className="text-center">
                 <p className="font-bold text-gray-800 text-[15px]">Say hello to {displayName}</p>
@@ -590,7 +590,7 @@ export default function ChatModal({
                               <div
                                 className={`px-3 py-2 rounded-2xl text-[13px] leading-relaxed break-words whitespace-pre-wrap max-w-full transition-opacity ${
                                   isMine
-                                    ? `bg-blue-500 text-white ${myRadius} ${isOptimistic ? 'opacity-60' : 'opacity-100'}`
+                                    ? `bg-[#8B5E3C] text-white ${myRadius} ${isOptimistic ? 'opacity-60' : 'opacity-100'}`
                                     : `bg-white text-gray-800 shadow-sm border border-gray-100 ${theirRadius}`
                                 }`}
                                 style={{ wordBreak: 'break-word' }}
@@ -713,8 +713,8 @@ export default function ChatModal({
               ? 'pb-2'
               : 'pb-[max(12px,calc(env(safe-area-inset-bottom,0px)+8px))] sm:pb-3'
           }`}>
-            <div className={`flex items-end gap-2 rounded-2xl border transition-all duration-200 px-3 py-2 ${
-              newMessage ? 'border-blue-400 bg-white shadow-sm shadow-blue-100' : 'border-gray-200 bg-gray-50'
+            <div className={`flex items-end gap-2 rounded-3xl border transition-all duration-200 px-3.5 py-2 ${
+              newMessage ? 'border-[#8B5E3C] bg-white shadow-sm' : 'border-[#E8DDD4] bg-[#FAF6F4]'
             }`}>
               <textarea
                 ref={textareaRef}
@@ -730,7 +730,7 @@ export default function ChatModal({
                 placeholder={`Message ${displayName}…`}
                 rows={1}
                 className="flex-1 bg-transparent border-none focus:outline-none resize-none text-[14px] text-gray-800 placeholder-gray-400 leading-relaxed py-0.5"
-                style={{ maxHeight: '128px' }}
+                style={{ maxHeight: '128px', border: 'none', background: 'transparent', boxShadow: 'none', borderRadius: 0, padding: '2px 0' }}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
                 }}
@@ -740,8 +740,8 @@ export default function ChatModal({
                 disabled={!newMessage.trim() || isSending}
                 className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all duration-150 mb-0.5 cursor-pointer ${
                   newMessage.trim() && !isSending
-                    ? 'bg-blue-500 hover:bg-blue-600 active:scale-90 text-white shadow-md shadow-blue-200'
-                    : 'bg-gray-100 text-gray-300 cursor-not-allowed'
+                    ? 'bg-[#8B5E3C] hover:bg-[#7A5234] active:scale-90 text-white shadow-md'
+                    : 'bg-[#EFE5DA] text-[#B8A898] cursor-not-allowed'
                 }`}
               >
                 {isSending
