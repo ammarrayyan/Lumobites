@@ -4694,6 +4694,25 @@ export function PetSittingContent() {
               <div id="owner-history" style={{ boxShadow: '0 2px 8px rgba(139, 94, 60, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02)' }} className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DFD3C7] shadow-xs max-w-4xl mx-auto text-left animate-fade-in">
               <div id="messages" />
               <div className="space-y-6">
+                {sitterId && (
+                  <div data-testid="owner-also-sitter-banner" className="bg-[#FAF6F4] border border-[#E8DDD4] rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#4A3E3D]">
+                      {sitterRequests.length > 0
+                        ? `You also have ${sitterRequests.length} booking${sitterRequests.length === 1 ? '' : 's'} as a sitter.`
+                        : 'You are also a sitter. Your sitter bookings are in your Sitter Dashboard.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('become');
+                        setSitterSubTab('requests');
+                      }}
+                      className="font-bold text-[#8B5E3C] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                    >
+                      View My Bookings as Sitter →
+                    </button>
+                  </div>
+                )}
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-[#E8DDD4]">
                   <div>
                     <h3 className="text-xl sm:text-2xl font-black text-[#4A3E3D] flex items-center gap-2">
