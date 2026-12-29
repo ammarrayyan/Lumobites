@@ -33,7 +33,6 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
     >
       <div
         className="relative w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -120,6 +119,11 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
             </div>
           )}
 
+        </div>
+        <div
+          className="sticky bottom-0 bg-white border-t border-[#E8DDD4] px-5 pt-3"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}
+        >
           <button
             type="button"
             data-testid="pet-details-message"
