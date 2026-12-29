@@ -531,6 +531,7 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
                       className="absolute right-0 mt-2.5 w-60 bg-white border border-[#E8DDD4] rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.12)] p-2 z-50 flex flex-col gap-0.5 text-left"
                     >
                       {[
+                        { href: '/messages', label: 'Messages' },
                         { href: '/scan', label: 'Food Scan' },
                         { href: '/?layer=lost', label: 'Lost & Found Map' },
                         { href: '/?layer=adopt', label: 'Adopt a Pet' },
