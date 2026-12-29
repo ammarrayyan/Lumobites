@@ -616,7 +616,7 @@ export async function GET(request: NextRequest) {
       const coarse = coarsenCoordinates(`adopt-${pet.id}`, rawLat, rawLng);
       const freshnessTs = (pet as { updated_at?: string | null }).updated_at || pet.created_at || null;
       const meta = extractAdoptionMeta({ description: pet.description });
-      const cleanDesc = (meta.description || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+      const cleanDesc = (meta.cleanDescription || '').replace(/\s+/g, ' ').trim().slice(0, 260);
       const photoList = Array.isArray(pet.photo_urls)
         ? pet.photo_urls.filter((u): u is string => typeof u === 'string' && u.trim() !== '')
         : [];
@@ -648,7 +648,7 @@ export async function GET(request: NextRequest) {
         size: pet.size || '',
         sex: pet.sex || '',
         breed: pet.breed || '',
-        temperament: meta.temperament || '',
+        temperament: '',
         descriptionSummary: cleanDesc || undefined,
       });
     }

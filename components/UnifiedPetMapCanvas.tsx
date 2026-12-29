@@ -20,6 +20,7 @@ import {
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 import { UNIFIED_MAP_COLORS, type MapLegendItem } from '@/lib/unifiedMapStyle';
 import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
+import PetDetailsSheet from '@/components/PetDetailsSheet';
 
 export type { MapLegendItem };
 
@@ -465,10 +466,12 @@ export default function UnifiedPetMapCanvas({
     onSelectItem(null);
   };
 
+  const [detailItem, setDetailItem] = useState<UnifiedMapListing | null>(null);
+
   const openDetail = (item: UnifiedMapListing) => {
     // Partner Shelter pets: open the pet's chat right here (the old /adoption/messages link only led to an empty Messages page).
     if (item.layer === 'adopt' && !item.externalHref && item.source !== 'rescuegroups' && onActionItem) {
-      onActionItem(item);
+      setDetailItem(item);
       return;
     }
     const href = getPopupDetailHref(item);
@@ -492,6 +495,16 @@ export default function UnifiedPetMapCanvas({
 
   return (
     <div className="relative w-full h-full">
+      {detailItem && onActionItem && (
+        <PetDetailsSheet
+          item={detailItem}
+          onClose={() => setDetailItem(null)}
+          onMessage={(it) => {
+            setDetailItem(null);
+            onActionItem(it);
+          }}
+        />
+      )}
       <APIProvider apiKey={apiKey}>
         <Map
           defaultCenter={searchCoords || US_CENTER}
@@ -645,7 +658,7 @@ export default function UnifiedPetMapCanvas({
             <img
               src={resolvedSelectedItem.photo}
               alt={resolvedSelectedItem.title}
-              className="w-full h-36 object-cover object-center block"
+              className="w-full h-44 object-contain object-center block bg-[#FAF3EC]"
             />
           ) : (
             <div className="w-full h-16 bg-[#FAF3EC] flex items-center justify-center">
