@@ -72,7 +72,12 @@ export interface UnifiedMapListing {
 }
 
 function parseLostPetSummary(description?: string | null): { breed: string; summary: string } {
-  const raw = typeof description === 'string' ? description : '';
+  let raw = typeof description === 'string' ? description : '';
+  // Some reports store photos as JSON first: {"photos":[...]} || real text. Keep only the real text.
+  if (raw.trim().startsWith('{"photos"')) {
+    const idx = raw.indexOf(' || ');
+    raw = idx !== -1 ? raw.slice(idx + 4) : '';
+  }
   const stripped = raw
     .replace(/\[\[VERIFIED_LOC:[^\]]*\]\]/g, '')
     .replace(/\[\[EXTRA_PHOTOS:[^\]]*\]\]/g, '')
@@ -569,6 +574,19 @@ export async function GET(request: NextRequest) {
         distance: roundPrivacyDistanceMiles(rawDist),
         _rawDist: rawDist,
         photo: parsePhotosFromLostPet(pet),
+        photoUrls: (() => {
+          const out: string[] = [];
+          if (typeof pet.description === 'string' && pet.description.startsWith('{"photos":')) {
+            try {
+              const idx = pet.description.indexOf(' || ');
+              const parsed = JSON.parse(idx !== -1 ? pet.description.slice(0, idx) : pet.description);
+              if (Array.isArray(parsed.photos)) out.push(...parsed.photos.filter((u: unknown): u is string => typeof u === 'string' && !!u));
+            } catch {
+              // ignore
+            }
+          }
+          return Array.from(new Set(out));
+        })(),
         href: `/lost-pets/${pet.id}`,
         actionLabel: 'I saw this pet',
         updatedAt: pet.date_lost_found || pet.created_at || null,
