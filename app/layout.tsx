@@ -10,6 +10,7 @@ import Navbar from "@/components/Navbar";
 import PwaRegister from "@/components/PwaRegister";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
 import PwaSplashScreen from "@/components/PwaSplashScreen";
+import ScrollLockWhenModalOpen from "@/components/ScrollLockWhenModalOpen";
 import FloatingQRCode from "@/components/FloatingQRCode";
 import PushManager from "@/components/PushManager";
 import MobileBottomNav from "@/components/MobileBottomNav";
@@ -121,6 +122,7 @@ export default async function RootLayout({
         <PwaRegister />
         <PushManager />
         <PwaSplashScreen />
+        <ScrollLockWhenModalOpen />
         <PwaInstallBanner />
         <Navbar initialEmail={proEmail} />
         <div 
