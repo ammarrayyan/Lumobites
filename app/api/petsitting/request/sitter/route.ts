@@ -19,21 +19,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Sitter ID is required' }, { status: 400 });
     }
 
-    // Verify sitter_id belongs to verifiedEmail
-    const { data: sitterCheck } = await supabaseAdmin
+    // Verify sitter_id belongs to the signed-in email (the account may own more than one sitter row)
+    const { data: ownRows } = await supabaseAdmin
       .from('sitters')
       .select('id, email')
-      .or(`id.eq.${sitterId},email.eq.${verifiedEmail}`)
-      .maybeSingle();
-
-    if (!sitterCheck || sitterCheck.email?.toLowerCase().trim() !== verifiedEmail) {
+      .ilike('email', verifiedEmail);
+    const ownIds = (ownRows || []).map((r: { id: string }) => String(r.id));
+    if (!ownIds.includes(String(sitterId))) {
       return NextResponse.json({ error: 'Forbidden: You do not have access to these sitter requests.' }, { status: 403 });
     }
 
     const { data, error } = await supabaseAdmin
       .from('sitting_requests')
       .select('*')
-      .eq('sitter_id', sitterId)
+      .in('sitter_id', ownIds)
       .order('created_at', { ascending: false });
 
     if (error) {

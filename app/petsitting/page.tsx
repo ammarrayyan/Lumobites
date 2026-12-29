@@ -590,6 +590,7 @@ export function PetSittingContent() {
   const [reqPhone, setReqPhone] = useState('');
   const [sitterId, setSitterId] = useState('');
   const [sitterRequests, setSitterRequests] = useState<any[]>([]);
+  const [sitterRequestsError, setSitterRequestsError] = useState('');
   const [loadingSitterRequests, setLoadingSitterRequests] = useState(false);
   const [requestFilter, setRequestFilter] = useState('all');
   const [historyFilter, setHistoryFilter] = useState('all');
@@ -1676,7 +1677,10 @@ export function PetSittingContent() {
       const data = await res.json();
       if (res.ok && data.requests) {
         setSitterRequests(data.requests);
+        setSitterRequestsError('');
         setSitterLastUpdated(new Date());
+      } else {
+        setSitterRequestsError(data?.error || 'Could not load your bookings. Please sign in again.');
       }
     } catch (e) {
       console.error('Failed to fetch sitter requests');
@@ -5469,7 +5473,7 @@ export function PetSittingContent() {
                     <div className="text-center py-6 text-gray-500">Loading your bookings...</div>
                   ) : sitterRequests.length === 0 ? (
                     <div className="text-center py-6 text-[#8B7E7D] bg-[#FAF6F4] rounded-2xl border border-dashed border-[#E8DDD4]">
-                      No booking requests received yet.
+                      {sitterRequestsError || 'No booking requests received yet.'}
                     </div>
                   ) : (
                     <div className="space-y-4">
