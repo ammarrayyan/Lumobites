@@ -12,6 +12,28 @@ import {
   stripMarkdownJsonFences,
 } from '@/lib/aiModels';
 
+// Download a candidate pet photo so the AI can compare real photos (same approach as lost-pet photo search).
+async function fetchImageAsBase64(url: string): Promise<{ media_type: string; data: string } | null> {
+  if (!url) return null;
+  if (url.startsWith('data:')) {
+    const m = url.match(/^data:(image\/[a-zA-Z0-9]+);base64,(.+)$/);
+    return m && m.length === 3 ? { media_type: m[1], data: m[2] } : null;
+  }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 4_000_000) return null;
+    const ct = res.headers.get('content-type') || 'image/jpeg';
+    return {
+      media_type: ct.includes('png') ? 'image/png' : ct.includes('webp') ? 'image/webp' : 'image/jpeg',
+      data: buf.toString('base64'),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: NextRequest) {
   let usageLogId: string | null | undefined = null;
   try {
@@ -142,6 +164,14 @@ export async function POST(request: NextRequest) {
       base64Data = matches[2];
     }
 
+    // Attach up to 9 candidate photos (10 images total with the customer's photo) so the AI compares real photos.
+    const photoCandidates = await Promise.all(
+      candidates.slice(0, 9).map(async (c, index) => ({ index, img: await fetchImageAsBase64(c.photo) }))
+    );
+    const attached = photoCandidates.filter((c): c is { index: number; img: { media_type: string; data: string } } => !!c.img);
+    const imageRefByIndex = new Map<number, number>();
+    attached.forEach((c, n) => imageRefByIndex.set(c.index, n + 2));
+
     const res = await callAnthropicMessages({
       apiKey,
       model: AI_MODELS.sonnet,
@@ -157,10 +187,14 @@ export async function POST(request: NextRequest) {
               data: base64Data
             }
           },
+          ...attached.map((c) => ({
+            type: 'image' as const,
+            source: { type: 'base64' as const, media_type: c.img.media_type, data: c.img.data },
+          })),
           {
             type: 'text',
-            text: `Analyze this pet image (species, breed traits, coat color, ear type, snout shape). Rank ALL of the following candidate local shelter pets of the same species by visual similarity. Include loose resemblances too with a low score (10-40) instead of leaving them out:
-Candidates: ${JSON.stringify(candidates.map((c, i) => ({ index: i, name: c.name, species: c.species, breed: c.breed })), null, 2)}
+            text: `The first image (Image 1) is the customer's photo. Compare it with the candidate shelter pets' photos (Image 2 onward, where "image_reference" tells you which one belongs to which pet) by species, breed traits, coat color and markings, ear type and snout shape. Pets with no image_reference have no photo here, so judge them only by their written breed. Rank ALL of the following candidate local shelter pets of the same species by visual similarity. Include loose resemblances too with a low score (10-40) instead of leaving them out:
+Candidates: ${JSON.stringify(candidates.map((c, i) => ({ index: i, name: c.name, species: c.species, breed: c.breed, image_reference: imageRefByIndex.has(i) ? `Image ${imageRefByIndex.get(i)}` : null })), null, 2)}
 
 Return a JSON object:
 {
