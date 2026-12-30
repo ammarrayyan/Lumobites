@@ -20,6 +20,8 @@ import {
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 import { UNIFIED_MAP_COLORS, type MapLegendItem } from '@/lib/unifiedMapStyle';
 import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
+import AdoptionApplyForm from '@/components/AdoptionApplyForm';
+import { getSignedInUserEmail } from '@/lib/authHelper';
 import PetDetailsSheet from '@/components/PetDetailsSheet';
 
 export type { MapLegendItem };
@@ -467,6 +469,7 @@ export default function UnifiedPetMapCanvas({
   };
 
   const [detailItem, setDetailItem] = useState<UnifiedMapListing | null>(null);
+  const [applyItem, setApplyItem] = useState<UnifiedMapListing | null>(null);
 
   const openDetail = (item: UnifiedMapListing) => {
     // Partner Shelter pets: open the pet's chat right here (the old /adoption/messages link only led to an empty Messages page).
@@ -510,6 +513,26 @@ export default function UnifiedPetMapCanvas({
             } else {
               router.push(getPopupDetailHref(it));
             }
+          }}
+          onApply={(it) => {
+            // Signed-out visitors go through the normal sign-in flow first.
+            if (!getSignedInUserEmail()) {
+              setDetailItem(null);
+              onActionItem?.(it);
+              return;
+            }
+            setApplyItem(it);
+          }}
+        />
+      )}
+      {applyItem && (
+        <AdoptionApplyForm
+          petId={applyItem.id.replace(/^adopt-/, '')}
+          petName={applyItem.title}
+          shelterName={applyItem.shelterName}
+          onClose={() => {
+            setApplyItem(null);
+            setDetailItem(null);
           }}
         />
       )}

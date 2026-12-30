@@ -9,6 +9,8 @@ interface Props {
   item: UnifiedMapListing;
   onClose: () => void;
   onMessage: (item: UnifiedMapListing) => void;
+  /** Shown for Partner Shelter pets: opens the adoption application form. */
+  onApply?: (item: UnifiedMapListing) => void;
 }
 
 function money(n?: number | null): string {
@@ -16,7 +18,7 @@ function money(n?: number | null): string {
 }
 
 // Full pet details (all photos, uncropped) shown before someone starts a chat.
-export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
+export default function PetDetailsSheet({ item, onClose, onMessage, onApply }: Props) {
   const photos = (item.photoUrls && item.photoUrls.length > 0 ? item.photoUrls : item.photo ? [item.photo] : []).filter(Boolean);
   const [index, setIndex] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
@@ -177,6 +179,16 @@ export default function PetDetailsSheet({ item, onClose, onMessage }: Props) {
             {item.layer === 'adopt' && <MessageCircle className="w-4 h-4" />}
             {ctaLabel}
           </button>
+          {item.layer === 'adopt' && onApply && (
+            <button
+              type="button"
+              data-testid="pet-details-apply"
+              onClick={() => onApply(item)}
+              className="mt-2 w-full inline-flex items-center justify-center gap-2 bg-white hover:bg-[#FAF3EC] text-[#8B5E3C] font-bold text-sm py-3 px-4 rounded-xl border border-[#8B5E3C] cursor-pointer"
+            >
+              Apply to adopt
+            </button>
+          )}
         </div>
       </div>
     </div>,

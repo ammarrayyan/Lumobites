@@ -70,6 +70,7 @@ function AdoptionContent() {
   const [species] = useState('all');
 
   // AI Matcher Modals
+  const [happyEndings, setHappyEndings] = useState<Array<{ id: string; name: string; photo?: string; story: string; shelter?: string }>>([]);
   const [isLifestyleModalOpen, setIsLifestyleModalOpen] = useState(false);
   const [isAiLimitModalOpen, setIsAiLimitModalOpen] = useState(false);
   const [aiLimitReason, setAiLimitReason] = useState<string | null>(null);
@@ -77,6 +78,31 @@ function AdoptionContent() {
   const [lifestylePrompt, setLifestylePrompt] = useState('');
   const [lifestyleMatches, setLifestyleMatches] = useState<any[]>([]);
   const [isLifestyleLoading, setIsLifestyleLoading] = useState(false);
+
+  // Public "Happy endings": adopted pets whose shelter added a short story
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/adoption/pets?status=adopted', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : { pets: [] }))
+      .then(d => {
+        if (!alive) return;
+        const list = (Array.isArray(d.pets) ? d.pets : [])
+          .filter((p: any) => p.success_story)
+          .slice(0, 6)
+          .map((p: any) => ({
+            id: p.id,
+            name: p.name,
+            photo: Array.isArray(p.photo_urls) ? p.photo_urls[0] : undefined,
+            story: p.success_story,
+            shelter: p.shelters?.org_name,
+          }));
+        setHappyEndings(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     // Client-side mount hook preserved for future auth checks
@@ -792,6 +818,27 @@ function AdoptionContent() {
                   </button>
                 )}
               </div>
+            </div>
+          </section>
+        )}
+
+        {happyEndings.length > 0 && (
+          <section data-testid="adoption-happy-endings" className="space-y-3">
+            <h2 className="text-xl sm:text-2xl font-black text-[#2B231D]">Happy endings</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {happyEndings.map(h => (
+                <div key={h.id} className="bg-white rounded-3xl border border-[#DFD3C7] p-4 flex gap-3">
+                  {h.photo && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={h.photo} alt={h.name} className="w-20 h-20 rounded-2xl object-cover shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-black text-[#2B231D]">{h.name} found a home</p>
+                    <p className="text-sm text-[#6B5646] leading-relaxed">{h.story}</p>
+                    {h.shelter && <p className="text-[11px] font-bold text-[#8B7355] mt-1">{h.shelter}</p>}
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
         )}

@@ -157,6 +157,7 @@ export async function GET(request: NextRequest) {
         shelters: safeShelter,
         is_own_shelter: isOwnShelter,
         ...(isAdmin || isOwnShelter ? { zip, adopted_by_email: meta.adoptedByEmail, adopted_at: meta.adoptedAt, review_sent: meta.reviewSent } : {}),
+        ...(p.status === 'adopted' && meta.successStory ? { success_story: meta.successStory } : {}),
         description: meta.cleanDescription,
       };
     });
@@ -270,7 +271,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { id, ids, status, action, adopted_by_email, shelter_id, ...updates } = body;
+    const { id, ids, status, action, adopted_by_email, shelter_id, success_story, ...updates } = body;
 
     // Bulk actions
     if (ids && Array.isArray(ids)) {
@@ -352,14 +353,30 @@ export async function PATCH(request: NextRequest) {
 
     if (updates.description !== undefined && typeof updates.description === 'string') {
       const existingMeta = extractAdoptionMeta(existingPet);
-      const hasMeta = existingMeta.adoptedByEmail || existingMeta.adoptedAt || existingMeta.reviewSent;
+      const hasMeta = existingMeta.adoptedByEmail || existingMeta.adoptedAt || existingMeta.reviewSent || existingMeta.successStory;
       if (hasMeta && !updates.description.includes(ADOPTION_META_START)) {
         updatePayload.description = packAdoptionDescription(updates.description, {
           adopted_by_email: existingMeta.adoptedByEmail,
           adopted_at: existingMeta.adoptedAt,
           review_sent: existingMeta.reviewSent,
+          success_story: existingMeta.successStory,
         });
       }
+    }
+
+    // Happy-ending story (only for adopted pets), kept in the pet's meta block
+    if (typeof success_story === 'string') {
+      if (existingPet.status !== 'adopted') {
+        return NextResponse.json({ error: 'A happy ending can only be added after the pet is adopted.' }, { status: 400 });
+      }
+      const m = extractAdoptionMeta(existingPet);
+      const baseDesc = typeof updates.description === 'string' ? extractAdoptionMeta({ description: updates.description }).cleanDescription : m.cleanDescription;
+      updatePayload.description = packAdoptionDescription(baseDesc, {
+        adopted_by_email: m.adoptedByEmail,
+        adopted_at: m.adoptedAt,
+        review_sent: m.reviewSent,
+        success_story: success_story.trim().slice(0, 600) || null,
+      });
     }
 
     const { data: pet, error } = await supabaseAdmin

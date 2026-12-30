@@ -2,6 +2,7 @@
   adopted_by_email?: string | null;
   adopted_at?: string | null;
   review_sent?: boolean;
+  success_story?: string | null;
 }
 
 export const ADOPTION_META_START = '<!-- LUMO_ADOPTION:';
@@ -15,6 +16,7 @@ export function extractAdoptionMeta(pet: any): {
   adoptedByEmail: string | null;
   adoptedAt: string | null;
   reviewSent: boolean;
+  successStory: string | null;
 } {
   if (!pet) {
     return {
@@ -22,6 +24,7 @@ export function extractAdoptionMeta(pet: any): {
       adoptedByEmail: null,
       adoptedAt: null,
       reviewSent: false,
+      successStory: null,
     };
   }
 
@@ -54,6 +57,7 @@ export function extractAdoptionMeta(pet: any): {
     adoptedByEmail,
     adoptedAt,
     reviewSent,
+    successStory: (meta.success_story || '').trim() || null,
   };
 }
 

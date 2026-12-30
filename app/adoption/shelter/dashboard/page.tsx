@@ -32,6 +32,7 @@ interface ShelterPet {
   status: 'available' | 'pending' | 'adopted';
   city: string;
   created_at: string;
+  success_story?: string;
 }
 
 function ShelterDashboardContent() {
@@ -43,7 +44,12 @@ function ShelterDashboardContent() {
   const [loading, setLoading] = useState(true);
 
   // Filters & Controls
-  const [activeTab, setActiveTab] = useState<'overview' | 'available' | 'pending' | 'adopted' | 'inquiries' | 'profile' | 'reviews' | 'all'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'available' | 'pending' | 'adopted' | 'inquiries' | 'applications' | 'profile' | 'reviews' | 'all'>('overview');
+  const [applications, setApplications] = useState<any[]>([]);
+  const [applicationsLoading, setApplicationsLoading] = useState(false);
+  const [storyPet, setStoryPet] = useState<ShelterPet | null>(null);
+  const [storyText, setStoryText] = useState('');
+  const [storySaving, setStorySaving] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState<any>({});
   const [savingProfile, setSavingProfile] = useState(false);
@@ -234,6 +240,10 @@ function ShelterDashboardContent() {
             fetchShelterPets(data.shelter.id);
             fetchShelterInquiries(data.shelter.id, data.shelter.email);
             fetchShelterReviews(data.shelter.id);
+            fetchApplications(data.shelter.id);
+            try {
+              if (new URLSearchParams(window.location.search).get('tab') === 'applications') setActiveTab('applications');
+            } catch {}
           }
         } else {
           const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -281,6 +291,59 @@ function ShelterDashboardContent() {
       console.error('Failed to load shelter reviews:', e);
     } finally {
       setLoadingReviews(false);
+    }
+  };
+
+  const fetchApplications = async (shelterId: string) => {
+    setApplicationsLoading(true);
+    try {
+      const res = await fetch(`/api/adoption/applications?shelter_id=${encodeURIComponent(shelterId)}`, {
+        headers: getSessionAuthHeaders(),
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      setApplications(Array.isArray(data.applications) ? data.applications : []);
+    } catch {
+      setApplications([]);
+    } finally {
+      setApplicationsLoading(false);
+    }
+  };
+
+  const updateApplicationStatus = async (id: string, status: string) => {
+    setApplications(prev => prev.map(a => (a.id === id ? { ...a, status } : a)));
+    try {
+      await fetch('/api/adoption/applications', {
+        method: 'PATCH',
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
+        body: JSON.stringify({ id, status }),
+      });
+    } catch {}
+  };
+
+  const saveStory = async () => {
+    if (!storyPet) return;
+    setStorySaving(true);
+    try {
+      const res = await fetch('/api/adoption/pets', {
+        method: 'PUT',
+        headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
+        body: JSON.stringify({ id: storyPet.id, success_story: storyText }),
+      });
+      if (res.ok) {
+        setPets(prev => prev.map(p => (p.id === storyPet.id ? { ...p, success_story: storyText.trim() } : p)));
+        setStoryPet(null);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error || 'Could not save the happy ending. Please try again.');
+      }
+    } catch {
+      alert('Could not save the happy ending. Please try again.');
+    } finally {
+      setStorySaving(false);
     }
   };
 
@@ -987,7 +1050,7 @@ function ShelterDashboardContent() {
           className="flex items-center justify-between flex-wrap gap-3 bg-white p-2 rounded-2xl border border-[#DFD3C7] shadow-xs"
         >
           <div className="flex gap-2 flex-wrap">
-            {(['overview', 'available', 'pending', 'adopted', 'inquiries', 'profile', 'reviews', 'all'] as const).map(tab => {
+            {(['overview', 'available', 'pending', 'adopted', 'inquiries', 'applications', 'profile', 'reviews', 'all'] as const).map(tab => {
               const cleanShelterEmail = (shelterInfo?.email || shelterEmail || '').toLowerCase().trim();
               const sortedInqMsgs = [...inquiries].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
               const threadKeys = new Set<string>();
@@ -1002,6 +1065,8 @@ function ShelterDashboardContent() {
                 ? threadKeys.size
                 : tab === 'reviews'
                 ? reviewsList.length
+                : tab === 'applications'
+                ? applications.length
                 : tab === 'profile' || tab === 'overview'
                 ? null
                 : pets.filter(p => tab === 'all' || p.status === tab).length;
@@ -1013,6 +1078,9 @@ function ShelterDashboardContent() {
                     setSelectedIds([]);
                     if (tab === 'reviews' && shelterInfo?.id) {
                       fetchShelterReviews(shelterInfo.id);
+                    }
+                    if (tab === 'applications' && shelterInfo?.id) {
+                      fetchApplications(shelterInfo.id);
                     }
                     if (tab === 'inquiries' && shelterInfo?.id && shelterInfo?.email) {
                       fetchShelterInquiries(shelterInfo.id, shelterInfo.email);
@@ -1032,6 +1100,10 @@ function ShelterDashboardContent() {
                     <>
                       <MessageSquare className="w-3.5 h-3.5" /> Inquiries ({count})
                     </>
+                  ) : tab === 'applications' ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Applications ({count})
+                    </>
                   ) : tab === 'profile' ? (
                     <>
                       <Building2 className="w-3.5 h-3.5" /> Profile
@@ -1049,7 +1121,7 @@ function ShelterDashboardContent() {
           </div>
 
           {/* Sort Dropdown */}
-          {activeTab !== 'inquiries' && activeTab !== 'overview' && (
+          {activeTab !== 'inquiries' && activeTab !== 'overview' && activeTab !== 'applications' && (
             <div className="flex items-center gap-2 text-xs text-gray-600">
               <span className="font-bold">Sort:</span>
               <select
@@ -1630,6 +1702,64 @@ function ShelterDashboardContent() {
               </div>
             </div>
           </div>
+        ) : activeTab === 'applications' ? (
+          <div data-testid="shelter-applications" className="space-y-3">
+            {applicationsLoading && applications.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-[#DFD3C7] p-8 text-center text-sm text-[#8B7E7D]">Loading applications…</div>
+            ) : applications.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-[#DFD3C7] p-8 text-center space-y-1">
+                <p className="font-extrabold text-[#2E2419] text-sm">No applications yet</p>
+                <p className="text-xs text-[#8B7E7D]">When someone taps "Apply to adopt" on one of your pets, it shows up here.</p>
+              </div>
+            ) : (
+              applications.map((a: any) => {
+                const ans = a.answers || {};
+                const petName = a.adoption_pets?.name || 'Pet';
+                return (
+                  <div key={a.id} className="bg-white rounded-2xl border border-[#DFD3C7] p-4 sm:p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div>
+                        <p className="text-sm font-black text-[#2E2419]">{a.applicant_name} <span className="font-semibold text-[#8B7E7D]">wants to adopt</span> {petName}</p>
+                        <p className="text-xs text-[#8B7E7D]">{new Date(a.created_at).toLocaleDateString()}{ans.phone ? ` • ${ans.phone}` : ''}</p>
+                      </div>
+                      <select
+                        value={a.status || 'new'}
+                        onChange={e => updateApplicationStatus(a.id, e.target.value)}
+                        className="text-xs font-bold py-2 px-3 rounded-xl border border-[#DFD3C7] bg-[#FAF6F2] text-[#2E2419] cursor-pointer"
+                      >
+                        <option value="new">New</option>
+                        <option value="reviewing">Reviewing</option>
+                        <option value="approved">Approved</option>
+                        <option value="declined">Declined</option>
+                      </select>
+                    </div>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                      {([['Home', ans.home], ['Yard', ans.yard], ['Other pets', ans.other_pets], ['Experience', ans.experience]] as Array<[string, string]>)
+                        .filter(([, v]) => v)
+                        .map(([k, v]) => (
+                          <div key={k}>
+                            <dt className="text-[11px] font-bold uppercase tracking-wide text-[#8B7355]">{k}</dt>
+                            <dd className="text-[#2E2419]">{v}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                    {ans.why && (
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-[#8B7355]">Why they want to adopt</p>
+                        <p className="text-sm text-[#2E2419] leading-relaxed">{ans.why}</p>
+                      </div>
+                    )}
+                    <Link
+                      href={`/adoption/messages/${a.pet_id}?adopter=${encodeURIComponent(a.applicant_email)}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#8B5E3C] no-underline"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" /> Message {a.applicant_name}
+                    </Link>
+                  </div>
+                );
+              })
+            )}
+          </div>
         ) : activeTab === 'reviews' ? (
           <div className="space-y-6">
             <div 
@@ -1892,6 +2022,14 @@ function ShelterDashboardContent() {
                     </select>
                     
                     <div className="flex items-center gap-2">
+                      {pet.status === 'adopted' && (
+                        <button
+                          onClick={() => { setStoryPet(pet); setStoryText(pet.success_story || ''); }}
+                          className="px-3 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-900 text-xs font-bold cursor-pointer border border-purple-300 shrink-0 min-h-[42px]"
+                        >
+                          {pet.success_story ? 'Edit happy ending' : 'Add happy ending'}
+                        </button>
+                      )}
                       <button
                         onClick={() => handleOpenEditModal(pet)}
                         title="Edit Listing"
@@ -1924,6 +2062,30 @@ function ShelterDashboardContent() {
   </div>
 
       {/* POST / EDIT PET MODAL */}
+      {storyPet && typeof window !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[2147483000] flex items-end sm:items-center justify-center bg-black/50" onClick={() => setStoryPet(null)}>
+          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-extrabold text-[#24160E]">Happy ending for {storyPet.name}</h3>
+            <p className="text-xs text-[#6B5646]">A short note that shows publicly on Lumo Bites. Do not include the adopter's name, phone or address.</p>
+            <textarea
+              value={storyText}
+              onChange={e => setStoryText(e.target.value)}
+              maxLength={600}
+              rows={5}
+              placeholder={`${storyPet.name} found a loving home…`}
+              className="w-full rounded-xl border border-[#E8DDD4] px-3 py-2.5 text-sm text-[#24160E] outline-none focus:border-[#8B5E3C]"
+            />
+            <div className="flex gap-2">
+              <button onClick={() => setStoryPet(null)} className="flex-1 py-3 rounded-xl bg-white border border-[#E8DDD4] text-[#8B5E3C] font-bold text-sm cursor-pointer">Cancel</button>
+              <button onClick={saveStory} disabled={storySaving} className="flex-1 py-3 rounded-xl bg-[#8B5E3C] text-white font-bold text-sm cursor-pointer border-none disabled:opacity-60">
+                {storySaving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {isModalOpen && typeof window !== 'undefined' && createPortal(
         <div
           className="modal-overlay fixed inset-0 z-[100000] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 pb-[calc(env(safe-area-inset-bottom,0px)+96px)] sm:p-6 overflow-y-auto"

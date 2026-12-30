@@ -34,6 +34,7 @@ export async function markPetAdopted(params: {
       adopted_by_email: cleanAdopter || currentMeta.adoptedByEmail,
       adopted_at: nowIso,
       review_sent: true,
+      success_story: currentMeta.successStory,
     };
 
     const newDescription = packAdoptionDescription(currentMeta.cleanDescription, updatedMeta);
