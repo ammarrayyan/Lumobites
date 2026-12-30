@@ -1,5 +1,6 @@
 'use client';
 
+import HappyEndingsStrip from '@/components/HappyEndingsStrip';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -1674,7 +1675,7 @@ export default function UnifiedPetMap({
   );
 
   const layerActionsJsx = !lockedLayer ? (
-    activeLayer === 'adopt' ? null : activeLayer === 'lost' ? (
+    activeLayer === 'adopt' ? <HappyEndingsStrip /> : activeLayer === 'lost' ? (
       null
     ) : activeLayer === 'sitter' ? (
       <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-sitter">
