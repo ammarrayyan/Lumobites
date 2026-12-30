@@ -5781,6 +5781,14 @@ export function PetSittingContent() {
                 <div className="text-center mb-8">
                   <h2 className="text-2xl font-black text-[#4A3E3D] mb-2">Join as a Pet Sitter</h2>
                   <p className="text-[#8B7E7D] mb-4">Offer pet sitting services in your neighborhood and connect with local pet parents.</p>
+                  <button
+                    type="button"
+                    data-testid="sitter-join-owner-bookings-link"
+                    onClick={() => { setActiveTab('find'); setOwnerSubTab('dashboard'); }}
+                    className="text-sm font-bold text-[#8B5E3C] bg-transparent border-none cursor-pointer underline"
+                  >
+                    Booked a sitter? See your bookings →
+                  </button>
                 </div>
 
             {!sessionChecked && (

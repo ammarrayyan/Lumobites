@@ -867,6 +867,12 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
               Pet Sitting
             </Link>
 
+            {/* My Bookings as a pet owner (mobile) */}
+            <Link href="/petsitting?tab=owner" onClick={() => setIsOpen(false)} data-testid="mobile-menu-my-bookings" className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center gap-2 text-decoration-none">
+              <Calendar className="w-4 h-4 inline-block align-middle text-[#8B5E3C]" />
+              My Bookings
+            </Link>
+
             {/* Adoption on Map (mobile) */}
             <Link href="/?layer=adopt" onClick={() => setIsOpen(false)} className="px-4 py-3 text-[#666666] font-medium hover:bg-[#FDF9F5] hover:text-[#8B5E3C] rounded-xl transition-colors flex items-center gap-2 text-decoration-none">
               <Footprints className="w-4 h-4 inline-block align-middle text-[#8B5E3C]" />
