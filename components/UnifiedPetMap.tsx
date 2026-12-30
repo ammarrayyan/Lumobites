@@ -107,6 +107,12 @@ export interface UnifiedPetMapProps {
   initialLifestyleOpen?: boolean;
 }
 
+// TEMPORARY: show outside RescueGroups pets on the "All" tab too, so the map looks fuller while
+// there are few lost pets and sitters. Set to false to go back to "Adopt tab only".
+const SHOW_RESCUEGROUPS_ON_ALL = true;
+const layerUsesRescueGroups = (layer: string) =>
+  layer === 'adopt' || (SHOW_RESCUEGROUPS_ON_ALL && layer === 'all');
+
 export default function UnifiedPetMap({
   renderFilterPanel,
   itemFilterPredicate,
@@ -407,7 +413,7 @@ export default function UnifiedPetMap({
   // RescueGroups items exist ONLY while the Adopt layer is active; All/Lost/Sitters see baseItems only.
   // Dedupe defensively by ID across baseItems + rgItems so no card or marker can repeat.
   const rawItems = useMemo(() => {
-    const merged = activeLayer === 'adopt' ? [...baseItems, ...rgItems] : baseItems;
+    const merged = layerUsesRescueGroups(activeLayer) ? [...baseItems, ...rgItems] : baseItems;
     const seen = new Map<string, UnifiedMapListing>();
     for (const item of merged) {
       if (item && item.id && !seen.has(item.id)) {
@@ -591,7 +597,7 @@ export default function UnifiedPetMap({
         return;
       }
 
-      const wantRg = opts.includeRescueGroups ?? activeLayer === 'adopt';
+      const wantRg = opts.includeRescueGroups ?? layerUsesRescueGroups(activeLayer);
       const af = opts.adoptFilters ?? {
         species: filtersRef.current.adoptSpecies,
         age: filtersRef.current.adoptAge,
@@ -1421,7 +1427,7 @@ export default function UnifiedPetMap({
             onClick={() => {
               setActiveLayer(tab.key);
               setSelectedItem(null);
-              if (tab.key !== 'adopt') {
+              if (!layerUsesRescueGroups(tab.key)) {
                 if (isLoadingRg) {
                   requestSeqRef.current += 1;
                   setIsLoading(false);
@@ -1534,7 +1540,7 @@ export default function UnifiedPetMap({
                   q: searchInput,
                   radius: clamped,
                   autoWiden: false,
-                  includeRescueGroups: activeLayer === 'adopt',
+                  includeRescueGroups: layerUsesRescueGroups(activeLayer),
                   includeResolved: nextFilters.showResolved,
                   adoptFilters: nextAdoptFilters,
                 });
@@ -1547,7 +1553,7 @@ export default function UnifiedPetMap({
                   q: searchInput,
                   radius: requestedRadius,
                   autoWiden: false,
-                  includeRescueGroups: activeLayer === 'adopt',
+                  includeRescueGroups: layerUsesRescueGroups(activeLayer),
                   includeResolved: patch.showResolved,
                   adoptFilters: nextAdoptFilters,
                 });
@@ -1595,7 +1601,7 @@ export default function UnifiedPetMap({
                 q: searchInput,
                 radius: Math.min(100, initialRadius),
                 autoWiden: true,
-                includeRescueGroups: activeLayer === 'adopt',
+                includeRescueGroups: layerUsesRescueGroups(activeLayer),
                 adoptFilters: {
                   species: resetFilters.adoptSpecies,
                   age: resetFilters.adoptAge,
