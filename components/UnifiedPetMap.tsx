@@ -1698,7 +1698,7 @@ export default function UnifiedPetMap({
 
   const layerActionsJsx = !lockedLayer ? (
     activeLayer === 'adopt' ? <HappyEndingsStrip /> : activeLayer === 'lost' ? (
-      null
+      <HappyEndingsStrip />
     ) : activeLayer === 'sitter' ? (
       <div className="flex flex-wrap items-center gap-2 pt-1 text-xs" data-testid="unified-layer-actions-sitter">
         <Link

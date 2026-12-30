@@ -98,6 +98,24 @@ function AdoptionContent() {
             shelter: p.shelters?.org_name,
           }));
         setHappyEndings(list);
+        // Add lost & found pets that were marked reunited
+        fetch('/api/lost-pets?status=resolved', { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : { pets: [] }))
+          .then(ld => {
+            if (!alive) return;
+            const reunited = (Array.isArray(ld.pets) ? ld.pets : [])
+              .filter((p: any) => Array.isArray(p.photos) && p.photos.length > 0)
+              .slice(0, 4)
+              .map((p: any) => ({
+                id: `lost-${p.id}`,
+                name: p.pet_name || (p.type === 'found' ? 'A found pet' : 'A lost pet'),
+                photo: p.photos[0],
+                story: p.type === 'found' ? 'Reunited with their family.' : 'Back home safely.',
+                shelter: p.city ? `Reunited near ${p.city}` : 'Reunited',
+              }));
+            setHappyEndings(prev => [...prev, ...reunited].slice(0, 10));
+          })
+          .catch(() => {});
       })
       .catch(() => {});
     return () => {
