@@ -361,7 +361,7 @@ Return ONLY valid JSON with these exact keys:
     "sitterService"?: "all" | "Pet Sitting" | "Dog Walking" | "Drop-In Visits" | "Overnight Sitting"
   },
   "matchedIds": string[],
-  "summary": string // Very short & specific summary of the active filters and location, e.g. "Showing senior cats near 40202"
+  "summary": string // Short, specific summary (max 2 short sentences) of the active filters and location, e.g. "Showing senior cats near 40202"
 }`;
 
     let aiRes: Response;
@@ -444,7 +444,7 @@ Return ONLY valid JSON with these exact keys:
         currentLocation,
       });
       const parsedSummary =
-        typeof parsed.summary === 'string' ? parsed.summary.trim().slice(0, 160) : '';
+        typeof parsed.summary === 'string' ? parsed.summary.trim().slice(0, 300) : '';
       const isGeneric =
         !parsedSummary ||
         /^filtered real map listings/i.test(parsedSummary) ||
