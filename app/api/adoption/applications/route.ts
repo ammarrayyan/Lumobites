@@ -28,11 +28,19 @@ export async function GET(request: NextRequest) {
       }
       const { data, error } = await supabaseAdmin
         .from('adoption_applications')
-        .select('*, adoption_pets(name, photo_urls, species)')
+        .select('*')
         .eq('shelter_id', shelterId)
         .order('created_at', { ascending: false });
       if (error) return NextResponse.json({ applications: [], error: error.message }, { headers: NO_STORE });
-      return NextResponse.json({ applications: data || [] }, { headers: NO_STORE });
+      const rows = data || [];
+      const petIds = Array.from(new Set(rows.map((r: { pet_id: string }) => r.pet_id)));
+      const names: Record<string, { name?: string }> = {};
+      if (petIds.length > 0) {
+        const { data: pets } = await supabaseAdmin.from('adoption_pets').select('id, name').in('id', petIds);
+        (pets || []).forEach((p: { id: string; name: string }) => { names[p.id] = { name: p.name }; });
+      }
+      const applications = rows.map((r: { pet_id: string }) => ({ ...r, adoption_pets: names[r.pet_id] || null }));
+      return NextResponse.json({ applications }, { headers: NO_STORE });
     }
 
     if (petId) {
@@ -150,7 +158,7 @@ export async function PATCH(request: NextRequest) {
 
     const { data: app } = await supabaseAdmin
       .from('adoption_applications')
-      .select('id, shelter_id, applicant_email, adoption_pets(name)')
+      .select('id, shelter_id, applicant_email')
       .eq('id', id)
       .maybeSingle();
     if (!app) return NextResponse.json({ error: 'Application not found' }, { status: 404 });
