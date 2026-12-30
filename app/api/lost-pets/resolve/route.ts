@@ -26,10 +26,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Update status to resolved
-    const { error: updateError } = await supabaseAdmin
+    // Also remember when it was resolved (needs the resolved_at column; falls back if it is not there yet)
+    let { error: updateError } = await supabaseAdmin
       .from('lost_pets')
-      .update({ status: 'resolved' })
+      .update({ status: 'resolved', resolved_at: new Date().toISOString() })
       .eq('id', id);
+    if (updateError) {
+      ({ error: updateError } = await supabaseAdmin
+        .from('lost_pets')
+        .update({ status: 'resolved' })
+        .eq('id', id));
+    }
 
     if (updateError) throw updateError;
 
