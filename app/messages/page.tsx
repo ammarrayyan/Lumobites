@@ -93,9 +93,9 @@ function MessagesInboxContent() {
 
   // /messages?tab=alerts is the bell's "Alerts" page; plain /messages is the chat inbox (no alerts mixed in).
   const alertsOnly = initialTab === 'alerts';
-  const [activeGroup, setActiveGroup] = useState<FilterGroup>(() =>
-    initialTab === 'alerts' ? 'alerts' : 'all'
-  );
+  const [chosenGroup, setActiveGroup] = useState<FilterGroup>('all');
+  // Follows the address (?tab=alerts) every time it changes, so the bell and the Messages icon switch the page without a refresh.
+  const activeGroup: FilterGroup = alertsOnly ? 'alerts' : chosenGroup === 'alerts' ? 'all' : chosenGroup;
   const [isLoading, setIsLoading] = useState(true);
   const [isThreadLoading, setIsThreadLoading] = useState(false);
   const [requiresAuth, setRequiresAuth] = useState(false);
