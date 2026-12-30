@@ -727,8 +727,13 @@ export default function UnifiedPetMap({
   }, [includeLocalAdoptBeforeSearch]);
 
   // Only auto-use location if permission is ALREADY granted (never trigger an unprompted popup or assume a default city)
+  const autoLocatedRef = useRef(false);
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    // Run once only. fetchListings changes whenever the layer changes (AI search, tabs, cancel),
+    // and re-running this would jump the map back to the person's current location.
+    if (autoLocatedRef.current) return;
+    autoLocatedRef.current = true;
     let active = true;
 
     const loadCoords = async (lat: number, lng: number) => {
