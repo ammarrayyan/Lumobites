@@ -852,7 +852,7 @@ function AdoptionContent() {
                     <img src={h.photo} alt={h.name} className="w-20 h-20 rounded-2xl object-cover shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-black text-[#2B231D]">{h.name} found a home</p>
+                    <p className="text-sm font-black text-[#2B231D]">{h.id.startsWith('lost-') ? `${h.name} is home` : `${h.name} found a home`}</p>
                     <p className="text-sm text-[#6B5646] leading-relaxed">{h.story}</p>
                     {h.shelter && <p className="text-[11px] font-bold text-[#8B7355] mt-1">{h.shelter}</p>}
                   </div>
