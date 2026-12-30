@@ -181,7 +181,8 @@ function MessagesInboxContent() {
       });
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data.notifications || []);
+        // Chat-message notifications belong in Messages, not in the bell's Alerts list.
+        setNotifications(((data.notifications || []) as NotificationItem[]).filter((n) => n.type !== 'new_message'));
       }
     } catch {
       // Ignore alert polling failures
