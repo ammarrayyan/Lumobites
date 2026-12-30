@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import NotificationBell from './NotificationBell';
+import NotificationBell, { MessagesNavButton } from './NotificationBell';
 import ShareButton from './ShareButton';
 import { Footprints, MessageSquare, Settings, LogOut, Sparkles, Utensils, Bell, Check, Globe, Menu, X, Building2, HelpCircle, User, MapPin, ChevronDown, Calendar, PawPrint, Crown, Heart } from 'lucide-react';
 import { app, getToken, getMessaging } from '@/lib/firebase';
@@ -609,6 +609,9 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
           <div className="pl-2 lg:pl-4 border-l border-[#EEEEEE] flex items-center gap-2 lg:gap-4 min-w-[120px] justify-end" suppressHydrationWarning={true}>
             <ShareButton />
             {(proEmail || sitterEmail || shelterEmail) && (
+              <MessagesNavButton email={proEmail || sitterEmail || shelterEmail} />
+            )}
+            {(proEmail || sitterEmail || shelterEmail) && (
               <NotificationBell 
                 email={proEmail || sitterEmail || shelterEmail} 
                 isOpen={isBellOpen} 
@@ -763,6 +766,9 @@ export default function Navbar({ initialEmail = '' }: NavbarProps) {
 
         <div className="flex xl:hidden items-center gap-2 ml-auto min-w-[76px] justify-end" suppressHydrationWarning={true}>
           <ShareButton />
+          {(proEmail || sitterEmail || shelterEmail) && (
+            <MessagesNavButton email={proEmail || sitterEmail || shelterEmail} hideOnPhone />
+          )}
           {(proEmail || sitterEmail || shelterEmail) && (
             <NotificationBell 
               email={proEmail || sitterEmail || shelterEmail} 
