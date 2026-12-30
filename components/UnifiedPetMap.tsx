@@ -936,12 +936,16 @@ export default function UnifiedPetMap({
       setFilters(nextFilters);
 
       setActiveLayer(nextLayer);
-      if (nextLayer !== 'adopt') {
+      if (!layerUsesRescueGroups(nextLayer)) {
         setRgItems([]);
         setRgLoadedKey(null);
       }
 
       const matched = Array.isArray(data.matchedIds) ? data.matchedIds.map(String) : [];
+      // The AI picked these from pets already on the map. Do not reload the list with stricter
+      // server filters, or the picks disappear and the map shows "No dogs found".
+      const loadedIds = new Set(rawItems.map((i) => i.id));
+      const haveAllMatched = matched.length > 0 && matched.every((id: string) => loadedIds.has(id));
       const qLower = trimmed.toLowerCase();
       const wantsSitter = /\b(sitter|sitters|sitting|boarding|walking|walker|walkers|drop[- ]?in|overnight|daycare|care)\b/.test(qLower);
       const wantsDog = /\b(dog|dogs|puppy|puppies|lab|retriever|shepherd|terrier|beagle|hound|bulldog|poodle)\b/.test(qLower);
@@ -959,7 +963,9 @@ export default function UnifiedPetMap({
       setAiSummary(typeof data.summary === 'string' && data.summary ? data.summary : 'Map filters updated for your search.');
 
       const locQuery = typeof data.locationQuery === 'string' ? data.locationQuery.trim() : '';
-      if (locQuery) {
+      if (haveAllMatched) {
+        // Keep the current area and the pets already loaded.
+      } else if (locQuery) {
         setSearchInput(locQuery);
         await runCityOrZipSearch(locQuery, undefined, nextLayer === 'adopt');
       } else if (nextLayer === 'adopt' && hasSearched && (baseQueryRef.current ?? lastQueryRef.current)) {
