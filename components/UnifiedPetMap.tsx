@@ -1375,6 +1375,11 @@ export default function UnifiedPetMap({
           <span className="font-medium leading-snug">
             <Sparkles className="w-3 h-3 inline mr-1 text-[#C4622A]" />
             {aiSummary}
+            {aiSearchActive && (
+              <span className="block text-[10px] text-[#8B7355] mt-0.5" data-testid="unified-ai-filter-note">
+                AI filter is on, so other tabs show 0. Tap ✕ to see everything again.
+              </span>
+            )}
           </span>
           <button
             type="button"
