@@ -684,7 +684,14 @@ export default function UnifiedPetMapCanvas({
             <X className="w-5 h-5" />
           </button>
 
-          {resolvedSelectedItem.photo ? (
+          {(resolvedSelectedItem.photoUrls?.length || 0) > 1 ? (
+            <div className="flex overflow-x-auto snap-x snap-mandatory bg-[#FAF3EC]" style={{ scrollbarWidth: 'none' }} data-testid="popup-photo-strip">
+              {resolvedSelectedItem.photoUrls!.map((u) => (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img key={u} src={u} alt={resolvedSelectedItem.title} className="w-full shrink-0 snap-center h-44 object-contain object-center block" />
+              ))}
+            </div>
+          ) : resolvedSelectedItem.photo ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={resolvedSelectedItem.photo}
@@ -698,6 +705,13 @@ export default function UnifiedPetMapCanvas({
           )}
 
           <div className="p-3.5 space-y-2">
+            {resolvedSelectedItem.traits && resolvedSelectedItem.traits.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {resolvedSelectedItem.traits.slice(0, 5).map((t) => (
+                  <span key={t} className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">{t}</span>
+                ))}
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2">
               <span
                 className={`text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white ${

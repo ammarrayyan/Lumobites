@@ -43,6 +43,7 @@ export interface UnifiedMapListing {
   breed?: string;
   temperament?: string;
   descriptionSummary?: string;
+  traits?: string[];
   photoUrls?: string[];
   shelterPhotoUrl?: string;
   ratePerNight?: number | null;
@@ -172,6 +173,7 @@ interface RescueGroupsFilterParams {
   breed?: string;
   temperament?: string;
   descriptionSummary?: string;
+  traits?: string[];
   photoUrls?: string[];
   shelterPhotoUrl?: string;
 }
@@ -323,7 +325,24 @@ async function queryRescueGroupsSpeciesBatch(args: {
         ? decodeHtml(attrs.descriptionHtml.replace(/<[^>]+>/g, ' '))
         : '';
     const rgDescSummary = rgRawDesc.replace(/\s+/g, ' ').trim().slice(0, 260);
-    const rgPhotoUrl = pic?.attributes?.original?.url || '';
+    const rgPhotoUrl = ((pic?.attributes as { original?: { url?: string } } | undefined)?.original?.url) || '';
+    const rgPhotoUrls: string[] = [];
+    const picIds: string[] = (animal.relationships?.pictures?.data || []).map((d: { id: string }) => String(d.id));
+    for (const pid of picIds) {
+      const inc = included.find((x) => x.type === 'pictures' && String(x.id) === pid);
+      const u = (inc?.attributes as { original?: { url?: string } } | undefined)?.original?.url;
+      if (typeof u === 'string' && u && !rgPhotoUrls.includes(u)) rgPhotoUrls.push(u);
+      if (rgPhotoUrls.length >= 6) break;
+    }
+    if (rgPhotoUrl && !rgPhotoUrls.includes(rgPhotoUrl)) rgPhotoUrls.unshift(rgPhotoUrl);
+    // Only show a trait when RescueGroups explicitly says yes (blank = unknown, not "no")
+    const traits: string[] = [];
+    if (attrs.isKidsOk === true) traits.push('Good with kids');
+    if (attrs.isDogsOk === true) traits.push('Good with dogs');
+    if (attrs.isCatsOk === true) traits.push('Good with cats');
+    if (attrs.isHousetrained === true) traits.push('Housetrained');
+    if (attrs.isAltered === true) traits.push('Spayed/neutered');
+    if (attrs.isSpecialNeeds === true) traits.push('Special needs');
 
     results.push({
       id: `rg-${animal.id}`,
@@ -337,7 +356,8 @@ async function queryRescueGroupsSpeciesBatch(args: {
       lng: coarse?.lng ?? null,
       distance: roundPrivacyDistanceMiles(dist),
       photo: rgPhotoUrl,
-      photoUrls: rgPhotoUrl ? [rgPhotoUrl] : [],
+      photoUrls: rgPhotoUrls.length ? rgPhotoUrls : rgPhotoUrl ? [rgPhotoUrl] : [],
+      traits: traits.length ? traits : undefined,
       href: finalUrl,
       externalHref: true,
       actionLabel: 'Meet this pet',

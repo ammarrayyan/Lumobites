@@ -1942,6 +1942,15 @@ export default function UnifiedPetMap({
                   <MapPin className="w-3 h-3 text-[#C4622A] shrink-0" />
                   <span>{item.city}</span>
                 </p>
+                {item.traits && item.traits.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5" data-testid="pet-traits">
+                    {item.traits.slice(0, 4).map((t) => (
+                      <span key={t} className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {item.layer === 'adopt' && (
                   <>
                     <p className="text-[11px] text-[#6B5646] mt-1 flex items-center gap-1 truncate">
