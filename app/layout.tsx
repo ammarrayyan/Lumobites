@@ -33,16 +33,18 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Lumo Bites - Pet Care, Sitting, Food & More | lumobites.net",
-  description: "Find local ID-checked pet sitters, scan pet food ingredients, get FDA recall alerts, discover your Pet Twin and more. Free to join.",
+  metadataBase: new URL("https://lumobites.net"),
+  alternates: { canonical: "/" },
+  title: "Lumo Bites - Lost Pets, Pet Adoption & Pet Sitters in Louisville, KY",
+  description: "Post or search lost pets, meet adoptable pets from Partner Shelters, and find local ID-checked pet sitters. Free to join. Based in Louisville, Kentucky.",
   manifest: "/manifest.json",
   icons: {
     icon: "/Logo.png",
     apple: "/apple-touch-icon.png",
   },
   openGraph: {
-    title: "Lumo Bites - Pet Care, Sitting, Food & More | lumobites.net",
-    description: "Find local ID-checked pet sitters, scan pet food ingredients, get FDA recall alerts, discover your Pet Twin and more. Free to join.",
+    title: "Lumo Bites - Lost Pets, Pet Adoption & Pet Sitters in Louisville, KY",
+    description: "Post or search lost pets, meet adoptable pets from Partner Shelters, and find local ID-checked pet sitters. Free to join. Based in Louisville, Kentucky.",
     url: "https://lumobites.net",
     images: [
       {
@@ -56,8 +58,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Lumo Bites - Pet Care, Sitting, Food & More | lumobites.net",
-    description: "Find local ID-checked pet sitters, scan pet food ingredients, get FDA recall alerts, discover your Pet Twin and more. Free to join.",
+    title: "Lumo Bites - Lost Pets, Pet Adoption & Pet Sitters in Louisville, KY",
+    description: "Post or search lost pets, meet adoptable pets from Partner Shelters, and find local ID-checked pet sitters. Free to join. Based in Louisville, Kentucky.",
     images: ["https://lumobites.net/og-image.png"],
   }
 };
@@ -89,6 +91,30 @@ export default async function RootLayout({
         <meta httpEquiv="Expires" content="0" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@graph': [
+                {
+                  '@type': 'Organization',
+                  name: 'Lumo Bites',
+                  url: 'https://lumobites.net',
+                  logo: 'https://lumobites.net/Logo.png',
+                  parentOrganization: { '@type': 'Organization', name: 'Premier Pet Nutrition LLC' },
+                  areaServed: { '@type': 'City', name: 'Louisville, KY' },
+                },
+                {
+                  '@type': 'WebSite',
+                  name: 'Lumo Bites',
+                  url: 'https://lumobites.net',
+                  description: 'Lost pets, pet adoption and pet sitters in Louisville, Kentucky.',
+                },
+              ],
+            }),
+          }}
+        />
         <Script
           src="https://www.googletagmanager.com/gtag/js?id=G-MNH8TBZHHR"
           strategy="afterInteractive"
