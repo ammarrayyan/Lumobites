@@ -328,7 +328,7 @@ function ShelterDashboardContent() {
     setStorySaving(true);
     try {
       const res = await fetch('/api/adoption/pets', {
-        method: 'PUT',
+        method: 'PATCH',
         headers: getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
         credentials: 'include',
         body: JSON.stringify({ id: storyPet.id, success_story: storyText }),
