@@ -8,6 +8,15 @@ import {
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import type { ActiveLayerFilter, UnifiedMapFiltersState } from '@/lib/unifiedMapFilters';
 
+// Words like "this area" or "near me" are not places: the map should keep the person's current location.
+const VAGUE_LOCATION =
+  /^(?:(?:this|the|my|your|our|that|a|an)\s+)?(?:area|city|town|place|neighbou?rhood|location|region|vicinity|me|here|there|nearby|local|around here|close by|near me)$/i;
+function cleanLocationQuery(value: string | null | undefined): string | null {
+  const v = (value || '').trim().replace(/[?.!]+$/, '');
+  if (!v || VAGUE_LOCATION.test(v) || /^(?:near|around|in)\s+(?:me|here)$/i.test(v)) return null;
+  return v;
+}
+
 export interface SafeItemSummary {
   id: string;
   layer: string;
@@ -224,7 +233,7 @@ export function heuristicParseMapQuery(
   } else {
     const cityMatch = query.match(/\b(?:near|in|around)\s+([A-Za-z][A-Za-z\s.'-]{1,35}(?:,\s*[A-Za-z]{2})?)\b/i);
     if (cityMatch && cityMatch[1]) {
-      locationQuery = cityMatch[1].trim().replace(/[?.!]+$/, '');
+      locationQuery = cleanLocationQuery(cityMatch[1]);
     }
   }
 
@@ -422,8 +431,8 @@ Return ONLY valid JSON with these exact keys:
       const allowedLayers = new Set<ActiveLayerFilter>(['all', 'lost', 'adopt', 'sitter']);
       const layer: ActiveLayerFilter = allowedLayers.has(parsed.layer) ? parsed.layer : fallback.layer;
       const locationQuery =
-        typeof parsed.locationQuery === 'string' && parsed.locationQuery.trim()
-          ? parsed.locationQuery.trim().slice(0, 60)
+        typeof parsed.locationQuery === 'string' && cleanLocationQuery(parsed.locationQuery)
+          ? cleanLocationQuery(parsed.locationQuery)!.slice(0, 60)
           : fallback.locationQuery;
       const matchedIds = filterMatchedByIntent(
         rawQuery,
