@@ -3,7 +3,8 @@
 import React, { useState, useEffect, use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { MapPin, Phone, Mail, Share2, Settings, MessageSquare } from 'lucide-react';
+import { MapPin, Phone, Mail, Share2, Settings, MessageSquare, QrCode } from 'lucide-react';
+import QRCode from 'qrcode';
 import { formatPublicCity } from '@/lib/formatCity';
 import FacebookStyleCommentThread from '@/components/FacebookStyleCommentThread';
 import FacebookReactionPicker from '@/components/FacebookReactionPicker';
@@ -261,6 +262,16 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
     };
     fetchPetAndComments();
   }, [id]);
+
+  const [qrUrl, setQrUrl] = useState('');
+  const toggleQr = async () => {
+    if (qrUrl) { setQrUrl(''); return; }
+    try {
+      setQrUrl(await QRCode.toDataURL(`https://lumobites.net/lost-pets/${id}`, { width: 600, margin: 2 }));
+    } catch {
+      setQrUrl('');
+    }
+  };
 
   const handleShare = async () => {
     if (!pet) return;
@@ -688,6 +699,23 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
                 >
                   Share on Facebook
                 </a>
+
+                <button
+                  type="button"
+                  data-testid="show-qr"
+                  onClick={toggleQr}
+                  className="mt-2 w-full bg-[#FAF6F4] hover:bg-[#F0E6DD] border border-[#E8DDD4] text-[#8B5E3C] font-bold py-3 px-4 rounded-xl transition-all text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <QrCode className="w-4 h-4" /> {qrUrl ? 'Hide QR code' : 'Show QR code'}
+                </button>
+                {qrUrl && (
+                  <div className="mt-3 text-center bg-white border border-[#E8DDD4] rounded-xl p-4">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img data-testid="qr-image" src={qrUrl} alt="QR code for this post" className="mx-auto w-48 h-48" />
+                    <p className="text-xs text-gray-500 mt-2">Scan to open this post. Print it or save it to add to a flyer.</p>
+                    <a href={qrUrl} download={`lumo-bites-${id}-qr.png`} className="inline-block mt-2 text-sm font-bold text-[#8B5E3C] underline">Save QR image</a>
+                  </div>
+                )}
 
                 {pet.is_own_post || (userEmail && pet.contact_email && pet.contact_email.toLowerCase().trim() === userEmail.toLowerCase().trim()) ? (
                   <div className="mt-4 border-t border-[#E8DDD4] pt-4">
