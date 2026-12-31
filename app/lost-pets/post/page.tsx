@@ -50,6 +50,40 @@ export default function PostLostPet() {
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [notifyMatches, setNotifyMatches] = useState(true);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [pasteBusy, setPasteBusy] = useState(false);
+  const [pasteMsg, setPasteMsg] = useState('');
+
+  const importFromPaste = async () => {
+    setPasteMsg('');
+    setPasteBusy(true);
+    try {
+      const res = await fetch('/api/lost-pets/parse-post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: pasteText }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPasteMsg(data?.error || 'Could not read that post. Please fill the form by hand.');
+        return;
+      }
+      if (data.type) setType(data.type);
+      if (data.species) setSpecies(data.species);
+      if (data.pet_name) setPetName(data.pet_name);
+      if (data.description) setDescription(data.description);
+      if (data.date) setDateLostFound(data.date);
+      if (data.phone) setContactPhone(data.phone);
+      if (data.place) setLocationInput(data.place);
+      setPasteMsg('Filled in below. Please check everything, confirm the last seen location, and add your photos.');
+      setPasteOpen(false);
+    } catch {
+      setPasteMsg('Could not read that post. Please fill the form by hand.');
+    } finally {
+      setPasteBusy(false);
+    }
+  };
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -316,6 +350,40 @@ export default function PostLostPet() {
         </div>
 
         {error && <div className="bg-red-50 text-red-600 p-4 rounded-2xl mb-6 font-bold text-center border border-red-200">{error}</div>}
+
+        <div className="mb-6 bg-white border border-[#DFD3C7] rounded-2xl p-4">
+          <button
+            type="button"
+            data-testid="paste-post-toggle"
+            onClick={() => setPasteOpen(o => !o)}
+            className="w-full text-left font-extrabold text-sm text-[#8B5E3C] cursor-pointer"
+          >
+            Already posted this on Facebook? Paste it here to fill the form {pasteOpen ? '▲' : '▼'}
+          </button>
+          {pasteOpen && (
+            <div className="mt-3 space-y-2">
+              <p className="text-xs text-gray-500">Paste the text of <strong>your own</strong> post. We only read what you paste. Photos are not copied, so add them below.</p>
+              <textarea
+                data-testid="paste-post-text"
+                rows={5}
+                value={pasteText}
+                onChange={e => setPasteText(e.target.value)}
+                className="w-full bg-[#FAF6F2] border border-[#E2D5C8] rounded-xl px-3.5 py-2.5 text-[#2E2419] text-sm focus:outline-none focus:border-[#8B5E3C]"
+                placeholder="Paste your post text here..."
+              />
+              <button
+                type="button"
+                data-testid="paste-post-submit"
+                disabled={pasteBusy || pasteText.trim().length < 10}
+                onClick={importFromPaste}
+                className="bg-[#8B5E3C] text-white font-bold text-sm px-4 py-2 rounded-xl disabled:opacity-50 cursor-pointer"
+              >
+                {pasteBusy ? 'Reading...' : 'Fill the form for me'}
+              </button>
+            </div>
+          )}
+          {pasteMsg && <p data-testid="paste-post-msg" className="mt-2 text-xs font-bold text-[#4A3E3D]">{pasteMsg}</p>}
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Section 1: Pet Identity & Basic Info */}

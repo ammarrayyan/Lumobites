@@ -12,7 +12,8 @@ export type AiFeatureKey =
   | 'pet_search'
   | 'sitter_search'
   | 'adoption_matcher'
-  | 'map_ai_search';
+  | 'map_ai_search'
+  | 'post_import';
 
 export const SHARED_MONTHLY_GLOBAL_CAP = 100; // USD total per month across all features combined
 export const MAP_AI_SEARCH_FREE_DAILY_LIMIT = 5;
@@ -31,6 +32,7 @@ export const AI_LIMIT_CONFIG: Record<AiFeatureKey, {
   sitter_search:      { estimatedCostPerCall: 0.002 },
   adoption_matcher:   { estimatedCostPerCall: 0.002 },
   map_ai_search:      { estimatedCostPerCall: 0.005 },
+  post_import:        { estimatedCostPerCall: 0.003 },
 };
 
 const UNLIMITED_EMAILS = [
