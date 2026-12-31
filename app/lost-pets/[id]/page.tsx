@@ -679,6 +679,16 @@ export default function LostPetDetail({ params }: { params: Promise<{ id: string
                   <Share2 className="w-4 h-4 text-[#8B5E3C]" /> {copied ? 'Link Copied!' : 'Share this post'}
                 </button>
 
+                <a
+                  data-testid="share-facebook"
+                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`https://lumobites.net/lost-pets/${pet.id}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 w-full bg-[#1877F2] hover:bg-[#166FE5] text-white font-bold py-3 px-4 rounded-xl transition-all text-sm sm:text-base flex items-center justify-center gap-2"
+                >
+                  Share on Facebook
+                </a>
+
                 {pet.is_own_post || (userEmail && pet.contact_email && pet.contact_email.toLowerCase().trim() === userEmail.toLowerCase().trim()) ? (
                   <div className="mt-4 border-t border-[#E8DDD4] pt-4">
                     <h4 className="font-bold text-xs uppercase tracking-wider text-[#4A3E3D] mb-2.5 flex items-center gap-1.5">
