@@ -239,9 +239,8 @@ async function queryRescueGroupsSpeciesBatch(args: {
   ];
   const filterProcessing = allFilters.map((_, idx) => String(idx + 1)).join(' AND ');
 
-  const res = await fetch(
-    `https://api.rescuegroups.org/v5/public/animals/search?limit=${limit}&sort=animals.distance`,
-    {
+  const rgUrl = `https://api.rescuegroups.org/v5/public/animals/search?limit=${limit}&sort=animals.distance`;
+  const rgInit: RequestInit = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/vnd.api+json',
@@ -254,10 +253,20 @@ async function queryRescueGroupsSpeciesBatch(args: {
           filterRadius,
         },
       }),
-    }
-  );
+  };
 
-  if (!res.ok) return [];
+  // Try twice. A failed call must NOT look like "0 pets", so throw instead of returning [].
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      res = await fetch(rgUrl, rgInit);
+      if (res.ok) break;
+    } catch {
+      res = null;
+    }
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 400));
+  }
+  if (!res || !res.ok) throw new Error(`RescueGroups batch failed (${res ? res.status : 'network'})`);
   const json = await res.json();
   const animals = json.data || [];
   const included = (json.included || []) as Array<{
@@ -470,7 +479,7 @@ async function fetchRescueGroupsWithinRadius(
       );
     }
 
-    const batchResults = await Promise.all(
+    const settled = await Promise.allSettled(
       batches.map((b) =>
         queryRescueGroupsSpeciesBatch({
           apiKey,
@@ -484,10 +493,15 @@ async function fetchRescueGroupsWithinRadius(
         })
       )
     );
+    const batchResults = settled.map((r) => (r.status === 'fulfilled' ? r.value : []));
+    const allBatchesOk = settled.every((r) => r.status === 'fulfilled');
 
     const results = dedupeUnifiedListings(batchResults.flat()).sort(
       (a, b) => (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY)
     );
+
+    // Never remember a partial or failed answer, so a hiccup can't stick for 5 minutes.
+    if (!allBatchesOk) return results;
 
     if (rescueGroupsCache.size >= 100) {
       const oldestKey = rescueGroupsCache.keys().next().value;
