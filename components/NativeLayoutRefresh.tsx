@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 export default function NativeLayoutRefresh() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const isNative = (window as any).Capacitor?.isNativePlatform?.() === true;
     if (!isNative) return;
 
