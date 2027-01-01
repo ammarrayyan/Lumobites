@@ -1,0 +1,155 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { CalendarDays, ExternalLink, Loader2 } from 'lucide-react';
+import { getSessionAuthHeaders } from '@/lib/authHelper';
+
+type FoundEvent = { title: string; startsAt: string; location: string; url: string; summary: string };
+
+type CityData = {
+  events: FoundEvent[];
+  refreshedAt: string | null;
+  fresh: boolean;
+  canSearch: boolean;
+};
+
+/** "Sat, Jan 10 · 11:00 AM" — date-only values show just the day (no time-zone shift). */
+function formatFoundWhen(startsAt: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(startsAt.trim());
+  if (!m) return '';
+  const hasTime = m[4] !== undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hasTime ? Number(m[4]) : 12, hasTime ? Number(m[5]) : 0);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  if (!hasTime) return day;
+  return `${day} · ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return 'source';
+  }
+}
+
+/** Pet events for one city, found online by AI and saved so everyone in that city shares one list. */
+export default function CityEventsPanel({ locationLabel }: { locationLabel: string }) {
+  const [city, state] = locationLabel.split(',').map((p) => p.trim());
+  const [data, setData] = useState<CityData | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!city) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const qs = new URLSearchParams({ city, state: state || '' });
+        const res = await fetch(`/api/events/city?${qs.toString()}`);
+        if (res.ok && !cancelled) setData(await res.json());
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [city, state]);
+
+  const search = useCallback(async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch('/api/events/city', {
+        method: 'POST',
+        headers: await getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ city, state: state || '' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setMsg('Sign in to search for events.');
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('lumo-open-signin'));
+      } else if (!res.ok) {
+        setMsg(json.error || 'Event search is unavailable right now. Try again soon.');
+      } else {
+        setData(json);
+      }
+    } catch {
+      setMsg('Event search is unavailable right now. Try again soon.');
+    } finally {
+      setBusy(false);
+    }
+  }, [city, state]);
+
+  if (!city) {
+    return (
+      <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-4 text-xs text-[#6B5646]" data-testid="city-events-panel">
+        Enter a city above to see pet events nearby.
+      </div>
+    );
+  }
+
+  const events = data?.events ?? [];
+  const canSearch = !!data?.canSearch;
+  const updated = data?.refreshedAt
+    ? new Date(data.refreshedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    : null;
+
+  return (
+    <div className="bg-white border border-[#E8DDD4] rounded-[20px] p-4 space-y-3" data-testid="city-events-panel">
+      <div className="flex items-start gap-2">
+        <CalendarDays className="w-4 h-4 text-orange-700 mt-0.5 shrink-0" />
+        <div className="min-w-0">
+          <h3 className="text-sm font-extrabold text-brand-espresso">Pet events near {city}</h3>
+          <p className="text-[11px] text-[#6B5646] leading-snug">
+            Found online{updated ? ` · updated ${updated}` : ''}. Dates can change, so check the link before you go.
+          </p>
+        </div>
+      </div>
+
+      {events.length > 0 && (
+        <ul className="space-y-2" data-testid="city-events-list">
+          {events.map((e) => (
+            <li key={`${e.url}|${e.startsAt}|${e.title}`} className="border border-[#EFE4D9] rounded-2xl p-3 space-y-1">
+              <p className="text-[11px] font-extrabold text-orange-800">{formatFoundWhen(e.startsAt)}</p>
+              <p className="text-sm font-bold text-brand-espresso leading-snug">{e.title}</p>
+              {e.location && <p className="text-[11px] text-[#5E4B3C]">{e.location}</p>}
+              {e.summary && <p className="text-xs text-[#6B5646] leading-snug">{e.summary}</p>}
+              <a
+                href={e.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8B5E3C] hover:underline"
+              >
+                View on {hostOf(e.url)} <ExternalLink className="w-3 h-3" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {data && events.length === 0 && (
+        <p className="text-xs text-[#6B5646]" data-testid="city-events-empty">
+          {canSearch
+            ? 'No events saved for this city yet.'
+            : 'Event search is only open in Louisville, KY for now. More cities soon.'}
+        </p>
+      )}
+
+      {canSearch && (!data?.fresh || events.length === 0) && (
+        <button
+          type="button"
+          data-testid="city-events-search"
+          onClick={search}
+          disabled={busy}
+          className="bg-[#C4622A] hover:bg-[#A85020] text-white font-bold text-xs px-4 py-2 rounded-full cursor-pointer border-none disabled:opacity-60 inline-flex items-center gap-1.5"
+        >
+          {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {busy ? 'Searching the web… about 30 seconds' : events.length > 0 ? 'Update this list' : `Find events in ${city}`}
+        </button>
+      )}
+      {msg && <p className="text-xs font-semibold text-red-700">{msg}</p>}
+    </div>
+  );
+}

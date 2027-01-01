@@ -12,7 +12,8 @@ export type AiFeatureKey =
   | 'pet_search'
   | 'sitter_search'
   | 'adoption_matcher'
-  | 'map_ai_search';
+  | 'map_ai_search'
+  | 'event_search';
 
 export const SHARED_MONTHLY_GLOBAL_CAP = 100; // USD total per month across all features combined
 export const MAP_AI_SEARCH_FREE_DAILY_LIMIT = 5;
@@ -31,7 +32,12 @@ export const AI_LIMIT_CONFIG: Record<AiFeatureKey, {
   sitter_search:      { estimatedCostPerCall: 0.002 },
   adoption_matcher:   { estimatedCostPerCall: 0.002 },
   map_ai_search:      { estimatedCostPerCall: 0.005 },
+  // Web search + reading results; about 10 cents per city refresh (estimate, measure after the Louisville test).
+  event_search:       { estimatedCostPerCall: 0.1 },
 };
+
+export const EVENT_SEARCH_FREE_DAILY_LIMIT = 5;
+export const EVENT_SEARCH_PRO_DAILY_LIMIT = 15;
 
 const UNLIMITED_EMAILS = [
   'ammar-rayyan@hotmail.com',
@@ -317,6 +323,7 @@ export async function checkAndTrackAiUsage({
 
   const userIdentifier = normalizedVerifiedEmail;
   const isMapAiSearch = feature === 'map_ai_search';
+  const isEventSearch = feature === 'event_search';
 
   const now = new Date();
   const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
@@ -326,7 +333,24 @@ export async function checkAndTrackAiUsage({
   let recordedIpForMap = false;
 
   try {
-    if (isMapAiSearch) {
+    if (isEventSearch) {
+      const { count: eventCount, error: eventErr } = await db
+        .from('ai_usage_logs')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_identifier', userIdentifier)
+        .eq('feature', 'event_search')
+        .gte('created_at', twentyFourHoursAgo);
+      const eventLimit = proDetails.isPro ? EVENT_SEARCH_PRO_DAILY_LIMIT : EVENT_SEARCH_FREE_DAILY_LIMIT;
+      if (!eventErr && eventCount !== null && eventCount >= eventLimit) {
+        return {
+          allowed: false,
+          reason: `You've used your ${eventLimit} event searches for today. Try again tomorrow!`,
+          isPro: proDetails.isPro,
+          used: eventCount,
+          limit: eventLimit,
+        };
+      }
+    } else if (isMapAiSearch) {
       if (proDetails.isPro) {
         const { count: proMapCount, error: proMapErr } = await db
           .from('ai_usage_logs')
@@ -367,7 +391,7 @@ export async function checkAndTrackAiUsage({
         .from('ai_usage_logs')
         .select('*', { count: 'exact', head: true })
         .eq('user_identifier', userIdentifier)
-        .neq('feature', 'map_ai_search')
+        .not('feature', 'in', '(map_ai_search,event_search)')
         .gte('created_at', twentyFourHoursAgo);
 
       if (!userErr && userDailyCount !== null && userDailyCount >= 5) {
@@ -384,7 +408,7 @@ export async function checkAndTrackAiUsage({
         .from('ai_usage_logs')
         .select('*', { count: 'exact', head: true })
         .eq('user_identifier', userIdentifier)
-        .neq('feature', 'map_ai_search');
+        .not('feature', 'in', '(map_ai_search,event_search)');
 
       if (!lifeErr && lifetimeCount !== null && lifetimeCount >= 2) {
         return {

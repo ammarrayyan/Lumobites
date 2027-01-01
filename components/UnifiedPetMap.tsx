@@ -1,6 +1,7 @@
 'use client';
 
 import { formatEventWhen } from '@/lib/eventFormat';
+import CityEventsPanel from '@/components/CityEventsPanel';
 import HappyEndingsStrip from '@/components/HappyEndingsStrip';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -1426,7 +1427,7 @@ export default function UnifiedPetMap({
           { key: 'adopt', label: 'Adopt', dot: 'bg-green-600', count: counts.adopt },
           { key: 'sitter', label: 'Sitters', dot: 'bg-blue-600', count: counts.sitter },
           // Events only appear once a Partner Shelter has shared some, so nobody sees an empty tab.
-          ...(counts.event > 0 || activeLayer === 'event'
+          ...(counts.event > 0 || activeLayer === 'event' || /louisville/i.test(activeLocationLabel)
             ? ([{ key: 'event', label: 'Events', dot: 'bg-orange-600', count: counts.event }] as const)
             : []),
         ] as const
@@ -1793,7 +1794,7 @@ export default function UnifiedPetMap({
         </div>
       )}
 
-      {hasSearched && !isLoading && !isLoadingRg && visibleItems.length === 0 && (
+      {hasSearched && !isLoading && !isLoadingRg && visibleItems.length === 0 && activeLayer !== 'event' && (
         <div
           className="absolute inset-0 bg-white/75 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 z-20"
           data-testid="unified-map-empty-state"
@@ -1803,7 +1804,7 @@ export default function UnifiedPetMap({
             <h3 className="text-base font-extrabold text-brand-espresso">
               {aiSearchActive && aiRequestedLabel
                 ? `No ${aiRequestedLabel} found${activeLocationLabel && activeLocationLabel !== 'Not set' ? ` near ${activeLocationLabel}` : ` within ${appliedRadius} miles`}`
-                : `No ${activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : activeLayer === 'event' ? 'events' : 'sitters'} found within ${appliedRadius} miles`}
+                : `No ${activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : 'sitters'} found within ${appliedRadius} miles`}
             </h3>
             <p className="text-xs text-[#6B5646] leading-relaxed">
               {appliedRadius < 100
@@ -1882,7 +1883,7 @@ export default function UnifiedPetMap({
     setSelectedItem(null);
   }, [appliedRadius]);
 
-  const resultsListJsx = renderResultsList ? (
+  const resultsListInnerJsx = renderResultsList ? (
     renderResultsList({
       visibleItems,
       isLoading,
@@ -2097,6 +2098,18 @@ export default function UnifiedPetMap({
       })}
     </div>
   );
+
+  // On the Events tab, the AI-found city list shows above any shelter events.
+  const resultsListJsx =
+    activeLayer === 'event' ? (
+      <div className="space-y-4">
+        <CityEventsPanel locationLabel={activeLocationLabel} />
+        {resultsListInnerJsx}
+      </div>
+    ) : (
+      resultsListInnerJsx
+    );
+
 
   return (
     <div ref={containerRef} className={isMobileLayout ? 'w-full h-full' : 'w-full space-y-6'} data-testid="unified-pet-map-root">
