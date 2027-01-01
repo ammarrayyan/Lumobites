@@ -16,8 +16,19 @@ export default function NativeLayoutRefresh() {
     if (!isNative) return;
 
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const resetZoom = () => {
+      // If the phone left the page slightly zoomed in, rewrite the viewport tag to snap it back to 100%.
+      const scale = window.visualViewport?.scale ?? 1;
+      if (Math.abs(scale - 1) < 0.01) return;
+      const meta = document.querySelector('meta[name="viewport"]');
+      if (!meta) return;
+      const original = meta.getAttribute('content') || '';
+      meta.setAttribute('content', 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+      timers.push(setTimeout(() => meta.setAttribute('content', original), 150));
+    };
     const remeasure = () => {
       try {
+        resetZoom();
         window.dispatchEvent(new Event('resize'));
         window.scrollTo(0, 0);
         void document.body.offsetHeight;
