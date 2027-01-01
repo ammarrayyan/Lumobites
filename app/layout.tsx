@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { verifyAccountSessionToken } from "@/lib/accountAuth";
 import Navbar from "@/components/Navbar";
 import PwaRegister from "@/components/PwaRegister";
+import NativeLayoutRefresh from "@/components/NativeLayoutRefresh";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
 import PwaSplashScreen from "@/components/PwaSplashScreen";
 import ScrollLockWhenModalOpen from "@/components/ScrollLockWhenModalOpen";
@@ -146,6 +147,7 @@ export default async function RootLayout({
         <MobileLongPressProtection />
         <TermsModal />
         <PwaRegister />
+        <NativeLayoutRefresh />
         <PushManager />
         <PwaSplashScreen />
         <ScrollLockWhenModalOpen />
