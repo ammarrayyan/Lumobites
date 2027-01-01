@@ -33,6 +33,7 @@
     "firebase-admin": "^13.10.0",
     "html2canvas": "^1.4.1",
     "html5-qrcode": "^2.3.8",
+    "ical.js": "^2.2.1",
     "leaflet": "^1.9.4",
     "lottie-react": "^2.4.1",
     "lucide-react": "^1.17.0",

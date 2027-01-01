@@ -11,7 +11,7 @@ import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 
 export const dynamic = 'force-dynamic';
 
-export type MapLayerType = 'lost' | 'adopt' | 'sitter';
+export type MapLayerType = 'lost' | 'adopt' | 'sitter' | 'event';
 
 export interface UnifiedMapListing {
   id: string;
@@ -52,6 +52,9 @@ export interface UnifiedMapListing {
   rateOvernight?: number | null;
   rateBoarding?: number | null;
   rateDaycare?: number | null;
+  eventStartsAt?: string;
+  eventEndsAt?: string | null;
+  eventLocation?: string;
   avgRating?: number | null;
   reviewCount?: number;
   serviceTypes?: string[];
@@ -705,6 +708,64 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // 2b. Partner events (from shelters' own calendars). Quietly skipped if the events table isn't set up yet.
+    try {
+      const { data: evRows, error: evErr } = await supabaseAdmin
+        .from('partner_events')
+        .select('id, shelter_id, title, description, location_text, url, starts_at, ends_at')
+        .gte('starts_at', new Date(now.getTime() - 3 * 3600000).toISOString())
+        .order('starts_at', { ascending: true })
+        .limit(300);
+      if (!evErr && evRows && evRows.length > 0 && !noLocationYet) {
+        const shelterIds = Array.from(new Set(evRows.map((e) => e.shelter_id)));
+        const { data: evShelters } = await supabaseAdmin
+          .from('shelters')
+          .select('id, org_name, org_photo_url, city, state, lat, lng, is_paused, subscription_status, trial_end')
+          .in('id', shelterIds);
+        const shelterById = new Map((evShelters || []).map((sh) => [sh.id, sh]));
+        for (const e of evRows) {
+          const sh = shelterById.get(e.shelter_id);
+          if (!sh || sh.is_paused === true || sh.subscription_status === 'canceled') continue;
+          if (sh.subscription_status !== 'active' && sh.trial_end && new Date(sh.trial_end) < now) continue;
+          const eLat = sh.lat ? Number(sh.lat) : null;
+          const eLng = sh.lng ? Number(sh.lng) : null;
+          const rawDist =
+            lat !== null && lng !== null && eLat !== null && eLng !== null
+              ? haversineMiles(lat, lng, eLat, eLng)
+              : null;
+          const evCity = [sh.city, sh.state].filter(Boolean).join(', ');
+          if (lat === null && !matchesText(evCity)) continue;
+          const link = typeof e.url === 'string' && /^https?:\/\//i.test(e.url) ? e.url : '';
+          allCandidates.push({
+            id: `event-${e.id}`,
+            layer: 'event',
+            title: e.title,
+            subtitle: `Hosted by ${sh.org_name || 'a Partner Shelter'}`,
+            status: 'upcoming',
+            city: evCity || 'Nearby Area',
+            lat: eLat,
+            lng: eLng,
+            distance: rawDist !== null ? Math.round(rawDist * 10) / 10 : null,
+            _rawDist: rawDist,
+            photo: sh.org_photo_url || '',
+            href: link || '/adoption',
+            externalHref: Boolean(link),
+            actionLabel: link ? 'Event details' : 'See Partner Shelter',
+            updatedAt: e.starts_at,
+            isApproximateLocation: false,
+            shelterName: sh.org_name || undefined,
+            shelterId: sh.id,
+            eventStartsAt: e.starts_at,
+            eventEndsAt: e.ends_at,
+            eventLocation: e.location_text || '',
+            descriptionSummary: e.description || undefined,
+          });
+        }
+      }
+    } catch {
+      // events are optional
+    }
+
     // 3. Pet Sitters (coarsened ~0.5 mile zone, honest "ID-checked" wording, zero PII)
     if (!noLocationYet) {
       for (const sitter of sitterRes.data || []) {
@@ -857,6 +918,7 @@ export async function GET(request: NextRequest) {
       lost: filteredItems.filter((i) => i.layer === 'lost').length,
       adopt: filteredItems.filter((i) => i.layer === 'adopt').length,
       sitter: filteredItems.filter((i) => i.layer === 'sitter').length,
+      event: filteredItems.filter((i) => i.layer === 'event').length,
       total: filteredItems.length,
     };
 

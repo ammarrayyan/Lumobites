@@ -19,6 +19,7 @@ import {
 } from '@/lib/mapUtils';
 import type { UnifiedMapListing } from '@/app/api/map/listings/route';
 import { UNIFIED_MAP_COLORS, type MapLegendItem } from '@/lib/unifiedMapStyle';
+import { formatEventWhen } from '@/lib/eventFormat';
 import UnifiedMapLegendChips from '@/components/UnifiedMapLegendChips';
 import AdoptionApplyForm from '@/components/AdoptionApplyForm';
 import { getSignedInUserEmail } from '@/lib/authHelper';
@@ -61,6 +62,7 @@ function getPinColor(
       ? UNIFIED_MAP_COLORS.adoptRescueGroups
       : UNIFIED_MAP_COLORS.adoptLocal;
   }
+  if (layer === 'event') return UNIFIED_MAP_COLORS.event;
   return UNIFIED_MAP_COLORS.sitter;
 }
 
@@ -311,6 +313,7 @@ function getPopupBadgeInfo(item: UnifiedMapListing): { label: string; className:
       className: item.source === 'rescuegroups' ? 'bg-[#0D9488]' : 'bg-[#7C3AED]',
     };
   }
+  if (item.layer === 'event') return { label: 'EVENT', className: 'bg-[#EA580C]' };
   return { label: 'SITTER', className: 'bg-[#2563EB]' };
 }
 
@@ -325,6 +328,9 @@ function getPopupShortLine(item: UnifiedMapListing): string {
     const species = item.species ? item.species.charAt(0).toUpperCase() + item.species.slice(1).toLowerCase() : 'Pet';
     const parts = [species, item.age, item.shelterName || cityPart].filter(Boolean);
     return parts.join(' · ');
+  }
+  if (item.layer === 'event') {
+    return [formatEventWhen(item.eventStartsAt, item.eventEndsAt), item.shelterName || cityPart].filter(Boolean).join(' · ');
   }
   const parts = [item.isIdChecked ? 'ID-checked sitter' : 'Pet sitter', cityPart].filter(Boolean);
   return parts.join(' · ');

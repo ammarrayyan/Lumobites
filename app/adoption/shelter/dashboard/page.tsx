@@ -10,6 +10,7 @@ import CityAutocompleteInput from '@/components/CityAutocompleteInput';
 import ChatModal from '@/components/ChatModal';
 import PartnerBillingBanner from '@/components/PartnerBillingBanner';
 import PartnerHoursEditor from '@/components/PartnerHoursEditor';
+import ShelterEventsCard from '@/components/ShelterEventsCard';
 import { extractPartnerMeta, formatPartnerHoursSummary } from '@/lib/partnerProfileHelper';
 import { extractAdoptionMeta } from '@/lib/adoptionMetaHelper';
 import { formatFullAddress } from '@/lib/formatCity';
@@ -1217,6 +1218,7 @@ function ShelterDashboardContent() {
                 </Link>
               </div>
             </div>
+            <ShelterEventsCard />
           </div>
         ) : activeTab === 'inquiries' ? (
           <div className="bg-white p-6 rounded-3xl border border-[#E8DDD4] space-y-4">

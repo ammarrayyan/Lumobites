@@ -1,5 +1,6 @@
 'use client';
 
+import { formatEventWhen } from '@/lib/eventFormat';
 import HappyEndingsStrip from '@/components/HappyEndingsStrip';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -1093,10 +1094,11 @@ export default function UnifiedPetMap({
   const counts = useMemo(() => {
     return {
       // "All" counts only Lost + Sitters + local shelter pets (never RescueGroups)
-      all: aiScopedItems.filter((i) => i.source !== 'rescuegroups').length,
+      all: aiScopedItems.filter((i) => i.source !== 'rescuegroups' && i.layer !== 'event').length,
       lost: aiScopedItems.filter((i) => i.layer === 'lost').length,
       adopt: aiScopedItems.filter((i) => i.layer === 'adopt').length,
       sitter: aiScopedItems.filter((i) => i.layer === 'sitter').length,
+      event: aiScopedItems.filter((i) => i.layer === 'event').length,
     };
   }, [aiScopedItems]);
 
@@ -1149,7 +1151,7 @@ export default function UnifiedPetMap({
   const visibleItems = useMemo(() => {
     const base =
       activeLayer === 'all'
-        ? aiScopedItems
+        ? aiScopedItems.filter((i) => i.layer !== 'event')
         : aiScopedItems.filter((i) => i.layer === activeLayer);
     if (aiMatchedIds.length === 0) return base;
     const rankMap = new Map(aiMatchedIds.map((id, idx) => [id, idx]));
@@ -1423,6 +1425,10 @@ export default function UnifiedPetMap({
           { key: 'lost', label: 'Lost', dot: 'bg-red-600', count: counts.lost },
           { key: 'adopt', label: 'Adopt', dot: 'bg-green-600', count: counts.adopt },
           { key: 'sitter', label: 'Sitters', dot: 'bg-blue-600', count: counts.sitter },
+          // Events only appear once a Partner Shelter has shared some, so nobody sees an empty tab.
+          ...(counts.event > 0 || activeLayer === 'event'
+            ? ([{ key: 'event', label: 'Events', dot: 'bg-orange-600', count: counts.event }] as const)
+            : []),
         ] as const
       ).map((tab) => {
         const isSelected = activeLayer === tab.key;
@@ -1797,7 +1803,7 @@ export default function UnifiedPetMap({
             <h3 className="text-base font-extrabold text-brand-espresso">
               {aiSearchActive && aiRequestedLabel
                 ? `No ${aiRequestedLabel} found${activeLocationLabel && activeLocationLabel !== 'Not set' ? ` near ${activeLocationLabel}` : ` within ${appliedRadius} miles`}`
-                : `No ${activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : 'sitters'} found within ${appliedRadius} miles`}
+                : `No ${activeLayer === 'all' ? 'listings' : activeLayer === 'lost' ? 'lost or found pets' : activeLayer === 'adopt' ? 'adoptable pets' : activeLayer === 'event' ? 'events' : 'sitters'} found within ${appliedRadius} miles`}
             </h3>
             <p className="text-xs text-[#6B5646] leading-relaxed">
               {appliedRadius < 100
@@ -1928,6 +1934,8 @@ export default function UnifiedPetMap({
                         ? 'bg-red-700'
                         : item.layer === 'adopt'
                         ? 'bg-emerald-700'
+                        : item.layer === 'event'
+                        ? 'bg-orange-700'
                         : 'bg-blue-700'
                     }`}
                   >
@@ -1937,6 +1945,8 @@ export default function UnifiedPetMap({
                         : 'Lost'
                       : item.layer === 'adopt'
                       ? 'Adopt'
+                      : item.layer === 'event'
+                      ? 'Event'
                       : 'Sitter'}
                   </span>
                   {item.layer === 'sitter' && item.isIdChecked && (
@@ -1959,7 +1969,15 @@ export default function UnifiedPetMap({
                   )}
                 </div>
                 <h4 className="font-extrabold text-sm text-brand-espresso truncate">{item.title}</h4>
+                {item.layer === 'event' && (
+                  <p data-testid="event-when" className="text-xs font-extrabold text-orange-800 truncate">
+                    {formatEventWhen(item.eventStartsAt, item.eventEndsAt)}
+                  </p>
+                )}
                 <p className="text-xs text-[#6B5646] truncate">{item.subtitle}</p>
+                {item.layer === 'event' && item.eventLocation && (
+                  <p className="text-[11px] text-[#5E4B3C] truncate">{item.eventLocation}</p>
+                )}
                 <p className="text-[11px] text-[#5E4B3C] flex items-center gap-1 mt-1 truncate">
                   <MapPin className="w-3 h-3 text-[#C4622A] shrink-0" />
                   <span>{item.city}</span>

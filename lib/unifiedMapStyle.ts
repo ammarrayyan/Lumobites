@@ -9,6 +9,7 @@ export const UNIFIED_MAP_COLORS = {
   adoptLocal: '#7C3AED', // Partner Shelter (Lumo Bites) — purple so it stands apart from RescueGroups teal
   adoptRescueGroups: '#0D9488',
   sitter: '#2563EB',
+  event: '#EA580C', // Partner events — orange
 } as const;
 
 export interface MapLegendItem {

@@ -28,7 +28,7 @@ function MobileHomeLayerSync({
 
   useEffect(() => {
     const resolved: ActiveLayerFilter =
-      rawLayer === 'lost' || rawLayer === 'adopt' || rawLayer === 'sitter' ? rawLayer : 'all';
+      rawLayer === 'lost' || rawLayer === 'adopt' || rawLayer === 'sitter' || rawLayer === 'event' ? rawLayer : 'all';
     onLayerChange(resolved);
   }, [rawLayer, onLayerChange]);
 
