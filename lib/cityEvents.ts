@@ -63,7 +63,7 @@ function cleanText(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
-export type CitySearchStats = { sources: number; found: number; kept: number; withPhotos?: number };
+export type CitySearchStats = { sources: number; found: number; kept: number };
 
 export type CitySearchResult =
   | { ok: true; events: FoundEvent[]; stats: CitySearchStats }
@@ -219,11 +219,6 @@ Only include an event if a web page you found states its date. Never guess a dat
   return {
     ok: true,
     events: withImages,
-    stats: {
-      sources: sourceCount,
-      found: (raw as unknown[]).length,
-      kept: Math.min(upcoming.length, 25),
-      withPhotos: withImages.filter((e) => !!e.image).length,
-    },
+    stats: { sources: sourceCount, found: (raw as unknown[]).length, kept: Math.min(upcoming.length, 25) },
   };
 }

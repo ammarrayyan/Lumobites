@@ -11,7 +11,7 @@ type CityData = {
   refreshedAt: string | null;
   fresh: boolean;
   canSearch: boolean;
-  stats?: { sources: number; found: number; kept: number; withPhotos?: number };
+  stats?: { sources: number; found: number; kept: number };
 };
 
 /** "Sat, Jan 10 · 11:00 AM" — date-only values show just the day (no time-zone shift). */
@@ -194,11 +194,6 @@ export default function CityEventsPanel({
           {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {busy ? 'Searching the web… about 30 seconds' : events.length > 0 ? 'Update this list' : `Find events in ${city}`}
         </button>
-      )}
-      {data?.stats && typeof data.stats.withPhotos === 'number' && events.length > 0 && (
-        <p className="text-[11px] text-[#6B5646] leading-snug" data-testid="city-events-photo-note">
-          Photos found for {data.stats.withPhotos} of {events.length} events.
-        </p>
       )}
       {canSearch && events.length > 0 && (
         <p className="text-[11px] text-[#6B5646] leading-snug">

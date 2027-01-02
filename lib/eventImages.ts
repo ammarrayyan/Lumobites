@@ -1,8 +1,8 @@
 import { assertPublicHost } from '@/lib/partnerEvents';
 
-const MAX_HTML_BYTES = 600_000;
-const PER_PAGE_TIMEOUT_MS = 6000;
-const OVERALL_BUDGET_MS = 9000;
+const MAX_HTML_BYTES = 300_000;
+const PER_PAGE_TIMEOUT_MS = 4000;
+const OVERALL_BUDGET_MS = 7000;
 
 export function metaContent(html: string, names: string[]): string | null {
   for (const name of names) {
@@ -32,12 +32,7 @@ export async function fetchPreviewImage(pageUrl: string): Promise<string | null>
       const res = await fetch(url, {
         redirect: 'manual',
         signal: AbortSignal.timeout(PER_PAGE_TIMEOUT_MS),
-        headers: {
-          Accept: 'text/html,application/xhtml+xml',
-          'Accept-Language': 'en-US,en;q=0.9',
-          // Link-preview style identity: many sites refuse requests that look like scripts.
-          'User-Agent': 'Mozilla/5.0 (compatible; LumoBitesLinkPreview/1.0; +https://lumobites.net)',
-        },
+        headers: { Accept: 'text/html', 'User-Agent': 'LumoBitesLinkPreview/1.0' },
       });
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location');
