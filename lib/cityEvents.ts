@@ -10,8 +10,8 @@ import { AI_MODELS } from '@/lib/aiModels';
 export const EVENT_TEST_CITY_KEYS = ['louisville-ky'];
 
 export const EVENT_LIST_FRESH_DAYS = 7;
-/** An empty list may be retried sooner so people are not stuck with a blank page. */
-export const EVENT_EMPTY_RETRY_HOURS = 24;
+/** An empty list may be retried soon so people are not stuck with a blank page (the daily limit still applies). */
+export const EVENT_EMPTY_RETRY_MINUTES = 15;
 
 export type FoundEvent = {
   title: string;
@@ -40,7 +40,7 @@ export function isCityFresh(row: { refreshed_at: string; last_attempt_at?: strin
   const ageMs = Date.now() - refreshed;
   if (events.length === 0) {
     const attempted = new Date(row.last_attempt_at || row.refreshed_at).getTime();
-    return Date.now() - attempted < EVENT_EMPTY_RETRY_HOURS * 3600 * 1000;
+    return Date.now() - attempted < EVENT_EMPTY_RETRY_MINUTES * 60 * 1000;
   }
   return ageMs < EVENT_LIST_FRESH_DAYS * 24 * 3600 * 1000;
 }
@@ -60,19 +60,29 @@ function cleanText(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
-function normalizeUrl(u: string): string {
+export type CitySearchStats = { sources: number; found: number; kept: number };
+
+export type CitySearchResult =
+  | { ok: true; events: FoundEvent[]; stats: CitySearchStats }
+  | { ok: false; error: string };
+
+/** Compares links loosely: ignores http/https, www, query, hash and a trailing slash. */
+function looseKey(u: string): string {
   try {
     const x = new URL(u);
-    x.hash = '';
-    return x.toString().replace(/\/$/, '');
+    return `${x.hostname.replace(/^www\./, '')}${x.pathname}`.replace(/\/$/, '').toLowerCase();
   } catch {
     return '';
   }
 }
 
-export type CitySearchResult =
-  | { ok: true; events: FoundEvent[] }
-  | { ok: false; error: string };
+function hostKey(u: string): string {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    return '';
+  }
+}
 
 export async function searchCityEvents(city: string, state: string): Promise<CitySearchResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -90,7 +100,7 @@ Search the web, then reply with ONLY a JSON array (no other text). Each item:
 Only include an event if a web page you found states its date. Never guess a date. If you find nothing reliable, reply with [].`;
 
   const messages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [{ role: 'user', content: prompt }];
-  const seenUrls = new Set<string>();
+  const seenUrls: string[] = [];
   let finalText = '';
 
   try {
@@ -106,7 +116,7 @@ Only include an event if a web page you found states its date. Never guess a dat
         },
         body: JSON.stringify({
           model: AI_MODELS.sonnet,
-          max_tokens: 3000,
+          max_tokens: 4096,
           messages,
           tools: [
             {
@@ -131,13 +141,13 @@ Only include an event if a web page you found states its date. Never guess a dat
       for (const b of blocks) {
         if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
           for (const r of b.content as Array<{ url?: string }>) {
-            if (r?.url) seenUrls.add(normalizeUrl(r.url));
+            if (r?.url) seenUrls.push(r.url);
           }
         }
         // Pages the model cited also count as found pages.
         if (b.type === 'text' && Array.isArray(b.citations)) {
           for (const c of b.citations as Array<{ url?: string }>) {
-            if (c?.url) seenUrls.add(normalizeUrl(c.url));
+            if (c?.url) seenUrls.push(c.url);
           }
         }
       }
@@ -157,27 +167,36 @@ Only include an event if a web page you found states its date. Never guess a dat
     return { ok: false, error: 'ai_unavailable' };
   }
 
-  const start = finalText.indexOf('[');
+  const looseSet = new Set(seenUrls.map(looseKey).filter(Boolean));
+  const sourceCount = looseSet.size;
+  const zeroStats: CitySearchStats = { sources: sourceCount, found: 0, kept: 0 };
+
+  // The model may write a sentence before the list, so start at the first "[{" (or an empty "[]").
+  const startMatch = /\[\s*\{/.exec(finalText);
   const end = finalText.lastIndexOf(']');
-  if (start === -1 || end <= start) return { ok: true, events: [] };
+  if (!startMatch || end <= startMatch.index) return { ok: true, events: [], stats: zeroStats };
 
   let raw: unknown;
   try {
-    raw = JSON.parse(finalText.slice(start, end + 1));
+    raw = JSON.parse(finalText.slice(startMatch.index, end + 1));
   } catch {
     return { ok: false, error: 'bad_format' };
   }
-  if (!Array.isArray(raw)) return { ok: true, events: [] };
+  if (!Array.isArray(raw)) return { ok: true, events: [], stats: zeroStats };
 
   const events: FoundEvent[] = [];
   const seenTitles = new Set<string>();
   for (const item of raw as Array<Record<string, unknown>>) {
     const title = cleanText(item.title, 140);
     const startsAt = cleanText(item.startsAt, 25);
-    const url = typeof item.url === 'string' ? item.url.trim() : '';
+    let url = typeof item.url === 'string' ? item.url.trim() : '';
     if (!title || !startsAt || !/^https?:\/\//i.test(url)) continue;
-    // Keep only links that really appeared in the search results.
-    if (!seenUrls.has(normalizeUrl(url))) continue;
+    // Only real links: the exact page found in the search, or else another page found on the same site.
+    if (!looseSet.has(looseKey(url))) {
+      const sameSite = seenUrls.find((u) => hostKey(u) === hostKey(url));
+      if (!sameSite) continue;
+      url = sameSite;
+    }
     const key = `${title.toLowerCase()}|${startsAt.slice(0, 10)}`;
     if (seenTitles.has(key)) continue;
     seenTitles.add(key);
@@ -191,5 +210,9 @@ Only include an event if a web page you found states its date. Never guess a dat
   }
 
   const upcoming = upcomingOnly(events).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  return { ok: true, events: upcoming.slice(0, 25) };
+  return {
+    ok: true,
+    events: upcoming.slice(0, 25),
+    stats: { sources: sourceCount, found: (raw as unknown[]).length, kept: Math.min(upcoming.length, 25) },
+  };
 }

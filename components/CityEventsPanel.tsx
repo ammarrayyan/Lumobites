@@ -11,6 +11,7 @@ type CityData = {
   refreshedAt: string | null;
   fresh: boolean;
   canSearch: boolean;
+  stats?: { sources: number; found: number; kept: number };
 };
 
 /** "Sat, Jan 10 · 11:00 AM" — date-only values show just the day (no time-zone shift). */
@@ -132,7 +133,9 @@ export default function CityEventsPanel({ locationLabel }: { locationLabel: stri
       {data && events.length === 0 && (
         <p className="text-xs text-[#6B5646]" data-testid="city-events-empty">
           {canSearch
-            ? 'No events saved for this city yet.'
+            ? data.stats
+              ? `Searched ${data.stats.sources} web pages and found ${data.stats.kept} upcoming pet events with a date and link. Try again in a few minutes.`
+              : 'No events saved for this city yet.'
             : 'Event search is only open in Louisville, KY for now. More cities soon.'}
         </p>
       )}

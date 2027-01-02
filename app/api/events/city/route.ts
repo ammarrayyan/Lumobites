@@ -164,7 +164,7 @@ export async function POST(request: NextRequest) {
           events: result.events,
           refreshed_at: nowIso,
           last_attempt_at: nowIso,
-          last_status: 'ok',
+          last_status: `ok: ${result.stats.sources} pages, ${result.stats.found} found, ${result.stats.kept} kept`,
         },
         { onConflict: 'city_key' }
       )
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Event search is unavailable right now. Try again soon.' }, { status: 503 });
     }
 
-    return NextResponse.json({ city: input.city, state: input.state, cityKey: key, canSearch: true, ...shape(saved as ListRow) });
+    return NextResponse.json({ city: input.city, state: input.state, cityKey: key, canSearch: true, ...shape(saved as ListRow), stats: result.stats });
   } catch (err) {
     console.error('[events/city] error', err);
     await refundAiUsage(usageLogId);
