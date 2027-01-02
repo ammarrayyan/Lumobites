@@ -1,4 +1,5 @@
 import { AI_MODELS } from '@/lib/aiModels';
+import { US_STATES, normalizeUsState } from '@/lib/usStates';
 
 /**
  * "Events found online" — the AI searches the web for pet events in one city and the
@@ -6,8 +7,10 @@ import { AI_MODELS } from '@/lib/aiModels';
  * Every event must carry a link that appeared in the search results (no invented links).
  */
 
-/** Test mode: only these cities can be searched. Widen after the Louisville test. */
-export const EVENT_TEST_CITY_KEYS = ['louisville-ky'];
+/** Open to every US city (and only US cities). Other countries are not searched yet. */
+export function canSearchCity(city: string, state?: string | null): boolean {
+  return !!city.trim() && normalizeUsState(state) !== null;
+}
 
 export const EVENT_LIST_FRESH_DAYS = 7;
 /** An empty list may be retried soon so people are not stuck with a blank page (the daily limit still applies). */
@@ -24,15 +27,10 @@ export type FoundEvent = {
   summary: string;
 };
 
-const STATE_ABBR: Record<string, string> = {
-  kentucky: 'ky', indiana: 'in', ohio: 'oh', tennessee: 'tn', illinois: 'il',
-};
-
 export function makeCityKey(city: string, state?: string | null): string {
   const c = city.toLowerCase().replace(/[^a-z\s-]/g, '').trim().replace(/\s+/g, '-');
-  let s = (state || '').toLowerCase().replace(/[^a-z\s]/g, '').trim();
-  if (STATE_ABBR[s]) s = STATE_ABBR[s];
-  s = s.replace(/\s+/g, '-');
+  const abbr = normalizeUsState(state);
+  const s = (abbr || (state || '').toLowerCase().replace(/[^a-z\s]/g, '').trim()).toLowerCase().replace(/\s+/g, '-');
   return s ? `${c}-${s}` : c;
 }
 
@@ -91,7 +89,9 @@ export async function searchCityEvents(city: string, state: string): Promise<Cit
   if (!apiKey) return { ok: false, error: 'not_configured' };
 
   const today = new Date().toISOString().slice(0, 10);
-  const place = `${city}, ${state}`;
+  const abbr = normalizeUsState(state);
+  if (!abbr) return { ok: false, error: 'us_only' };
+  const place = `${city}, ${abbr}`;
 
   const prompt = `Today is ${today}. Find pet-related events happening in or very near ${place} in the next 60 days.
 Include: adoption events, pet-friendly festivals and markets, dog walks and runs, vaccination or low-cost clinics, pet expos, shelter fundraisers, and dog-friendly meetups.
@@ -125,7 +125,7 @@ Only include an event if a web page you found states its date. Never guess a dat
               type: 'web_search_20250305',
               name: 'web_search',
               max_uses: 4,
-              user_location: { type: 'approximate', city, region: state, country: 'US' },
+              user_location: { type: 'approximate', city, region: US_STATES[abbr], country: 'US' },
             },
           ],
         }),

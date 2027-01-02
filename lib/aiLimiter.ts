@@ -38,6 +38,8 @@ export const AI_LIMIT_CONFIG: Record<AiFeatureKey, {
 
 export const EVENT_SEARCH_FREE_DAILY_LIMIT = 5;
 export const EVENT_SEARCH_PRO_DAILY_LIMIT = 15;
+/** Events get their own monthly budget so city searches can never use up the scanner/AI budget. */
+export const EVENT_SEARCH_MONTHLY_CAP = 30; // USD
 
 const UNLIMITED_EMAILS = [
   'ammar-rayyan@hotmail.com',
@@ -334,6 +336,21 @@ export async function checkAndTrackAiUsage({
 
   try {
     if (isEventSearch) {
+      const { data: eventMonthLogs, error: eventMonthErr } = await db
+        .from('ai_usage_logs')
+        .select('estimated_cost')
+        .eq('feature', 'event_search')
+        .gte('created_at', startOfMonth);
+      if (!eventMonthErr && eventMonthLogs) {
+        const eventMonthCost = eventMonthLogs.reduce((sum, log) => sum + (Number(log.estimated_cost) || 0.1), 0);
+        if (eventMonthCost >= EVENT_SEARCH_MONTHLY_CAP) {
+          return {
+            allowed: false,
+            reason: 'Event searches are paused for this month. Saved event lists still show.',
+            isPro: proDetails.isPro,
+          };
+        }
+      }
       const { count: eventCount, error: eventErr } = await db
         .from('ai_usage_logs')
         .select('*', { count: 'exact', head: true })

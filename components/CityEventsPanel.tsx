@@ -148,7 +148,7 @@ export default function CityEventsPanel({
             ? data.stats
               ? `Searched ${data.stats.sources} web pages and found ${data.stats.kept} upcoming pet events with a date and link. Try again in a few minutes.`
               : 'No events saved for this city yet.'
-            : 'Event search is only open in Louisville, KY for now. More cities soon.'}
+            : 'Event search is only available for US cities for now.'}
         </p>
       )}
 

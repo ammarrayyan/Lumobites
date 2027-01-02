@@ -4,7 +4,7 @@ import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import {
   EVENT_FORCE_COOLDOWN_MINUTES,
-  EVENT_TEST_CITY_KEYS,
+  canSearchCity,
   type FoundEvent,
   isCityFresh,
   makeCityKey,
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     city,
     state,
     cityKey: key,
-    canSearch: EVENT_TEST_CITY_KEYS.includes(key),
+    canSearch: canSearchCity(city, state),
     ...shape(row),
   });
 }
@@ -91,9 +91,9 @@ export async function POST(request: NextRequest) {
     key = input.key;
     if (!key) return NextResponse.json({ error: 'City required.' }, { status: 400 });
 
-    if (!EVENT_TEST_CITY_KEYS.includes(key)) {
+    if (!canSearchCity(input.city, input.state)) {
       return NextResponse.json(
-        { error: 'Event search is only open in Louisville right now. More cities soon.' },
+        { error: 'Event search is only available for US cities right now.' },
         { status: 403 }
       );
     }
@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
       { onConflict: 'city_key' }
     );
 
-    const result = await searchCityEvents(input.city, input.state || 'KY');
+    const result = await searchCityEvents(input.city, input.state);
     if (!result.ok) {
       await refundAiUsage(usageLogId);
       await restoreAfterFailure();

@@ -2,6 +2,7 @@
 
 import { formatEventWhen } from '@/lib/eventFormat';
 import CityEventsPanel from '@/components/CityEventsPanel';
+import { isUsPlaceLabel } from '@/lib/usStates';
 import HappyEndingsStrip from '@/components/HappyEndingsStrip';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -1449,7 +1450,7 @@ export default function UnifiedPetMap({
           { key: 'adopt', label: 'Adopt', dot: 'bg-green-600', count: counts.adopt },
           { key: 'sitter', label: 'Sitters', dot: 'bg-blue-600', count: counts.sitter },
           // Events only appear once a Partner Shelter has shared some, so nobody sees an empty tab.
-          ...(counts.event > 0 || cityEventCount > 0 || activeLayer === 'event' || /louisville/i.test(activeLocationLabel)
+          ...(counts.event > 0 || cityEventCount > 0 || activeLayer === 'event' || isUsPlaceLabel(activeLocationLabel)
             ? ([{ key: 'event', label: 'Events', dot: 'bg-orange-600', count: counts.event + cityEventCount }] as const)
             : []),
         ] as const
