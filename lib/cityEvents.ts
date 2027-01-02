@@ -1,6 +1,5 @@
 import { AI_MODELS } from '@/lib/aiModels';
 import { US_STATES, normalizeUsState } from '@/lib/usStates';
-import { attachPreviewImages } from '@/lib/eventImages';
 
 /**
  * "Events found online" — the AI searches the web for pet events in one city and the
@@ -26,8 +25,6 @@ export type FoundEvent = {
   location: string;
   url: string;
   summary: string;
-  /** The event page's own preview picture (link only), when it has one */
-  image?: string;
 };
 
 export function makeCityKey(city: string, state?: string | null): string {
@@ -215,10 +212,9 @@ Only include an event if a web page you found states its date. Never guess a dat
   }
 
   const upcoming = upcomingOnly(events).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const withImages = await attachPreviewImages(upcoming.slice(0, 25));
   return {
     ok: true,
-    events: withImages,
+    events: upcoming.slice(0, 25),
     stats: { sources: sourceCount, found: (raw as unknown[]).length, kept: Math.min(upcoming.length, 25) },
   };
 }
