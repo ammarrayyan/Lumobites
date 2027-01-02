@@ -12,6 +12,8 @@ export const EVENT_TEST_CITY_KEYS = ['louisville-ky'];
 export const EVENT_LIST_FRESH_DAYS = 7;
 /** An empty list may be retried soon so people are not stuck with a blank page (the daily limit still applies). */
 export const EVENT_EMPTY_RETRY_MINUTES = 15;
+/** Anyone can tap "Update this list" anytime, but a city just updated is not searched again within this time. */
+export const EVENT_FORCE_COOLDOWN_MINUTES = 60;
 
 export type FoundEvent = {
   title: string;

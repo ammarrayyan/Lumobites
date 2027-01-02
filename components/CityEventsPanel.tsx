@@ -75,7 +75,7 @@ export default function CityEventsPanel({
       const res = await fetch('/api/events/city', {
         method: 'POST',
         headers: await getSessionAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ city, state: state || '' }),
+        body: JSON.stringify({ city, state: state || '', force: (data?.events?.length ?? 0) > 0 }),
       });
       const json = await res.json().catch(() => ({}));
       if (res.status === 401) {
@@ -86,13 +86,14 @@ export default function CityEventsPanel({
       } else {
         setData(json);
         onCount?.(Array.isArray(json.events) ? json.events.length : 0);
+        if (json.reused) setMsg('This list was just updated, so you already have the newest events.');
       }
     } catch {
       setMsg('Event search is unavailable right now. Try again soon.');
     } finally {
       setBusy(false);
     }
-  }, [city, state, onCount]);
+  }, [city, state, onCount, data]);
 
   if (!city) {
     return (
@@ -151,7 +152,7 @@ export default function CityEventsPanel({
         </p>
       )}
 
-      {canSearch && (!data?.fresh || events.length === 0) && (
+      {canSearch && (
         <button
           type="button"
           data-testid="city-events-search"
@@ -163,7 +164,12 @@ export default function CityEventsPanel({
           {busy ? 'Searching the web… about 30 seconds' : events.length > 0 ? 'Update this list' : `Find events in ${city}`}
         </button>
       )}
-      {msg && <p className="text-xs font-semibold text-red-700">{msg}</p>}
+      {canSearch && events.length > 0 && (
+        <p className="text-[11px] text-[#6B5646] leading-snug">
+          Updating uses 1 of your daily event searches. The new list is saved for everyone.
+        </p>
+      )}
+      {msg && <p className="text-xs font-semibold text-[#8B5E3C]">{msg}</p>}
     </div>
   );
 }

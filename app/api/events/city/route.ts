@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { getVerifiedSessionEmail } from '@/lib/accountAuth';
 import { checkAndTrackAiUsage, refundAiUsage } from '@/lib/aiLimiter';
 import {
+  EVENT_FORCE_COOLDOWN_MINUTES,
   EVENT_TEST_CITY_KEYS,
   type FoundEvent,
   isCityFresh,
@@ -107,8 +108,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Events are not set up yet.' }, { status: 503 });
     }
 
-    // Saved list is still fresh: share it, no AI cost.
-    if (row && isCityFresh(row)) {
+    const force = body?.force === true;
+    const justUpdated =
+      !!row &&
+      row.last_status?.startsWith('ok') === true &&
+      Date.now() - new Date(row.refreshed_at).getTime() < EVENT_FORCE_COOLDOWN_MINUTES * 60 * 1000;
+
+    // Saved list is still fresh (or was just updated by someone else): share it, no AI cost.
+    // "Update this list" (force) skips the 7-day wait, but not the short cooldown right after an update.
+    if (row && (force ? justUpdated : isCityFresh(row))) {
       return NextResponse.json({ city: input.city, state: input.state, cityKey: key, canSearch: true, ...shape(row), reused: true });
     }
 
