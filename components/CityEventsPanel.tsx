@@ -53,7 +53,7 @@ export default function CityEventsPanel({
     (async () => {
       try {
         const qs = new URLSearchParams({ city, state: state || '' });
-        const res = await fetch(`/api/events/city?${qs.toString()}`);
+        const res = await fetch(`/api/events/city?${qs.toString()}`, { cache: 'no-store' });
         if (res.ok && !cancelled) {
           const json = await res.json();
           setData(json);

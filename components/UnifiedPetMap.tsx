@@ -292,12 +292,12 @@ export default function UnifiedPetMap({
   const prevInitialLifestyleRef = useRef(initialLifestyleOpen);
   useEffect(() => {
     const [city, state] = activeLocationLabel.split(',').map((p) => p.trim());
-    if (!city) return;
+    if (!city || city === 'your area' || city === 'Not set') return;
     let cancelled = false;
     (async () => {
       try {
         const qs = new URLSearchParams({ city, state: state || '' });
-        const res = await fetch(`/api/events/city?${qs.toString()}`);
+        const res = await fetch(`/api/events/city?${qs.toString()}`, { cache: 'no-store' });
         if (!res.ok || cancelled) return;
         const json = await res.json();
         setCityEventCount(Array.isArray(json.events) ? json.events.length : 0);
@@ -308,7 +308,7 @@ export default function UnifiedPetMap({
     return () => {
       cancelled = true;
     };
-  }, [activeLocationLabel]);
+  }, [activeLocationLabel, hasSearched, activeLayer]);
 
   useEffect(() => {
     if (initialLifestyleOpen && !prevInitialLifestyleRef.current) {
