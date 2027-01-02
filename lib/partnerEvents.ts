@@ -47,7 +47,7 @@ function isPrivateIp(ip: string): boolean {
   return low === '::1' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80') || low.startsWith('::ffff:');
 }
 
-async function assertPublicHost(url: string) {
+export async function assertPublicHost(url: string) {
   const host = new URL(url).hostname;
   if (net.isIP(host)) throw new Error('Use a calendar link from a website, not an IP address.');
   if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) throw new Error('That link is not allowed.');

@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, ExternalLink, Loader2 } from 'lucide-react';
+import { CalendarDays, ExternalLink, Loader2, PawPrint } from 'lucide-react';
 import { getSessionAuthHeaders } from '@/lib/authHelper';
 
-type FoundEvent = { title: string; startsAt: string; location: string; url: string; summary: string };
+type FoundEvent = { title: string; startsAt: string; location: string; url: string; summary: string; image?: string };
 
 type CityData = {
   events: FoundEvent[];
@@ -32,6 +32,34 @@ function hostOf(url: string): string {
   } catch {
     return 'source';
   }
+}
+
+/** The event page's own picture when it has one; otherwise (or if it fails to load) a simple paw banner. */
+function EventPicture({ image, host }: { image?: string; host: string }) {
+  const [failed, setFailed] = useState(false);
+  if (image && !failed) {
+    return (
+      <div className="relative w-full h-36 bg-[#FAF3EC]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-cover"
+        />
+        <span className="absolute bottom-1 right-1 bg-black/55 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded">
+          Photo: {host}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="w-full h-12 bg-[#FAF3EC] flex items-center justify-center text-[#C4622A]" aria-hidden="true">
+      <PawPrint className="w-5 h-5" />
+    </div>
+  );
 }
 
 /** Pet events for one city, found online by AI and saved so everyone in that city shares one list. */
@@ -124,7 +152,9 @@ export default function CityEventsPanel({
       {events.length > 0 && (
         <ul className="space-y-2" data-testid="city-events-list">
           {events.map((e) => (
-            <li key={`${e.url}|${e.startsAt}|${e.title}`} className="border border-[#EFE4D9] rounded-2xl p-3 space-y-1">
+            <li key={`${e.url}|${e.startsAt}|${e.title}`} className="border border-[#EFE4D9] rounded-2xl overflow-hidden">
+              <EventPicture image={e.image} host={hostOf(e.url)} />
+              <div className="p-3 space-y-1">
               <p className="text-[11px] font-extrabold text-orange-800">{formatFoundWhen(e.startsAt)}</p>
               <p className="text-sm font-bold text-brand-espresso leading-snug">{e.title}</p>
               {e.location && <p className="text-[11px] text-[#5E4B3C]">{e.location}</p>}
@@ -137,6 +167,7 @@ export default function CityEventsPanel({
               >
                 View on {hostOf(e.url)} <ExternalLink className="w-3 h-3" />
               </a>
+              </div>
             </li>
           ))}
         </ul>
