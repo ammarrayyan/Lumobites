@@ -35,7 +35,13 @@ function hostOf(url: string): string {
 }
 
 /** Pet events for one city, found online by AI and saved so everyone in that city shares one list. */
-export default function CityEventsPanel({ locationLabel }: { locationLabel: string }) {
+export default function CityEventsPanel({
+  locationLabel,
+  onCount,
+}: {
+  locationLabel: string;
+  onCount?: (n: number) => void;
+}) {
   const [city, state] = locationLabel.split(',').map((p) => p.trim());
   const [data, setData] = useState<CityData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +54,11 @@ export default function CityEventsPanel({ locationLabel }: { locationLabel: stri
       try {
         const qs = new URLSearchParams({ city, state: state || '' });
         const res = await fetch(`/api/events/city?${qs.toString()}`);
-        if (res.ok && !cancelled) setData(await res.json());
+        if (res.ok && !cancelled) {
+          const json = await res.json();
+          setData(json);
+          onCount?.(Array.isArray(json.events) ? json.events.length : 0);
+        }
       } catch {
         // ignore
       }
@@ -56,7 +66,7 @@ export default function CityEventsPanel({ locationLabel }: { locationLabel: stri
     return () => {
       cancelled = true;
     };
-  }, [city, state]);
+  }, [city, state, onCount]);
 
   const search = useCallback(async () => {
     setBusy(true);
@@ -75,13 +85,14 @@ export default function CityEventsPanel({ locationLabel }: { locationLabel: stri
         setMsg(json.error || 'Event search is unavailable right now. Try again soon.');
       } else {
         setData(json);
+        onCount?.(Array.isArray(json.events) ? json.events.length : 0);
       }
     } catch {
       setMsg('Event search is unavailable right now. Try again soon.');
     } finally {
       setBusy(false);
     }
-  }, [city, state]);
+  }, [city, state, onCount]);
 
   if (!city) {
     return (

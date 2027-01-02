@@ -138,6 +138,8 @@ export default function UnifiedPetMap({
   const router = useRouter();
   const isMobileLayout = layout === 'mobile';
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  // Pet events found online for the searched city (saved list; AI search runs only when someone taps the button).
+  const [cityEventCount, setCityEventCount] = useState(0);
   const [showMobileAi, setShowMobileAi] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapStageRef = useRef<HTMLDivElement | null>(null);
@@ -288,6 +290,26 @@ export default function UnifiedPetMap({
   const prevInitialPhotoRef = useRef(initialPhotoOpen);
   const prevInitialPhotoModeRef = useRef(initialPhotoMode);
   const prevInitialLifestyleRef = useRef(initialLifestyleOpen);
+  useEffect(() => {
+    const [city, state] = activeLocationLabel.split(',').map((p) => p.trim());
+    if (!city) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const qs = new URLSearchParams({ city, state: state || '' });
+        const res = await fetch(`/api/events/city?${qs.toString()}`);
+        if (!res.ok || cancelled) return;
+        const json = await res.json();
+        setCityEventCount(Array.isArray(json.events) ? json.events.length : 0);
+      } catch {
+        // ignore: the chip just stays hidden
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLocationLabel]);
+
   useEffect(() => {
     if (initialLifestyleOpen && !prevInitialLifestyleRef.current) {
       setIsLifestyleOpen(true);
@@ -1427,8 +1449,8 @@ export default function UnifiedPetMap({
           { key: 'adopt', label: 'Adopt', dot: 'bg-green-600', count: counts.adopt },
           { key: 'sitter', label: 'Sitters', dot: 'bg-blue-600', count: counts.sitter },
           // Events only appear once a Partner Shelter has shared some, so nobody sees an empty tab.
-          ...(counts.event > 0 || activeLayer === 'event' || /louisville/i.test(activeLocationLabel)
-            ? ([{ key: 'event', label: 'Events', dot: 'bg-orange-600', count: counts.event }] as const)
+          ...(counts.event > 0 || cityEventCount > 0 || activeLayer === 'event' || /louisville/i.test(activeLocationLabel)
+            ? ([{ key: 'event', label: 'Events', dot: 'bg-orange-600', count: counts.event + cityEventCount }] as const)
             : []),
         ] as const
       ).map((tab) => {
@@ -1450,6 +1472,8 @@ export default function UnifiedPetMap({
             onClick={() => {
               setActiveLayer(tab.key);
               setSelectedItem(null);
+              // The events list lives in the list panel, so open it right away on phones.
+              if (tab.key === 'event' && isMobileLayout) setMobileSheetOpen(true);
               if (!layerUsesRescueGroups(tab.key)) {
                 if (isLoadingRg) {
                   requestSeqRef.current += 1;
@@ -2103,7 +2127,7 @@ export default function UnifiedPetMap({
   const resultsListJsx =
     activeLayer === 'event' ? (
       <div className="space-y-4">
-        <CityEventsPanel locationLabel={activeLocationLabel} />
+        <CityEventsPanel locationLabel={activeLocationLabel} onCount={setCityEventCount} />
         {resultsListInnerJsx}
       </div>
     ) : (
