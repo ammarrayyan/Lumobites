@@ -8,6 +8,7 @@ import {
   type FoundEvent,
   isCityFresh,
   makeCityKey,
+  mergeEvents,
   searchCityEvents,
   upcomingOnly,
 } from '@/lib/cityEvents';
@@ -169,7 +170,7 @@ export async function POST(request: NextRequest) {
           city_key: key,
           city: input.city,
           state: input.state || null,
-          events: result.events,
+          events: mergeEvents(Array.isArray(row?.events) ? (row.events as FoundEvent[]) : [], result.events),
           refreshed_at: nowIso,
           last_attempt_at: nowIso,
           last_status: `ok: ${result.stats.sources} pages, ${result.stats.found} found, ${result.stats.kept} kept`,

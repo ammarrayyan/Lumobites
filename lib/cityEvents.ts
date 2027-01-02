@@ -56,6 +56,29 @@ export function upcomingOnly(events: FoundEvent[]): FoundEvent[] {
   });
 }
 
+function norm(t: string): string {
+  return t.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function sameEvent(a: FoundEvent, b: FoundEvent): boolean {
+  if (a.startsAt.slice(0, 10) !== b.startsAt.slice(0, 10)) return false;
+  if (a.url && a.url === b.url) return true;
+  const ta = norm(a.title);
+  const tb = norm(b.title);
+  return !!ta && (ta === tb || ta.includes(tb) || tb.includes(ta));
+}
+
+/** A refresh adds new events and updates ones it found again, but never loses upcoming events the last list had. */
+export function mergeEvents(previous: FoundEvent[], fresh: FoundEvent[], max = 40): FoundEvent[] {
+  const merged: FoundEvent[] = [...fresh];
+  for (const old of upcomingOnly(previous)) {
+    if (!merged.some((e) => sameEvent(e, old))) merged.push(old);
+  }
+  return merged
+    .sort((x, y) => Date.parse(x.startsAt) - Date.parse(y.startsAt))
+    .slice(0, max);
+}
+
 function cleanText(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
